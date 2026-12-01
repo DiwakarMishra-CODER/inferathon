@@ -7,14 +7,14 @@ import { getEnv } from "./env";
  * replays identically; the time of day is the real one.
  */
 
-export const STORE_TIME_ZONE = "America/New_York";
+export const STORE_TIME_ZONE = "Asia/Kolkata";
 
 /** The store's business date: DEMO_TODAY. */
 export function today(): IsoDate {
   return getEnv().DEMO_TODAY;
 }
 
-/** Offset of `timeZone` from UTC at `instant`, in minutes (e.g. -300 for New York in November). */
+/** Offset of `timeZone` from UTC at `instant`, in minutes (e.g. 330 for India, -300 for New York in November). */
 export function timeZoneOffsetMinutes(instant: Date, timeZone: string): number {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
@@ -43,7 +43,7 @@ export function zonedInstant(date: IsoDate, time: string, timeZone: string = STO
   return new Date(guess - offset2 * 60_000);
 }
 
-/** Format an instant as ISO 8601 with the store's offset, e.g. '2026-11-05T10:42:00-05:00'. */
+/** Format an instant as ISO 8601 with the store's offset, e.g. '2026-12-03T10:42:00+05:30'. */
 export function toZonedIso(instant: Date, timeZone: string = STORE_TIME_ZONE): IsoDateTime {
   const offset = timeZoneOffsetMinutes(instant, timeZone);
   const local = new Date(instant.getTime() + offset * 60_000).toISOString().slice(0, 19);

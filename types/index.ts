@@ -12,7 +12,7 @@
 // Primitives
 // ---------------------------------------------------------------------------
 
-/** Integer number of US cents. $90.00 is 9000. */
+/** Money as an integer number of paise, 1/100 of a rupee: ₹90.00 is 9000. */
 export type Cents = number;
 /** A business date, 'YYYY-MM-DD', in the store's time zone. */
 export type IsoDate = string;
@@ -108,7 +108,7 @@ export interface Due {
   optional?: boolean;
 }
 
-/** A payee found from payment history ("We think Volta is paid ~$300 every 10 days"). */
+/** A payee found from payment history ("We think Doodhwala Dairy is paid about ₹60,000 every 10 days"). */
 export interface RecurringPayee {
   id: string;
   storeId: StoreId;
@@ -117,7 +117,7 @@ export interface RecurringPayee {
   typicalAmountCents: Cents;
   cadence: { every: "DAYS"; days: number } | { every: "MONTH"; dayOfMonth: number } | { every: "WEEKS"; weeks: number; weekday: number };
   status: "DETECTED" | "CONFIRMED" | "DISMISSED";
-  /** Plain sentence, e.g. "We think Volta Audio Parts is paid about $300 every 10 days." */
+  /** Plain sentence, e.g. "We think Doodhwala Dairy is paid about ₹60,000 every 10 days." */
   summary: string;
   nextDueOn: IsoDate | null;
 }

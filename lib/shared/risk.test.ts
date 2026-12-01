@@ -12,7 +12,7 @@ describe("the risk score", () => {
 
   it("flags an unusual amount: 3 or more times the usual order", () => {
     expect(scoreOrder({ ...regular, totalCents: 20_999 }, TYPICAL).flags).toEqual([]);
-    expect(scoreOrder({ ...regular, totalCents: 89_400 }, TYPICAL)).toEqual({ score: 2, flags: [{ kind: "UNUSUAL_AMOUNT", detail: "$894 is 13 times the usual order of $70." }] });
+    expect(scoreOrder({ ...regular, totalCents: 89_400 }, TYPICAL)).toEqual({ score: 2, flags: [{ kind: "UNUSUAL_AMOUNT", detail: "₹894 is 13 times the usual order of ₹70." }] });
   });
 
   it("flags a brand-new buyer's big first order", () => {
@@ -28,7 +28,7 @@ describe("the risk score", () => {
     expect(scoreOrder({ ...regular, failedAttempts: 3 }, TYPICAL)).toEqual({ score: 3, flags: [{ kind: "REPEATED_FAILED_ATTEMPTS", detail: "3 payment attempts have failed." }] });
   });
 
-  it("adds up when several rules flag the same order (Jordan's $567 first order)", () => {
+  it("adds up when several rules flag the same order (a ₹567 first order from a new buyer)", () => {
     const jordan = { totalCents: 56_700, failedAttempts: 0, placedOn: "2026-11-04", customerFirstSeenOn: "2026-11-04", customerPaidOrders: 0 };
     expect(scoreOrder(jordan, TYPICAL)).toMatchObject({ score: 4, flags: [{ kind: "UNUSUAL_AMOUNT" }, { kind: "NEW_BUYER_BIG_ORDER" }] });
   });

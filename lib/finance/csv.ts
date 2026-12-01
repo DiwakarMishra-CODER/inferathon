@@ -1,7 +1,7 @@
 import type { CsvColumnMapping, CsvImportPreview, CsvImportRow } from "./types";
 import type { IsoDate } from "@/types";
 import { isValidIsoDate } from "./validate";
-import { dollarsToCents } from "@/lib/shared/money";
+import { rupeesToCents, stripCurrency } from "@/lib/shared/money";
 
 /** Split a CSV text into rows of fields, honoring quoted fields. */
 export function parseCsv(text: string): string[][] {
@@ -81,17 +81,95 @@ function cell(row: string[], idx: number | undefined): string {
   return row[idx].trim();
 }
 
-function inferDirection(amountRaw: string): "IN" | "OUT" | null {
-  const cleaned = amountRaw.replace(/[$,\s]/g, "");
-  if (cleaned.startsWith("-")) return "OUT";
-  if (cleaned.startsWith("(") && cleaned.endsWith(")")) return "OUT";
-  return "IN";
+const MONTHS: Record<string, number> = {
+  jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12,
+};
+
+/**
+ * A statement date to YYYY-MM-DD. Indian statements write the day first: 03/12/2026, 03-12-26, 03.12.2026,
+ * 03-Dec-2026, 3 December 2026. YYYY-MM-DD also works. Month-first US dates are not accepted, so 12/31/2026 is
+ * refused rather than misread.
+ */
+export function parseStatementDate(raw: string): IsoDate | null {
+  const s = raw.trim();
+  if (isValidIsoDate(s)) return s;
+  let day: number;
+  let month: number | undefined;
+  let year: number;
+  const numeric = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2}|\d{4})$/.exec(s);
+  const named = /^(\d{1,2})[\s-]([A-Za-z]{3,9})[\s,-]+(\d{2}|\d{4})$/.exec(s);
+  if (numeric) {
+    day = Number(numeric[1]);
+    month = Number(numeric[2]);
+    year = Number(numeric[3]);
+  } else if (named) {
+    day = Number(named[1]);
+    month = MONTHS[named[2].slice(0, 3).toLowerCase()];
+    year = Number(named[3]);
+  } else {
+    return null;
+  }
+  if (!month) return null;
+  if (year < 100) year += 2000;
+  const iso = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  return isValidIsoDate(iso) ? iso : null;
 }
 
-function cleanAmount(raw: string): string {
-  let v = raw.trim().replace(/[$,\s]/g, "");
+/** A cell that holds no amount: empty, "-", or zero ("0", "0.00"). */
+function isBlankAmount(raw: string): boolean {
+  return /^(-|0+(\.0+)?)?$/.test(stripCurrency(raw));
+}
+
+/**
+ * An amount cell to a number of rupees and, when the cell says so, a direction: "₹22,000.00 Cr" is money in,
+ * "Rs. 35,000/- Dr" is money out, "-50.00" and "(50.00)" are money out.
+ */
+function parseAmountCell(raw: string): { rupees: number; direction: "IN" | "OUT" | null } | null {
+  let v = stripCurrency(raw);
+  let direction: "IN" | "OUT" | null = null;
+  const marker = /(cr|dr)\.?$/i.exec(v);
+  if (marker) {
+    direction = marker[1].toLowerCase() === "cr" ? "IN" : "OUT";
+    v = v.slice(0, marker.index);
+  }
   if (v.startsWith("(") && v.endsWith(")")) v = "-" + v.slice(1, -1);
-  return v;
+  if (!/^-?\d+(\.\d{1,2})?$/.test(v)) return null;
+  const rupees = Number(v);
+  return { rupees, direction: direction ?? (rupees < 0 ? "OUT" : null) };
+}
+
+function directionFromWord(word: string): "IN" | "OUT" | null {
+  const up = word.toUpperCase().replace(/\.$/, "");
+  if (["IN", "CR", "CREDIT", "DEPOSIT"].includes(up)) return "IN";
+  if (["OUT", "DR", "DEBIT", "WITHDRAWAL", "PAYMENT"].includes(up)) return "OUT";
+  return null;
+}
+
+/**
+ * Guess which column is which from a statement's header row, so the owner doesn't have to. Knows the usual
+ * Indian bank and UPI statement headings ("Txn Date", "Narration", "Withdrawal Amt.", "Deposit Amt.", "Dr/Cr")
+ * and ignores balance columns. Returns null when it can't find a date and an amount.
+ */
+export function guessColumns(headers: readonly string[]): CsvColumnMapping | null {
+  const norm = headers.map((h) => h.toLowerCase().replace(/[^a-z]/g, ""));
+  const find = (test: (h: string) => boolean) => {
+    const i = norm.findIndex((h) => !h.includes("balance") && test(h));
+    return i >= 0 ? i : undefined;
+  };
+  const date =
+    find((h) => ["date", "txndate", "transactiondate", "trandate", "postingdate"].includes(h)) ??
+    find((h) => h.includes("date"));
+  const description = find((h) => ["narration", "description", "particulars", "details", "remarks"].some((w) => h.includes(w)));
+  const withdrawal = find((h) => h.includes("withdrawal") || h.startsWith("debit") || h === "dr");
+  const deposit = find((h) => h.includes("deposit") || h.startsWith("credit") || h === "cr");
+  const direction = find((h) => ["drcr", "crdr", "type", "transactiontype", "direction"].includes(h));
+  const amount = find((h) => h.includes("amount") || h === "amt");
+  if (date === undefined) return null;
+  if (withdrawal !== undefined || deposit !== undefined) {
+    return { date, description, withdrawal, deposit };
+  }
+  if (amount === undefined) return null;
+  return { date, amount, description, direction };
 }
 
 export function buildCsvPreview(
@@ -106,42 +184,53 @@ export function buildCsvPreview(
   const headers = parsed[0];
   const dataRows = parsed.slice(1);
   const seen = new Set<string>();
+  const splitColumns = mapping.amount === undefined;
   const rows: CsvImportRow[] = dataRows.map((raw, idx) => {
     const errors: string[] = [];
-    const dateRaw = cell(raw, mapping.date);
-    const amountRaw = cell(raw, mapping.amount);
     const dirRaw = mapping.direction !== undefined ? cell(raw, mapping.direction) : "";
     const descRaw = mapping.description !== undefined ? cell(raw, mapping.description) : "";
     const catRaw = mapping.category !== undefined ? cell(raw, mapping.category) : "";
     const payeeRaw = mapping.payee !== undefined ? cell(raw, mapping.payee) : "";
 
-    let occurredOn: IsoDate | null = null;
-    if (!isValidIsoDate(dateRaw)) {
-      errors.push("Invalid or missing date (YYYY-MM-DD).");
-    } else {
-      occurredOn = dateRaw;
-    }
+    const occurredOn = parseStatementDate(cell(raw, mapping.date));
+    if (!occurredOn) errors.push("Invalid or missing date (use DD/MM/YYYY or YYYY-MM-DD).");
 
     let amountCents: number | null = null;
-    const cleaned = cleanAmount(amountRaw);
-    if (!/^-?\d+(\.\d{1,2})?$/.test(cleaned)) {
-      errors.push("Invalid or missing amount.");
+    let amountDirection: "IN" | "OUT" | null = null;
+    if (!splitColumns) {
+      const amount = parseAmountCell(cell(raw, mapping.amount));
+      if (!amount) errors.push("Invalid or missing amount.");
+      else {
+        amountCents = rupeesToCents(Math.abs(amount.rupees));
+        amountDirection = amount.direction;
+      }
+    } else if (mapping.withdrawal === undefined && mapping.deposit === undefined) {
+      errors.push("Choose an amount column, or the withdrawal and deposit columns.");
     } else {
-      try {
-        amountCents = dollarsToCents(Math.abs(Number(cleaned)));
-      } catch {
-        errors.push("Invalid amount.");
+      const out = cell(raw, mapping.withdrawal);
+      const inn = cell(raw, mapping.deposit);
+      const outBlank = isBlankAmount(out);
+      const inBlank = isBlankAmount(inn);
+      if (!outBlank && !inBlank) errors.push("Both withdrawal and deposit are filled in.");
+      else if (outBlank && inBlank) errors.push("Invalid or missing amount.");
+      else {
+        const amount = parseAmountCell(outBlank ? inn : out);
+        if (!amount) errors.push("Invalid or missing amount.");
+        else {
+          amountCents = rupeesToCents(Math.abs(amount.rupees));
+          amountDirection = outBlank ? "IN" : "OUT";
+        }
       }
     }
 
-    let direction: "IN" | "OUT" | null = null;
-    if (dirRaw) {
-      const up = dirRaw.toUpperCase();
-      if (up === "IN" || up === "CREDIT" || up === "DEPOSIT") direction = "IN";
-      else if (up === "OUT" || up === "DEBIT" || up === "WITHDRAWAL" || up === "PAYMENT") direction = "OUT";
-      else errors.push("Unknown direction value.");
+    let direction: "IN" | "OUT" | null;
+    if (splitColumns) {
+      direction = amountDirection;
+    } else if (dirRaw) {
+      direction = directionFromWord(dirRaw);
+      if (!direction) errors.push("Unknown direction value.");
     } else {
-      direction = inferDirection(amountRaw);
+      direction = amountDirection ?? "IN";
     }
 
     const description = descRaw || "Imported transaction";

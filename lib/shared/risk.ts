@@ -1,6 +1,6 @@
 import type { Cents, IsoDate, RiskFlagKind } from "@/types";
 import { daysBetween } from "./dates";
-import { formatDollars } from "./money";
+import { formatRupees } from "./money";
 
 /**
  * The risk score (feature 7): fixed rules, no AI. Pure. Lives in lib/shared because two modules need it: lib/forecast
@@ -42,7 +42,7 @@ export function scoreOrder(order: RiskOrderFacts, typical: Cents): RiskScore {
   const times = typical > 0 ? Math.round(order.totalCents / typical) : 0;
   const newBuyer = order.customerPaidOrders === 0 && daysBetween(order.customerFirstSeenOn, order.placedOn) <= NEW_BUYER_DAYS;
   if (typical > 0 && order.totalCents >= UNUSUAL_MULTIPLE * typical) {
-    flags.push({ kind: "UNUSUAL_AMOUNT", detail: `${formatDollars(order.totalCents)} is ${times} times the usual order of ${formatDollars(typical)}.` });
+    flags.push({ kind: "UNUSUAL_AMOUNT", detail: `${formatRupees(order.totalCents)} is ${times} times the usual order of ${formatRupees(typical)}.` });
   }
   if (typical > 0 && newBuyer && order.totalCents >= NEW_BUYER_MULTIPLE * typical) {
     flags.push({ kind: "NEW_BUYER_BIG_ORDER", detail: "It's this buyer's first order, and a big one." });

@@ -318,8 +318,8 @@ away. These rules stay:
 - **Colour carries meaning, and never alone.** Short is red, tight is amber, covered is green, everywhere. Every
   coloured mark also has a word (Covered, Tight, Short, Approved, Needs your OK, Blocked). Text meets WCAG AA. Blue gradients in PayPal's colours are fine.
 - **Voice.** A calm, sharp shop manager: short sentences, real amounts, real dates ("Thu 12 Nov"). No exclamation
-  marks. Never "unlock", "seamless", "supercharge" or "AI-powered". Money in sentences is whole dollars, shortfalls
-  rounded up; receipts and tables show cents.
+  marks. Never "unlock", "seamless", "supercharge" or "AI-powered". Money is in rupees with Indian grouping (₹1,50,000).
+  Sentences use whole rupees, shortfalls rounded up; receipts and tables show paise (₹1,234.50).
 - **Simulated means labelled.** Anything simulated says "Simulated".
 - **Layout.** Phone-first at 390px, and finished at 1280px (most judges use a laptop).
 - **Motion** only when it shows something happening; respect `prefers-reduced-motion`.
@@ -364,8 +364,9 @@ away. These rules stay:
 ## 9. Code conventions
 
 - **TypeScript strict.** No `any`. Parse unknown data (requests, env, AI output, PayPal responses) with zod.
-- **Money is integer cents.** Use the `Cents` type from `types/`. Never floats for money. Format only for display,
-  through `lib/shared/money`.
+- **Money is integer paise.** The `Cents` type from `types/` holds paise, 1/100 of a rupee (₹72.50 is 7250), and
+  database columns ending in `Cents` hold paise too. Never floats for money. Format only for display, through
+  `lib/shared/money` (`formatRupees`, `formatCents`, `formatShortfall`, `rupeesToCents`).
 - **Dates.** Business dates are `YYYY-MM-DD` strings in the store's time zone. "Today" and "now" come only from
   `lib/shared/clock`, which honours `DEMO_TODAY`. Never call `new Date()` or `Date.now()` in business logic.
 - **Module boundaries.** Each `lib/<module>/` exposes its public API from `index.ts`. Other code imports only

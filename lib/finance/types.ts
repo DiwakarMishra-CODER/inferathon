@@ -25,7 +25,10 @@ export interface DueInput {
 
 export interface CsvColumnMapping {
   date: number;
-  amount: number;
+  /** One signed amount column. Leave it out when the statement has separate withdrawal and deposit columns. */
+  amount?: number;
+  withdrawal?: number;
+  deposit?: number;
   direction?: number;
   description?: number;
   category?: number;
