@@ -1,0 +1,433 @@
+import type { Due, Forecast, InboxContact, InboxImpact, InboxKind, InboxProposal, InboxResult, InboxStatus, InboxTraceStep, IsoDate } from "@/types";
+import { buildHeadline, type Adjustment } from "@/lib/forecast";
+import { SieUnsure, type SieApi, type SieCallInfo } from "@/lib/sie";
+import { addDays, daysBetween, formatDay } from "@/lib/shared/dates";
+import { formatRupees, formatShortfall } from "@/lib/shared/money";
+import type { InboxContext, OpenOrder } from "./context";
+import { resolveDay } from "./dates";
+import { amountOf, amountsIn, normalizeDigits, type FoundAmount } from "./numbers";
+import { describeSender, matchContact } from "./people";
+import { FIELDS, HINGLISH, KIND_WORDS, KINDS, KINDS_BY_SENDER, MODELS, SORT_QUESTION, THRESHOLDS, TIDY_SYSTEM } from "./rules";
+
+/**
+ * The inbox agent, as a workflow in the SIE cookbook's style: small models read, code checks, the owner decides.
+ *
+ *   read    voice note -> Whisper; photo -> LightOnOCR          (SIE, only when it isn't text yet)
+ *   who     the sender, matched to suppliers, customers, staff  (code)
+ *   tidy    Hinglish or Hindi -> plain English                  (SIE: Qwen), then every amount re-checked by code
+ *   sort    what it asks for, with a probability per kind        (SIE: GLiNER2.5-Decide), kinds the sender can't send removed by code
+ *   fields  amount, day, item, payment reference as spans        (SIE: gliner2)
+ *   check   amounts and days read by code from the message      (code: AI never calculates money)
+ *   propose the change to the month and what it does to the short day (code: the forecast engine)
+ *
+ * Nothing is saved or sent here. Anything missing, vague or doubtful becomes a question, never a guess.
+ */
+
+export interface InboxInput {
+  /** The sender's name as WhatsApp shows it. */
+  sender: string;
+  text?: string;
+  audio?: { data: Uint8Array; format: string };
+  image?: Uint8Array;
+}
+
+const UTR = /(?<!\d)(\d{12})(?!\d)/;
+
+function clip(text: string, max = 220): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+}
+
+function percent(p: number): string {
+  return `${Math.round(p * 100)}%`;
+}
+
+export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxContext): Promise<InboxResult> {
+  const trace: InboxTraceStep[] = [];
+  const questions: string[] = [];
+  const source: InboxResult["source"] = input.audio ? "VOICE" : input.image ? "PHOTO" : "TEXT";
+  const fromSie = (step: InboxTraceStep["step"], title: string, info: SieCallInfo, detail: string, ok = true) =>
+    trace.push({ step, title, model: info.model, ms: info.ms, credits: info.credits, detail, ok });
+  const byCode = (step: InboxTraceStep["step"], title: string, started: number, detail: string, ok = true) =>
+    trace.push({ step, title, model: null, ms: Date.now() - started, credits: null, detail, ok });
+
+  let original = (input.text ?? "").trim();
+  let english: string | null = null;
+  let from: InboxContact = { kind: "UNKNOWN", id: null, name: input.sender.trim() || "Someone" };
+  let kind: InboxKind | null = null;
+  let confidence: number | null = null;
+  let runnerUp: InboxResult["runnerUp"] = null;
+  let fields: InboxResult["fields"] = {};
+  let amount: FoundAmount | null = null;
+  let date: IsoDate | null = null;
+  let proposal: InboxProposal | null = null;
+  let impact: InboxImpact | null = null;
+  let matchesExisting = false;
+
+  const finish = (status?: InboxStatus): InboxResult => {
+    const decided: InboxStatus = status ?? (questions.length > 0 || !kind ? "QUESTION" : kind === "nothing_to_do" ? "NO_ACTION" : matchesExisting ? "MATCHES_EXISTING" : "CHECKS_PASSED");
+    return {
+      sender: input.sender,
+      source,
+      original,
+      english,
+      kind,
+      confidence,
+      runnerUp,
+      fields,
+      amountCents: amount?.cents ?? null,
+      date,
+      from,
+      status: decided,
+      questions,
+      proposal,
+      impact,
+      trace,
+      totalMs: trace.reduce((s, t) => s + t.ms, 0),
+      totalCredits: trace.reduce((s, t) => s + (t.credits ?? 0), 0),
+    };
+  };
+  /** An SIE call that may work on a retry: the message becomes a question and the run stops there. */
+  const unsure = (what: string, error: SieUnsure) => {
+    trace.push({ step: "check", title: `Couldn't ${what}`, model: null, ms: 0, credits: null, detail: error.message, ok: false });
+    questions.push(`I couldn't ${what} just now. Try again in a minute.`);
+    return finish("QUESTION");
+  };
+
+  // 1. Read what isn't text yet.
+  try {
+    if (input.audio) {
+      const r = await sie.transcribe(MODELS.speech, input.audio);
+      fromSie("read", "Listened to the voice note", r.info, `"${clip(r.text)}"`, r.text.length >= THRESHOLDS.minTextChars);
+      original = [r.text, original].filter(Boolean).join("\n");
+    }
+    if (input.image) {
+      const r = await sie.readImage(MODELS.ocr, input.image);
+      fromSie("read", "Read the photo", r.info, `"${clip(r.text)}"`, r.text.length >= THRESHOLDS.minTextChars);
+      original = [original, r.text].filter(Boolean).join("\n");
+    }
+  } catch (error) {
+    if (error instanceof SieUnsure) return unsure(source === "VOICE" ? "listen to the voice note" : "read the photo", error);
+    throw error;
+  }
+  original = original.slice(0, THRESHOLDS.maxTextChars);
+  if (original.replace(/\s/g, "").length < THRESHOLDS.minTextChars) {
+    questions.push(source === "TEXT" ? "The message is empty." : "I couldn't read this. Can you type what it says?");
+    return finish("QUESTION");
+  }
+
+  // 2. Who sent it.
+  let started = Date.now();
+  from = matchContact(input.sender, ctx.contacts);
+  byCode("match", "Found who sent it", started, from.kind === "UNKNOWN" ? `${from.name} isn't in your suppliers, customers or staff.` : describeSender(from, ctx.contacts));
+
+  // 3. Hinglish or Hindi to plain English, then check its amounts against the message.
+  const originalAmounts = amountsIn(original);
+  if (/[ऀ-ॿ]/.test(original) || HINGLISH.test(original)) {
+    try {
+      const r = await sie.chat(MODELS.tidy, TIDY_SYSTEM, original, THRESHOLDS.tidyMaxTokens);
+      english = r.text.trim().replace(/^["“]|["”]$/g, "");
+      const extra = amountsIn(english).filter((a) => !originalAmounts.some((o) => o.cents === a.cents));
+      const check = extra.length
+        ? ` The English has ${extra.map((a) => formatRupees(a.cents)).join(", ")}, which code couldn't find in the message, so only the message's own amounts are used.`
+        : "";
+      fromSie("tidy", "Put it in plain English", r.info, `"${clip(english)}"${check}`);
+    } catch (error) {
+      if (error instanceof SieUnsure) return unsure("put the message in plain English", error);
+      throw error;
+    }
+  }
+  const readable = english ?? original;
+
+  // 4. What it asks for.
+  try {
+    const r = await sie.decide(MODELS.sort, `From ${describeSender(from, ctx.contacts)}: ${readable}`, SORT_QUESTION, KINDS);
+    const allowed = KINDS_BY_SENDER[from.kind];
+    const total = allowed.reduce((s, k) => s + (r.probabilities[k] ?? 0), 0);
+    const ranked = allowed.map((k) => [k, total > 0 ? (r.probabilities[k] ?? 0) / total : 0] as const).sort((a, b) => b[1] - a[1]);
+    const setAside = (Object.keys(KINDS) as InboxKind[]).filter((k) => !allowed.includes(k) && (r.probabilities[k] ?? 0) >= 0.15);
+    const [top, second] = ranked;
+    if (!top || total === 0) {
+      fromSie("sort", "Worked out what it asks for", r.info, "No kind fits this sender.", false);
+      questions.push("What is this message about?");
+      return finish("QUESTION");
+    }
+    kind = top[0];
+    confidence = top[1];
+    runnerUp = second ? { kind: second[0], confidence: second[1] } : null;
+    const confident = top[1] >= THRESHOLDS.minKindScore && top[1] - (second?.[1] ?? 0) >= THRESHOLDS.minKindMargin;
+    const aside = setAside.length
+      ? ` Set aside ${setAside.map((k) => `${KIND_WORDS[k]} (${percent(r.probabilities[k]!)})`).join(", ")}: ${from.name} is ${from.kind === "STAFF" ? "staff" : from.kind === "SUPPLIER" ? "a supplier" : "a customer"}.`
+      : "";
+    fromSie("sort", "Worked out what it asks for", r.info, `${KIND_WORDS[kind]}, ${percent(top[1])}${second ? ` (next: ${KIND_WORDS[second[0]]}, ${percent(second[1])})` : ""}.${aside}`, confident);
+    if (!confident) questions.push(second ? `Is this ${KIND_WORDS[kind]} or ${KIND_WORDS[second[0]]}?` : `Is this ${KIND_WORDS[kind]}?`);
+    if (kind === "nothing_to_do" && confident) return finish();
+  } catch (error) {
+    if (error instanceof SieUnsure) return unsure("work out what the message asks for", error);
+    throw error;
+  }
+
+  // 5. The details, as words from the message.
+  try {
+    const r = await sie.fields(MODELS.fields, readable, FIELDS);
+    fields = r.values;
+    const shown = Object.entries(r.values).map(([k, v]) => `${k} "${v}"`).join(", ");
+    fromSie("fields", "Picked out the details", r.info, shown || "No details found.");
+  } catch (error) {
+    if (error instanceof SieUnsure) return unsure("pick out the details", error);
+    throw error;
+  }
+
+  // 6. Amount, day and payment reference, read by code from the message itself.
+  started = Date.now();
+  const notes: string[] = [];
+  // "a new one", "it": the field model sometimes returns a stand-in word, not the item.
+  if (fields.what && /^(?:(?:a|an|the)\s+)?(?:new\s+)?(?:one|it|this|that|them|these)$/i.test(fields.what.trim())) delete fields.what;
+  const spanAmount = fields.amount ? amountOf(fields.amount) : null;
+  const sameIn = (cents: number) => originalAmounts.find((a) => a.cents === cents) ?? null;
+  const distinct = [...new Map(originalAmounts.map((a) => [a.cents, a])).values()];
+  if (spanAmount && sameIn(spanAmount.cents)) {
+    amount = sameIn(spanAmount.cents);
+    notes.push(`Amount ${formatRupees(amount!.cents)}, from "${amount!.text}" in the message.`);
+  } else if (distinct.length === 1) {
+    amount = distinct[0]!;
+    notes.push(`Amount ${formatRupees(amount.cents)}, read by code from "${amount.text}".`);
+  } else if (distinct.length > 1 && kind === "staff_request") {
+    amount = distinct.reduce((a, b) => (b.cents > a.cents ? b : a));
+    notes.push(`Cost up to ${formatRupees(amount.cents)}, the top of "${[...new Set(distinct.map((a) => a.text))].join(", ")}".`);
+  } else if (distinct.length > 1) {
+    questions.push(`Which amount: ${distinct.map((a) => formatRupees(a.cents)).join(" or ")}?`);
+  } else if (fields.amount) {
+    notes.push(`"${fields.amount}" isn't an amount code can read.`);
+  }
+  if (amount?.approximate) questions.push(`I heard "${amount.text}". Is it ${formatRupees(amount.cents)}?`);
+
+  let day = resolveDay(fields.when ?? "", ctx.today);
+  if (!day.date && !day.vague) day = resolveDay(readable, ctx.today);
+  if (!day.date && !day.vague && english) day = resolveDay(original, ctx.today);
+  date = day.date;
+  if (date) notes.push(`Day ${formatDay(date)}${day.note ? `: ${day.note}` : ""}.`);
+  if (day.vague) notes.push(day.note ?? "The day is vague.");
+  const utr = UTR.exec(normalizeDigits(original))?.[1] ?? null;
+  if (utr) notes.push(`UTR ${utr}.`);
+  byCode("check", "Checked the numbers", started, notes.join(" ") || "Nothing to check.");
+
+  // 7. What it changes.
+  started = Date.now();
+  const impactOf = async (adjustments: Adjustment[], focus: IsoDate | null): Promise<InboxImpact | null> => {
+    const before = ctx.forecast;
+    const after = await ctx.preview(adjustments);
+    return impactBetween(before, after, focus);
+  };
+  const say = (text: string, ok = true) => byCode("impact", "Worked out what it changes", started, text, ok);
+
+  switch (kind) {
+    case "supplier_bill": {
+      if (from.kind !== "SUPPLIER") {
+        questions.push("Which supplier is this bill from?");
+        say("The sender isn't one of your suppliers, so there's no payment to match.", false);
+        break;
+      }
+      const upcoming = ctx.dues.filter((d) => d.payeeId === from.id && d.status !== "PAID").sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+      const due = pickDue(upcoming, date);
+      if (!amount) {
+        questions.push(`How much is ${from.name}'s bill?`);
+        say("No amount, so nothing changes yet.", false);
+        break;
+      }
+      if (!due) {
+        if (!date) {
+          questions.push(`When is ${from.name}'s ${formatRupees(amount.cents)} due?`);
+          say("No payment to this supplier is coming up, and the message gives no day.", false);
+          break;
+        }
+        proposal = { kind: "ADD_PAYMENT", title: `Add ${from.name}, ${formatRupees(amount.cents)} on ${formatDay(date)}`, detail: "A new payment, read from the message.", amountCents: amount.cents, date, payeeId: from.id, dueId: null, orderId: null };
+        impact = await impactOf([{ kind: "EXTRA_OUT", date, amountCents: amount.cents, payeeName: from.name, label: `${from.name}'s bill` }], date);
+        say(impactWords(impact));
+        break;
+      }
+      const moved = date && date !== due.dueOn ? date : null;
+      if (amount.cents === due.amountCents && !moved) {
+        matchesExisting = true;
+        proposal = { kind: "NOTE", title: `Already on your month: ${due.payeeName}, ${formatRupees(due.amountCents)} on ${formatDay(due.dueOn)}`, detail: "Nothing new to add.", amountCents: due.amountCents, date: due.dueOn, payeeId: due.payeeId, dueId: due.id, orderId: null };
+        say(`Matches the payment already planned for ${formatDay(due.dueOn)}.`);
+        break;
+      }
+      const diff = amount.cents - due.amountCents;
+      const change = diff === 0 ? "the same amount" : diff > 0 ? `up ${formatRupees(diff)} from ${formatRupees(due.amountCents)}` : `down ${formatRupees(-diff)} from ${formatRupees(due.amountCents)}`;
+      const adjustments: Adjustment[] = [{ kind: "SET_DUE_AMOUNT", dueId: due.id, amountCents: amount.cents }];
+      if (moved) adjustments.push({ kind: "MOVE_DUE", dueId: due.id, toOn: moved });
+      proposal = {
+        kind: "UPDATE_PAYMENT",
+        title: `${due.payeeName}: ${formatRupees(amount.cents)} on ${formatDay(moved ?? due.dueOn)}`,
+        detail: `The planned payment was ${formatRupees(due.amountCents)} on ${formatDay(due.dueOn)}. This bill is ${change}${moved ? `, due ${formatDay(moved)}` : ""}.`,
+        amountCents: amount.cents,
+        date: moved ?? due.dueOn,
+        payeeId: due.payeeId,
+        dueId: due.id,
+        orderId: null,
+      };
+      impact = await impactOf(adjustments, moved ?? due.dueOn);
+      say(impactWords(impact));
+      break;
+    }
+
+    case "payment_promise": {
+      const order = pickOrder(ctx.openOrders.filter((o) => o.customerId === from.id), amount?.cents ?? null);
+      if (from.kind !== "CUSTOMER" || !order) {
+        questions.push("Which order is this payment for?");
+        say(`${from.name} has no unpaid order on record.`, false);
+        break;
+      }
+      const promised = amount?.cents ?? order.totalCents;
+      if (!date) {
+        questions.push(`When will ${from.name} pay?`);
+        say("The promise has no day, so it isn't counted.", false);
+        break;
+      }
+      const part = promised < order.totalCents ? ` That's part of order #${order.number}'s ${formatRupees(order.totalCents)}.` : "";
+      proposal = {
+        kind: "EXPECT_MONEY",
+        title: `Expect ${formatRupees(promised)} from ${from.name} on ${formatDay(date)}`,
+        detail: `Promised for order #${order.number}, not paid yet: counted as promised, and checked against your UPI records when it arrives.${part}`,
+        amountCents: promised,
+        date,
+        payeeId: null,
+        dueId: null,
+        orderId: order.id,
+      };
+      impact = await impactOf([{ kind: "EXTRA_IN", date, amountCents: promised }], date);
+      say(impactWords(impact));
+      break;
+    }
+
+    case "payment_made": {
+      if (!utr) {
+        questions.push("There's no 12-digit UTR in it. Ask for the payment's UTR before you hand over the order.");
+        say("No UTR to check against your UPI records.", false);
+        break;
+      }
+      const paid = await ctx.findPaidByUtr(utr);
+      if (!paid) {
+        questions.push(`UTR ${utr} isn't in your UPI records. Don't treat it as paid, or hand over goods, until it shows up.`);
+        proposal = { kind: "NOTE", title: "Not in your UPI records", detail: `No payment with UTR ${utr} has reached the shop's account.`, amountCents: amount?.cents ?? null, date: ctx.today, payeeId: null, dueId: null, orderId: null };
+        say(`Looked for UTR ${utr} in your UPI records: not found.`, false);
+        break;
+      }
+      if (amount && amount.cents !== paid.amountCents) {
+        questions.push(`The message says ${formatRupees(amount.cents)}, but UTR ${utr} paid ${formatRupees(paid.amountCents)} for order #${paid.orderNumber}.`);
+        say("The UTR is real, but the amount doesn't match.", false);
+        break;
+      }
+      matchesExisting = true;
+      proposal = { kind: "NOTE", title: `Paid: order #${paid.orderNumber}, ${formatRupees(paid.amountCents)}`, detail: `UTR ${utr} is in your UPI records, from ${paid.customerName}.`, amountCents: paid.amountCents, date: paid.paidOn, payeeId: null, dueId: null, orderId: null };
+      say(`UTR ${utr} matches order #${paid.orderNumber} in your UPI records.`);
+      break;
+    }
+
+    case "customer_order": {
+      const what = fields.what ?? "an order";
+      if (!date) questions.push(`When does ${from.name} need ${what}?`);
+      const advance = amount ? ` They mention ${formatRupees(amount.cents)}: if that's an advance, check it's in your UPI records before you start.` : "";
+      proposal = { kind: "NOTE", title: `New order from ${from.name}: ${what}${date ? ` for ${formatDay(date)}` : ""}`, detail: `Read from the message.${advance}`, amountCents: amount?.cents ?? null, date, payeeId: null, dueId: null, orderId: null };
+      say("An order doesn't change the money plan until it's paid.");
+      break;
+    }
+
+    case "staff_request": {
+      const what = fields.what ?? "what they asked for";
+      if (!amount) {
+        questions.push(`Roughly how much will ${what} cost?`);
+        proposal = { kind: "ADD_GOAL", title: `Add to Want to do: ${what}`, detail: `Asked for by ${from.name}.`, amountCents: null, date: null, payeeId: null, dueId: null, orderId: null };
+        say("No cost given, so its effect can't be worked out yet.", false);
+        break;
+      }
+      const buyToday = await impactOf([{ kind: "EXTRA_OUT", date: ctx.today, amountCents: amount.cents, payeeName: what, label: what }], ctx.today);
+      const gap = ctx.forecast.firstShortfall;
+      const later = gap ? addDays(gap.date, 1) : null;
+      let fitsFrom: IsoDate | null = null;
+      if (later && daysBetween(ctx.today, later) < ctx.forecast.days.length) {
+        const after = await ctx.preview([{ kind: "EXTRA_OUT", date: later, amountCents: amount.cents, payeeName: what, label: what }]);
+        const newShort = after.days.some((d, i) => d.date >= later && d.state === "short" && ctx.forecast.days[i]?.state !== "short");
+        if (!newShort) fitsFrom = later;
+      }
+      proposal = {
+        kind: "ADD_GOAL",
+        title: `Add to Want to do: ${what}, ${formatRupees(amount.cents)}`,
+        detail: `Asked for by ${from.name}.${fitsFrom ? ` It fits from ${formatDay(fitsFrom)}, after the short day.` : ""}`,
+        amountCents: amount.cents,
+        date: fitsFrom,
+        payeeId: null,
+        dueId: null,
+        orderId: null,
+      };
+      impact = buyToday;
+      say(`If bought today: ${impactWords(buyToday)}${fitsFrom ? ` From ${formatDay(fitsFrom)} it fits without a new short day.` : ""}`);
+      break;
+    }
+
+    case "price_change": {
+      const pct = /(\d+(?:\.\d+)?)\s*%/.exec(normalizeDigits(original));
+      const payee = ctx.payees.find((p) => p.id === from.id);
+      const next = pct && payee ? Math.round((payee.typicalAmountCents * (100 + Number(pct[1]))) / 100) : null;
+      proposal = {
+        kind: "NOTE",
+        title: `${from.name}: prices going up${pct ? ` ${pct[1]}%` : ""}`,
+        detail: next && payee ? `A usual ${formatRupees(payee.typicalAmountCents)} bill would become about ${formatRupees(next)}.` : "Noted for the next bill.",
+        amountCents: next,
+        date,
+        payeeId: payee?.id ?? null,
+        dueId: null,
+        orderId: null,
+      };
+      say(next && payee ? `${pct![1]}% on the usual ${formatRupees(payee.typicalAmountCents)}: about ${formatRupees(next)}, worked out by code.` : "No amount changes yet.");
+      break;
+    }
+
+    default:
+      break;
+  }
+  return finish();
+}
+
+/** The payment this bill is for: the one on the message's day, else the next one within a week of it, else the next one. */
+function pickDue(upcoming: Due[], date: IsoDate | null): Due | null {
+  if (upcoming.length === 0) return null;
+  if (!date) return upcoming[0]!;
+  return upcoming.find((d) => d.dueOn === date) ?? upcoming.find((d) => Math.abs(daysBetween(d.dueOn, date)) <= 7) ?? null;
+}
+
+/** The order a promise is about: the one with that total, else the oldest still unpaid. */
+function pickOrder(orders: OpenOrder[], cents: number | null): OpenOrder | null {
+  if (orders.length === 0) return null;
+  return orders.find((o) => cents !== null && o.totalCents === cents) ?? [...orders].sort((a, b) => (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999"))[0]!;
+}
+
+/** The day that matters (the short day, or the payment's own day) before and after. */
+export function impactBetween(before: Forecast, after: Forecast, focus: IsoDate | null): InboxImpact | null {
+  const date = before.firstShortfall?.date ?? after.firstShortfall?.date ?? focus;
+  const b = date ? before.days.find((d) => d.date === date) : undefined;
+  const a = date ? after.days.find((d) => d.date === date) : undefined;
+  if (!date || !a || !b) return null;
+  return {
+    date,
+    beforeCents: b.closingCents,
+    afterCents: a.closingCents,
+    beforeState: b.state,
+    afterState: a.state,
+    beforeShortCents: b.shortByCents,
+    afterShortCents: a.shortByCents,
+    headlineBefore: buildHeadline(before).text,
+    headlineAfter: buildHeadline(after).text,
+  };
+}
+
+/** "Thu 10 Dec ends at ₹41,000 instead of ₹43,000: ₹7,000 short becomes ₹9,000 short." */
+export function impactWords(impact: InboxImpact | null): string {
+  if (!impact) return "No change inside the next 30 days.";
+  const state = (s: InboxImpact["beforeState"], shortBy: number) => (s === "short" ? `${formatShortfall(shortBy)} short` : s);
+  const before = state(impact.beforeState, impact.beforeShortCents);
+  const after = state(impact.afterState, impact.afterShortCents);
+  const money = impact.afterCents === impact.beforeCents ? `${formatDay(impact.date)} still ends at ${formatRupees(impact.afterCents)}` : `${formatDay(impact.date)} ends at ${formatRupees(impact.afterCents)} instead of ${formatRupees(impact.beforeCents)}`;
+  return `${money}: ${before === after ? `still ${after}` : `${before} becomes ${after}`}.`;
+}

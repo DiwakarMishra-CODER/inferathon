@@ -1,0 +1,55 @@
+# lib/inbox/
+
+**The inbox agent.** The owner forwards what arrived on WhatsApp (a text, a voice note, a bill photo, a payment
+screenshot), in Hindi, Hinglish or English. Small models on Superlinked SIE read it; code checks every number against
+the shop's own records; the agent proposes one change to the month and shows what it does to the short day. Nothing
+changes until the owner keeps it. The page is `/inbox`; the route is `POST /api/inbox`.
+
+It's built the way the [SIE cookbook](https://github.com/superlinked/cookbook)'s message recipe
+(`personal/turn_messages_into_actions`) is built: a workflow, not a free-running agent. Models read and sort; plain
+code decides. What's ours: Hindi and Hinglish, the shop's money forecast, credit and the khata, and the Margin Guard.
+
+## The steps
+
+| # | Step | Who does it | What it does |
+|---|------|-------------|--------------|
+| 1 | Read | SIE: `openai/whisper-large-v3-turbo`, `lightonai/LightOnOCR-3-4B` | Voice note to text, photo to text. Only when it isn't text yet. |
+| 2 | Who | code (`people.ts`) | Matches the sender to the shop's suppliers, customers and staff. Two possible matches are no match. |
+| 3 | English | SIE: `Qwen/Qwen3.5-4B` | Hinglish or Hindi to plain English, amounts as digits. Code then checks every amount in the English is in the message; one that isn't is ignored, and the work panel says so. |
+| 4 | Sort | SIE: `fastino/GLiNER2.5-Decide` | What the message asks for, with a probability per kind. Code adds who sent it ("From Mohan (staff, head halwai)") and removes kinds that sender can't send (staff don't place customer orders). Under 50%, or within 15 points of the runner-up: a question. |
+| 5 | Details | SIE: `fastino/gliner2-large-v1` | Amount, day, item and payment reference, as words from the message. |
+| 6 | Check | code (`numbers.ts`, `dates.ts`) | Amounts and days read by code from the message itself: "62k", "8-9 hazaar", "बासठ हज़ार", "डेढ़ लाख"; "kal", "parso", "guruvar", "18 tareek". A speech-to-text slip ("बासत" for "बासठ") becomes a question. AI never calculates money. |
+| 7 | Effect | code (`pipeline.ts`, lib/forecast) | The change to the month (a bill's new amount, a promised payment, a want-to-do) and what it does to the short day, before and after. |
+
+Each message ends as **Checks passed**, **Needs your answer** (the question says what), **Already on your month**,
+or **Nothing to do**, the SIE cookbook's statuses.
+
+## What it handles
+
+| Kind | Example | What the agent does |
+|------|---------|---------------------|
+| Supplier bill | "doodh ka bill 62k ho gaya hai, guruvar tak bhej dena" | Finds the milk payment on Thu 10 Dec, ₹60,000 to ₹62,000: "₹7,000 short becomes ₹9,000 short". |
+| Promise to pay | "48000 ka payment kal pakka kar denge" | Finds Shubh Vivah's unpaid order; counted as promised, it covers Thu 10 Dec. |
+| Payment made | "Paid Rs 48,000, UTR 612345678901" | Looks the UTR up in the UPI records. Not there: "Don't treat it as paid, or hand over goods, until it shows up." |
+| Staff request | "nayi kadhai lagegi, 8-9 hazaar" | Want to do, up to ₹9,000: what buying it today does to Thu 10 Dec, and the first day it fits. |
+| Price change | "ghee rate goes up by 5%" | Works out the next bill on the usual amount: about ₹44,100. |
+| Customer order | "20 kg kaju katli chahiye 15 tareek ko" | Notes the order and its day; an advance is checked against UPI first. |
+
+## Files
+
+`pipeline.ts` (the steps), `rules.ts` (models, thresholds, the sorting question, every instruction: change these
+without reading the pipeline), `numbers.ts`, `dates.ts`, `people.ts`, `context.ts` (the shop's records, or the demo
+seed without a database), `samples.ts` (the demo's sample messages), `index.ts` (the public API and a per-visitor
+limit: 15 messages in 10 minutes, 1,500 a day).
+
+## Tests
+
+`pipeline.test.ts` runs the whole agent on the demo shop with SIE replaced by replies written down in the test:
+**recorded** ones from our live SIE test on 2 Dec 2026, and marked **stand-in** ones, as in the SIE cookbook's
+self-checks. No key, no credit. `numbers.test.ts`, `dates.test.ts` and `people.test.ts` cover the code checks.
+
+## Cost and speed (live, 2 Dec 2026)
+
+A Hinglish text: 4 SIE calls, about 2 seconds and 18 credits ($0.00018). A 5-second Hindi voice note: 5 calls, about
+5 seconds and 41 credits. The first call after a quiet spell can take about 20 seconds while a model wakes up: warm
+the models before a demo.

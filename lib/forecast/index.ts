@@ -23,6 +23,7 @@ import {
   projectedDueId,
   recurringPayeesFromRows,
   withAdjustments,
+  type Adjustment,
 } from "./engine";
 import { demoScenarioRows, loadStoreRows, readStoreRows, type DemoScenario } from "./load";
 import { monthPlanFrom, type MonthGoal, type MonthOwed, type MonthPlan } from "./month";
@@ -32,6 +33,7 @@ import { isDatabaseConfigured } from "@/lib/shared/db";
 export { buildHeadline } from "./headline";
 export { yourFix, yourForecast, warningZoneFor, type YourFix, type YourNumbers, type YourPayment, type YourForecast } from "./yours";
 export type { DemoScenario } from "./load";
+export type { Adjustment } from "./engine";
 export { ordinal, type MonthChip, type MonthDay, type MonthGoal, type MonthOwed, type MonthPlan, type MustPayItem, type TodayPanel, type WantToDoItem } from "./month";
 export type { PatternEvidence, RecentPayment } from "./history";
 
@@ -162,6 +164,15 @@ export async function simulateAction(storeId: StoreId, proposal: ActionProposal)
   return forecastFrom(withAdjustments(input, adjustmentsFor(proposal, input.today)));
 }
 
+/**
+ * The forecast now and as it would be after these changes (the inbox agent's "what this message changes"). Nothing is
+ * saved. Throws if a change names a payment that isn't there.
+ */
+export async function previewAdjustments(storeId: StoreId, adjustments: readonly Adjustment[]): Promise<{ before: Forecast; after: Forecast }> {
+  const input = await inputFor(storeId);
+  return { before: forecastFrom(input), after: forecastFrom(withAdjustments(input, adjustments)) };
+}
+
 /** "Can I afford ₹X on <date>?" Calculated by code; Ask chat calls this as a tool. Throws RangeError for a past date or one more than 35 days out. */
 export async function canAfford(storeId: StoreId, amountCents: Cents, date: IsoDate): Promise<AffordabilityCheck> {
   return affordability(await inputFor(storeId), amountCents, date);
@@ -208,6 +219,8 @@ export function previewDemoStore(scenario: DemoScenario = {}) {
     fixes: fixOptionsFrom(input),
     /** The forecast as it would be if this action ran (the Guard's rule 6 uses it). */
     simulate: (proposal: ActionProposal) => forecastFrom(withAdjustments(input, adjustmentsFor(proposal, day))),
+    /** The forecast as it would be after these changes. */
+    preview: (adjustments: readonly Adjustment[]) => forecastFrom(withAdjustments(input, adjustments)),
   };
 }
 

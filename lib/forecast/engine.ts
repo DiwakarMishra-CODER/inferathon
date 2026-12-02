@@ -509,6 +509,8 @@ export type Adjustment =
   | { kind: "EXTRA_OUT"; date: IsoDate; amountCents: Cents; payeeName: string; label: string }
   | { kind: "SET_ASIDE"; dailyAmountCents: Cents; startOn: IsoDate; endOn: IsoDate; forDate: IsoDate }
   | { kind: "MOVE_DUE"; dueId: string; toOn: IsoDate }
+  /** A payment's amount changes (a supplier's new bill): same payee, same day, new amount. */
+  | { kind: "SET_DUE_AMOUNT"; dueId: string; amountCents: Cents }
   | { kind: "PAY_DUE_NOW"; dueId: string }
   | { kind: "GAP_LOAN"; id: string; amountCents: Cents; feeCents: Cents; receivedOn: IsoDate; repayOn: IsoDate };
 
@@ -551,6 +553,12 @@ export function withAdjustments(input: ForecastInput, adjustments: readonly Adju
       case "MOVE_DUE": {
         const due = find(a.dueId);
         outs = outs.map((d) => (d === due ? { ...d, dueOn: a.toOn, movedFromOn: due.dueOn, status: "MOVED", simulated: true } : d));
+        break;
+      }
+      case "SET_DUE_AMOUNT": {
+        assertCents(a.amountCents, "amountCents");
+        const due = find(a.dueId);
+        outs = outs.map((d) => (d === due ? { ...d, amountCents: a.amountCents, simulated: true } : d));
         break;
       }
       case "PAY_DUE_NOW": {

@@ -16,6 +16,10 @@ const envSchema = z.object({
   /** Signs the simulated UPI provider's payment callbacks (lib/upi). Required in production; a dev key is used otherwise. */
   UPI_CALLBACK_SECRET: z.string().min(16).optional(),
 
+  /** Superlinked Inference Engine (lib/sie): a key for SIE Serverless (US region), or the URL of your own SIE server. */
+  SIE_API_KEY: z.string().min(1).optional(),
+  SIE_BASE_URL: z.string().url().optional(),
+
   /** Set by Next.js and Node. */
   NODE_ENV: z.enum(["development", "production", "test"]).optional(),
 

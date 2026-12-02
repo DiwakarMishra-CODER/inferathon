@@ -436,3 +436,96 @@ export interface DemoStoreStatus {
   lastResetAt: IsoDateTime | null;
   counts: { products: number; orders: number; ledgerEntries: number; dues: number };
 }
+
+// ---------------------------------------------------------------------------
+// The inbox agent (lib/inbox): a forwarded message, read by SIE models and checked by code
+// ---------------------------------------------------------------------------
+
+/** What a forwarded message is about. GLiNER2.5-Decide picks one, code checks it fits the sender. */
+export type InboxKind =
+  | "supplier_bill"
+  | "payment_promise"
+  | "payment_made"
+  | "customer_order"
+  | "staff_request"
+  | "price_change"
+  | "nothing_to_do";
+
+/**
+ * The outcome, in the SIE cookbook's words. Nothing is changed until the owner keeps it.
+ * CHECKS_PASSED: every value was read from the message and checked. QUESTION: something is missing, unsure or doesn't
+ * match, and the question says what. MATCHES_EXISTING: the month already has it. NO_ACTION: nothing to do.
+ */
+export type InboxStatus = "CHECKS_PASSED" | "QUESTION" | "MATCHES_EXISTING" | "NO_ACTION";
+
+/** Who sent it, matched against the shop's suppliers, customers and staff. */
+export interface InboxContact {
+  kind: "SUPPLIER" | "CUSTOMER" | "STAFF" | "UNKNOWN";
+  id: string | null;
+  name: string;
+}
+
+/** One step of the agent's work, shown on screen: what ran, which model, how long, what it cost. */
+export interface InboxTraceStep {
+  step: "read" | "tidy" | "sort" | "fields" | "check" | "match" | "impact";
+  title: string;
+  /** The SIE model, or null for a step done by code. */
+  model: string | null;
+  ms: number;
+  /** SIE credits the call cost (1 credit = $0.00001), when SIE reported it. */
+  credits: number | null;
+  detail: string;
+  ok: boolean;
+}
+
+/** The change to the month the agent proposes. Kept or discarded by the owner. */
+export interface InboxProposal {
+  kind: "UPDATE_PAYMENT" | "ADD_PAYMENT" | "EXPECT_MONEY" | "ADD_GOAL" | "NOTE";
+  title: string;
+  detail: string;
+  amountCents: Cents | null;
+  date: IsoDate | null;
+  payeeId: string | null;
+  dueId: string | null;
+  orderId: string | null;
+}
+
+/** What the change does to the short day: closing balance and state before and after. */
+export interface InboxImpact {
+  date: IsoDate;
+  beforeCents: Cents;
+  afterCents: Cents;
+  beforeState: DayState;
+  afterState: DayState;
+  /** How far below the minimum the day is (0 unless short). */
+  beforeShortCents: Cents;
+  afterShortCents: Cents;
+  /** The forecast's own headline before and after. */
+  headlineBefore: string;
+  headlineAfter: string;
+}
+
+export interface InboxResult {
+  sender: string;
+  source: "TEXT" | "VOICE" | "PHOTO";
+  /** The words as they arrived (or as read from the voice note or photo). */
+  original: string;
+  /** The plain English version, when the message wasn't English. */
+  english: string | null;
+  kind: InboxKind | null;
+  /** Probability of the chosen kind after code removed kinds that can't come from this sender. */
+  confidence: number | null;
+  runnerUp: { kind: InboxKind; confidence: number } | null;
+  /** The spans the field model returned, word for word. */
+  fields: Partial<Record<"amount" | "when" | "what" | "reference", string>>;
+  amountCents: Cents | null;
+  date: IsoDate | null;
+  from: InboxContact;
+  status: InboxStatus;
+  questions: string[];
+  proposal: InboxProposal | null;
+  impact: InboxImpact | null;
+  trace: InboxTraceStep[];
+  totalMs: number;
+  totalCredits: number;
+}

@@ -1,0 +1,32 @@
+import { describe, expect, it } from "vitest";
+import { resolveDay } from "./dates";
+
+/** Today in the demo is Thu 3 Dec 2026. */
+const TODAY = "2026-12-03";
+const day = (span: string) => resolveDay(span, TODAY).date;
+
+describe("days the way people write them", () => {
+  it("reads today, tomorrow and the day after, in English, Hinglish and Hindi", () => {
+    expect([day("today"), day("aaj"), day("आज")]).toEqual([TODAY, TODAY, TODAY]);
+    expect([day("tomorrow"), day("kal pakka"), day("कल")]).toEqual(["2026-12-04", "2026-12-04", "2026-12-04"]);
+    expect([day("parso"), day("परसों"), day("the day after tomorrow")]).toEqual(["2026-12-05", "2026-12-05", "2026-12-05"]);
+    expect(resolveDay("kal tak bhej dena", TODAY).note).toBe('"kal" read as tomorrow, Fri 4 Dec');
+  });
+
+  it("reads weekdays; today's own weekday means next week's", () => {
+    expect([day("Saturday"), day("shanivar"), day("शनिवार")]).toEqual(["2026-12-05", "2026-12-05", "2026-12-05"]);
+    expect([day("by Thursday"), day("guruvar tak"), day("गुरुवार")]).toEqual(["2026-12-10", "2026-12-10", "2026-12-10"]);
+    expect(resolveDay("guruvar tak", TODAY).note).toBe('"guruvar tak" read as next week\'s, Thu 10 Dec, because today is Thu 3 Dec');
+  });
+
+  it("reads a day of the month: this month if it's still to come, else next month", () => {
+    expect([day("the 18th"), day("18 tareek"), day("18 तारीख")]).toEqual(["2026-12-18", "2026-12-18", "2026-12-18"]);
+    expect(day("2nd")).toBe("2027-01-02");
+    expect([day("15 Dec"), day("Jan 9")]).toEqual(["2026-12-15", "2027-01-09"]);
+  });
+
+  it("never turns vague words into a date", () => {
+    for (const span of ["next week", "agle hafte", "jaldi", "end of the month"]) expect(resolveDay(span, TODAY)).toMatchObject({ date: null, vague: true });
+    expect(resolveDay("20 kg kaju katli", TODAY)).toEqual({ date: null, vague: false, note: null });
+  });
+});

@@ -1,0 +1,121 @@
+import type { Cents, Due, Forecast, IsoDate, OrderStatus, RecurringPayee, StoreId } from "@/types";
+import { buildDemoSeed } from "@/lib/demo";
+import { getDues, getForecast, getRecurringPayees, previewAdjustments, previewDemoStore, type Adjustment } from "@/lib/forecast";
+import { today as clockToday } from "@/lib/shared/clock";
+import { getDb, isDatabaseConfigured } from "@/lib/shared/db";
+import type { Contact } from "./people";
+
+/**
+ * What the agent checks a message against, read by code: the shop's suppliers and bills, the payments coming up, the
+ * customers with unpaid orders, the staff, the UPI records, and the forecast (with a "what if" for any change).
+ * From the database; without one, the demo shop's seed, worked out in memory.
+ */
+
+export interface OpenOrder {
+  id: string;
+  number: number;
+  customerId: string;
+  customerName: string;
+  totalCents: Cents;
+  dueOn: IsoDate | null;
+  status: OrderStatus;
+}
+
+export interface PaidOrder {
+  orderNumber: number;
+  amountCents: Cents;
+  customerName: string;
+  paidOn: IsoDate;
+}
+
+export interface InboxContext {
+  today: IsoDate;
+  contacts: Contact[];
+  payees: RecurringPayee[];
+  /** Payments from today on, including the next one of each found payee. */
+  dues: Due[];
+  openOrders: OpenOrder[];
+  /** A UPI payment recorded with this UTR, or null when the shop's records have none. */
+  findPaidByUtr(utr: string): Promise<PaidOrder | null>;
+  forecast: Forecast;
+  /** The forecast as it would be after these changes. Nothing is saved. */
+  preview(adjustments: readonly Adjustment[]): Promise<Forecast>;
+}
+
+const OPEN: OrderStatus[] = ["ABANDONED", "FAILED", "PENDING"];
+
+function staffFrom(requests: { fromName: string; fromRole: string }[], team: { id: string; name: string; role: string }[]): Contact[] {
+  const staff = new Map<string, Contact>();
+  for (const t of team) staff.set(t.name.toLowerCase(), { kind: "STAFF", id: t.id, name: t.name, role: t.role });
+  for (const r of requests) {
+    if (!/supplier/i.test(r.fromRole) && !staff.has(r.fromName.toLowerCase())) {
+      staff.set(r.fromName.toLowerCase(), { kind: "STAFF", id: `staff_${r.fromName.toLowerCase().replace(/\W+/g, "_")}`, name: r.fromName, role: r.fromRole });
+    }
+  }
+  return [...staff.values()];
+}
+
+function suppliersFrom(payees: RecurringPayee[]): Contact[] {
+  return payees.filter((p) => p.kind === "SUPPLIER" || p.kind === "BILL").map((p) => ({ kind: "SUPPLIER" as const, id: p.id, name: p.name, role: null }));
+}
+
+/** The demo shop, worked out in memory: the tests and a database-less run use it. */
+export function demoInboxContext(): InboxContext {
+  const store = previewDemoStore();
+  const day = store.today;
+  const seed = buildDemoSeed("st_preview", day, "run_preview");
+  const customers = new Map(seed.customers.map((c) => [c.id, c]));
+  const openOrders: OpenOrder[] = seed.orders
+    .filter((o) => OPEN.includes(o.status as OrderStatus))
+    .map((o) => ({ id: o.id, number: o.number, customerId: o.customerId, customerName: customers.get(o.customerId)?.name ?? "A customer", totalCents: o.totalCents, dueOn: o.dueOn ?? null, status: o.status as OrderStatus }));
+  const paid = seed.orders.filter((o) => o.status === "PAID" && o.utr);
+  return {
+    today: day,
+    contacts: [
+      ...suppliersFrom(store.payees),
+      ...seed.customers.map((c) => ({ kind: "CUSTOMER" as const, id: c.id, name: c.name, role: null })),
+      ...staffFrom(seed.requests, []),
+    ],
+    payees: store.payees,
+    dues: store.dues,
+    openOrders,
+    async findPaidByUtr(utr) {
+      const o = paid.find((x) => x.utr === utr);
+      return o ? { orderNumber: o.number, amountCents: o.totalCents, customerName: customers.get(o.customerId)?.name ?? "A customer", paidOn: o.placedOn } : null;
+    },
+    forecast: store.forecast,
+    async preview(adjustments) {
+      return store.preview(adjustments);
+    },
+  };
+}
+
+/** This visitor's shop. */
+export async function loadInboxContext(storeId: StoreId): Promise<InboxContext> {
+  if (!isDatabaseConfigured()) return demoInboxContext();
+  const db = getDb();
+  const [payees, dues, forecast, customers, orders, team, requests] = await Promise.all([
+    getRecurringPayees(storeId),
+    getDues(storeId),
+    getForecast(storeId),
+    db.customer.findMany({ where: { storeId }, select: { id: true, name: true } }),
+    db.order.findMany({ where: { storeId, status: { in: OPEN } }, include: { customer: { select: { name: true } } }, orderBy: { number: "asc" } }),
+    db.teamMember.findMany({ where: { storeId }, select: { id: true, name: true, role: true } }),
+    db.teamRequest.findMany({ where: { storeId }, select: { fromName: true, fromRole: true } }),
+  ]);
+  return {
+    today: clockToday(),
+    contacts: [...suppliersFrom(payees), ...customers.map((c) => ({ kind: "CUSTOMER" as const, id: c.id, name: c.name, role: null })), ...staffFrom(requests, team)],
+    payees,
+    dues,
+    openOrders: orders.map((o) => ({ id: o.id, number: o.number, customerId: o.customerId, customerName: o.customer.name, totalCents: o.totalCents, dueOn: o.dueOn, status: o.status })),
+    async findPaidByUtr(utr) {
+      const o = await db.order.findFirst({ where: { storeId, utr, status: { in: ["PAID", "REFUNDED"] } }, include: { customer: { select: { name: true } } } });
+      return o ? { orderNumber: o.number, amountCents: o.totalCents, customerName: o.customer.name, paidOn: o.placedOn } : null;
+    },
+    forecast,
+    async preview(adjustments) {
+      return (await previewAdjustments(storeId, adjustments)).after;
+    },
+  };
+}

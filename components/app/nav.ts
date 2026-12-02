@@ -8,6 +8,7 @@ export interface NavItem {
 /** Primary owner navigation for modern fintech dashboard. */
 export const PRIMARY_NAV: NavItem[] = [
   { href: "/today", label: "Overview", icon: "overview", description: "Cash position & critical alerts" },
+  { href: "/inbox", label: "Inbox", icon: "inbox", description: "Forward a message; the agent reads it" },
   { href: "/dashboard", label: "Forecast", icon: "forecast", description: "30-day cashflow trajectory" },
   { href: "/dues", label: "Payments", icon: "payments", description: "Bills, suppliers & dues" },
   { href: "/approvals", label: "Decisions", icon: "decisions", description: "Margin Guard approvals inbox" },

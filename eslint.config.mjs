@@ -7,6 +7,7 @@ import nextTs from "eslint-config-next/typescript";
 //    lib/shared is the exception: import its files directly (`@/lib/shared/money`).
 // 2. Only the Guard, the UPI module, app/api/upi and app/store may import `@/lib/upi` (the simulated UPI gateway).
 // 3. Only lib/ai/model.ts may import an AI provider package.
+// 4. Only lib/sie may import the SIE SDK.
 const deepModuleImports = {
   group: ["@/lib/*/*", "!@/lib/shared/*", "!@/lib/auth/actions"],
   message:
@@ -21,6 +22,10 @@ const providers = ["@ai-sdk/google", "@openrouter/ai-sdk-provider"].map((name) =
   name,
   message: "All AI provider setup lives in lib/ai/model.ts. See AGENTS.md section 5.",
 }));
+const sieSdk = {
+  name: "@superlinked/sie-sdk",
+  message: "Only lib/sie talks to SIE. Import @/lib/sie instead. See AGENTS.md section 5.",
+};
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -28,19 +33,25 @@ const eslintConfig = defineConfig([
   {
     files: ["**/*.{ts,tsx,mts}"],
     rules: {
-      "no-restricted-imports": ["error", { paths: [upi, ...providers], patterns: [deepModuleImports] }],
+      "no-restricted-imports": ["error", { paths: [upi, sieSdk, ...providers], patterns: [deepModuleImports] }],
     },
   },
   {
     files: ["lib/guard/**", "lib/upi/**", "app/api/upi/**", "app/store/**"],
     rules: {
-      "no-restricted-imports": ["error", { paths: [...providers], patterns: [deepModuleImports] }],
+      "no-restricted-imports": ["error", { paths: [sieSdk, ...providers], patterns: [deepModuleImports] }],
+    },
+  },
+  {
+    files: ["lib/sie/**"],
+    rules: {
+      "no-restricted-imports": ["error", { paths: [upi, ...providers], patterns: [deepModuleImports] }],
     },
   },
   {
     files: ["lib/ai/model.ts"],
     rules: {
-      "no-restricted-imports": ["error", { paths: [upi], patterns: [deepModuleImports] }],
+      "no-restricted-imports": ["error", { paths: [upi, sieSdk], patterns: [deepModuleImports] }],
     },
   },
   globalIgnores([

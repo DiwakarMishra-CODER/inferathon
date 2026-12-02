@@ -1,0 +1,28 @@
+import { describe, expect, it } from "vitest";
+import { matchContact, type Contact } from "./people";
+
+const CONTACTS: Contact[] = [
+  { kind: "SUPPLIER", id: "p_milk", name: "Doodhwala Dairy", role: null },
+  { kind: "SUPPLIER", id: "p_ghee", name: "Ghee Shakkar Traders", role: null },
+  { kind: "SUPPLIER", id: "p_gas", name: "Jwala Gas Agency", role: null },
+  { kind: "CUSTOMER", id: "c_shubh", name: "Shubh Vivah Caterers", role: null },
+  { kind: "CUSTOMER", id: "c_kavita", name: "Kavita Joshi", role: null },
+  { kind: "CUSTOMER", id: "c_kavita2", name: "Kavita Sharma", role: null },
+  { kind: "STAFF", id: "s_mohan", name: "Mohan", role: "Head halwai" },
+];
+
+describe("who sent it", () => {
+  it("matches a whole name, or one word only one contact has", () => {
+    expect(matchContact("Doodhwala Dairy", CONTACTS)).toEqual({ kind: "SUPPLIER", id: "p_milk", name: "Doodhwala Dairy" });
+    expect(matchContact("Doodhwala bhaiya", CONTACTS).id).toBe("p_milk");
+    expect(matchContact("Shubh Vivah", CONTACTS).id).toBe("c_shubh");
+    expect(matchContact("Mohan ji", CONTACTS)).toEqual({ kind: "STAFF", id: "s_mohan", name: "Mohan" });
+  });
+
+  it("doesn't guess when a word fits two contacts, or only a generic word fits", () => {
+    expect(matchContact("Kavita", CONTACTS).kind).toBe("UNKNOWN");
+    expect(matchContact("Kavita Joshi", CONTACTS).id).toBe("c_kavita");
+    expect(matchContact("Traders", CONTACTS).kind).toBe("UNKNOWN");
+    expect(matchContact("Rohan Mehta", CONTACTS)).toEqual({ kind: "UNKNOWN", id: null, name: "Rohan Mehta" });
+  });
+});

@@ -115,11 +115,13 @@ big plan this month. Everything else comes from history.
    tests with it).
 2. **Today panel** (what the owner checks each morning): safe to spend now; the biggest day ahead and how ready it
    is ("₹88,000 of ₹95,000 ready"); who owes me, with one-tap Remind; goal progress ("₹32,000 of ₹1,20,000").
-3. **The inbox agent** (being built for Infer-a-thon; section 0). The owner forwards a WhatsApp message, a voice
-   note or a bill photo, in Hindi, Hinglish or English. The agent works out what it is (a bill, a payment promise, a
-   request, an order), pulls out the amount, date and who, matches it to the right customer, supplier or bill, and
-   proposes changes to the month. The proposals show on the page as dashed entries; the owner taps Keep or Discard.
-   Each change is checked by code ("staff pay is still covered").
+3. **The inbox agent** (new for Infer-a-thon; `/inbox`, `lib/inbox`, README there). The owner forwards a WhatsApp
+   message, a voice note or a bill photo, in Hindi, Hinglish or English. SIE models read it (Whisper, LightOnOCR),
+   put it in plain English (Qwen), sort it (GLiNER2.5-Decide) and pick out the details (gliner2); code matches the
+   sender, reads every amount and day itself, and works out what it changes in the month ("Thu 10 Dec: ₹7,000 short
+   becomes ₹9,000 short"). Every step is shown with its model, time and cost. Doubt becomes a question, never a
+   guess. Built so far: reading, checking and the effect. Next: Keep or Discard (saved as dashed entries on the
+   month page, through the Guard), payment screenshots, and the accuracy test set.
 4. **Requests inbox.** Staff and suppliers' requests (in their own words) are grouped ("3 requests about the
    kadhai"), then code checks money and timing. The owner taps Add and it goes into Want to do.
 5. **Bring money back** (part of Steer). tmrw finds money the shop is owed but hasn't received: overdue invoices
@@ -252,6 +254,10 @@ never edited in. A receipt holds:
 ## 5. AI rules
 
 - Everything in section 3 applies.
+- **SIE (the sponsor tool) is the inbox agent's reader.** Only `lib/sie` imports the SIE SDK; the rules that use its
+  answers (models, thresholds, the sorting question, the tidy instructions) live in `lib/inbox/rules.ts`. Models read
+  and sort; code decides. An amount or day an SIE model returns is used only if code finds it in the message itself.
+  Test SIE live once per change, never in loops; the unit tests use recorded replies.
 - **One file.** All AI setup lives in `lib/ai/model.ts`. It reads `AI_MODEL` and builds the provider with
   `@ai-sdk/google` (the AI SDK, package `ai`). Switching to OpenRouter (`@openrouter/ai-sdk-provider`) must mean editing only
   that file. No other file imports a provider package.
@@ -336,7 +342,9 @@ away. These rules stay:
   - A free uptime pinger opens `/api/health` every 10 minutes. That keeps Render awake and stops Supabase pausing
     the project. `/api/health` stays fast: one `SELECT 1`, nothing else, never cached.
 - **Payments:** simulated UPI only (section 6).
-- **AI:** AI SDK (package `ai`) with Google Gemini (`@ai-sdk/google`), model from `AI_MODEL` (section 5).
+- **AI:** AI SDK (package `ai`) with Google Gemini (`@ai-sdk/google`), model from `AI_MODEL` (section 5), for Ask
+  and drafted reminders.
+- **Superlinked SIE** (`@superlinked/sie-sdk`, `lib/sie`): the inbox agent's models, on SIE Serverless.
 - **Tables and charts:** AG Grid Community for tables, AG Charts Community for the forecast chart. Both are
   hackathon sponsors (AG Grid has the biggest sponsor prize), so use them meaningfully and style them in our
   design. Never import `ag-grid-enterprise`, `ag-charts-enterprise` or enterprise-only features.
@@ -384,6 +392,9 @@ UPI_CALLBACK_SECRET=            # signs simulated UPI payment callbacks; require
 AI_MODEL=                       # Gemini model id with tool calling + structured output
 GOOGLE_GENERATIVE_AI_API_KEY=
 OPENROUTER_API_KEY=             # only if we switch provider
+
+SIE_API_KEY=                    # Superlinked SIE key (US region), for the inbox agent
+SIE_BASE_URL=                   # only for your own SIE server; empty = SIE Serverless
 ```
 
 ---
