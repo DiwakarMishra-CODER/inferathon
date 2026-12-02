@@ -23,8 +23,8 @@ datasource db {
 model Store {
   id                      String                @id // 'st_' + 12 chars; this is the storeId
   name                    String
-  currency                String                @default("USD")
-  timezone                String                @default("America/New_York")
+  currency                String                @default("INR")
+  timezone                String                @default("Asia/Kolkata")
   minimumBalanceCents     Int
   tightMarginCents        Int
   openingBalanceCents     Int // balance at the start of openingBalanceOn
@@ -32,7 +32,7 @@ model Store {
   openingBalanceSource    String                @default("USER")
   openingBalanceUpdatedAt DateTime?
   whatYouSell             String
-  supplierPaymentMethod   SupplierPaymentMethod @default(PAYPAL_PAYOUTS)
+  supplierPaymentMethod   SupplierPaymentMethod @default(UPI)
   busySeasons             String[]
   focusLine               String? // the month's focus, in one line: "Second oven before Christmas"
   busyDays                String[]              @default([]) // "Sat", "Sun": the owner's busiest days (setup)
@@ -132,7 +132,7 @@ model UserStore {
 }
 
 enum SupplierPaymentMethod {
-  PAYPAL_PAYOUTS
+  UPI
   BANK_TRANSFER
   CARD
 }
@@ -173,10 +173,10 @@ model Customer {
 }
 
 enum OrderStatus {
-  ABANDONED // checkout started, never paid
+  ABANDONED // not paid yet: an invoice or a payment request nobody has paid
   FAILED // payment attempt failed
-  PENDING // approved, waiting for capture: counts as expected money
-  CAPTURED // paid
+  PENDING // payment started, not confirmed yet: counts as expected money
+  PAID // paid: the money arrived
   REFUNDED
 }
 
@@ -189,13 +189,13 @@ model Order {
   placedOn        String // 'YYYY-MM-DD'
   placedAt        DateTime
   totalCents      Int
-  feeCents        Int? // PayPal fee, once captured
-  netCents        Int? // what actually arrived, once captured
+  feeCents        Int? // payment fee, once paid (zero for UPI)
+  netCents        Int? // what actually arrived, once paid
   failedAttempts  Int         @default(0)
   dueOn           String? // 'YYYY-MM-DD': when an unpaid order (an invoice) is due
   riskHold        Boolean     @default(false)
-  paypalOrderId   String?
-  paypalCaptureId String?
+  upiRequestId   String?
+  utr String?
   simulated       Boolean     @default(false)
 
   store         Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
@@ -237,10 +237,10 @@ enum Direction {
 }
 
 enum LedgerCategory {
-  SALE // net of PayPal fee
+  SALE // what arrived, after any payment fee
   SUPPLIER
   BILL
-  OWNER_TRANSFER // owner's transfer from PayPal to their bank
+  OWNER_TRANSFER // owner's transfer from the shop account to their own
   LOAN_REPAYMENT
   REFUND
   GAP_LOAN // simulated
@@ -256,9 +256,9 @@ model LedgerEntry {
   description  String
   payeeId      String?
   orderId      String?
-  paypalRef    String?
+  paymentRef    String?
   simulated    Boolean        @default(false)
-  // Provenance: USER (typed by owner), IMPORT (CSV/file), PROVIDER (PayPal etc.), FORECAST (estimated), SIMULATED
+  // Provenance: USER (typed by owner), IMPORT (CSV/file), PROVIDER (UPI etc.), FORECAST (estimated), SIMULATED
   source       String         @default("USER")
   sourceDetail String? // file name, provider ref, or human note
   createdAt    DateTime       @default(now())
@@ -304,7 +304,7 @@ model Payee {
   intervalWeeks      Int? // EVERY_N_WEEKS
   weekday            Int? // EVERY_N_WEEKS: 0 = Sunday
   dayOfMonth         Int? // MONTHLY
-  paypalEmail        String? // for Payouts (PAY_SUPPLIER)
+  upiId        String? // for Payouts (PAY_SUPPLIER)
   autoDebit          Boolean     @default(false) // taken automatically (a mandate), labelled "Auto-debit"
   canMove            Boolean     @default(false) // the owner said its date can move (setup)
   optional           Boolean     @default(false) // the owner said it can wait (not a must-pay)
@@ -415,7 +415,7 @@ model Receipt {
   headlineRule     String?
   headlineReason   String
   rules            Json // RuleResult[]: all 8 rules with PASS / FAIL / N/A and a reason
-  paypalIdsChecked String[]
+  paymentIdsChecked String[]
   demoDate         String
   createdAt        DateTime @default(now())
 
@@ -433,7 +433,7 @@ model ReceiptEvent {
   receiptId String
   kind      String // DECIDED | OWNER_APPROVED | OWNER_REJECTED | RECHECK_BLOCKED | EXECUTED | EXECUTION_FAILED
   detail    String
-  paypalIds String[]
+  paymentIds String[]
   demoDate  String
   createdAt DateTime @default(now())
 
@@ -452,7 +452,7 @@ model OutboxMessage {
   subject       String
   body          String
   checkoutUrl   String
-  paypalOrderId String?
+  upiRequestId String?
   simulated     Boolean  @default(true) // reminders are never really emailed
   sentAt        DateTime @default(now())
 
@@ -498,7 +498,7 @@ model GapLoan {
 }
 
 // ---------------------------------------------------------------------------
-// Risk and PayPal webhooks
+// Risk and UPI payments (simulated)
 // ---------------------------------------------------------------------------
 
 enum RiskFlagKind {
@@ -522,26 +522,25 @@ model RiskFlag {
 }
 
 enum PaymentAttemptStatus {
-  CREATED // PayPal order made; the buyer hasn't approved it
-  APPROVED // the buyer approved it; not captured yet
-  CAPTURED // paid: gross, fee and net are filled in
-  DENIED // PayPal denied the capture
-  CANCELLED // the buyer cancelled at PayPal
+  CREATED // UPI payment request sent; not paid yet
+  PAID // paid: UTR, gross, fee and net are filled in
+  FAILED // the payment failed (bank declined, wrong PIN, timed out)
+  DECLINED // the customer declined the request in their UPI app
   REFUNDED
 }
 
-/// One PayPal checkout for an order. An order can have several (the store checkout, then a fresh link in each
-/// reminder), so webhooks find the right order from the PayPal order id.
+/// One UPI payment request for an order. An order can have several (the shop's own link, then a fresh link in each
+/// reminder), so payment events find the right order from the request id.
 model PaymentAttempt {
   id              String               @id
   storeId         String
   orderId         String
-  paypalOrderId   String               @unique
+  upiRequestId   String               @unique
   source          String // STORE (the buyer's own checkout) | REMINDER (a link in a reminder)
   status          PaymentAttemptStatus @default(CREATED)
-  paypalCaptureId String?
+  utr String?
   grossCents      Int?
-  feeCents        Int? // PayPal's fee, from the capture
+  feeCents        Int? // the payment fee (zero for UPI)
   netCents        Int? // what actually arrived
   createdAt       DateTime             @default(now())
   updatedAt       DateTime             @updatedAt
@@ -550,12 +549,12 @@ model PaymentAttempt {
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
 
   @@index([storeId, orderId])
-  @@index([paypalCaptureId])
+  @@index([utr])
 }
 
 model WebhookEvent {
-  id         String   @id // PayPal's event id: a repeat delivery is ignored
-  storeId    String // from the order's custom_id; events for unknown stores are not stored
+  id         String   @id // the payment event's id: a repeat delivery is ignored
+  storeId    String // the visitor's copy the payment belongs to; events for unknown stores are not stored
   eventType  String
   resourceId String
   receivedAt DateTime @default(now())
@@ -631,7 +630,7 @@ model Goal {
   storeId     String
   title       String // "Second oven"
   amountCents Int
-  savedCents  Int        @default(0) // already put aside for it (part of the PayPal balance)
+  savedCents  Int        @default(0) // already put aside for it (part of the shop's balance)
   wantedOn    String? // 'YYYY-MM-DD': the day the owner would like to buy it
   status      GoalStatus @default(PLANNED)
   source      String     @default("USER") // USER, REQUEST, ASSISTANT
@@ -700,7 +699,7 @@ model PlanChange {
 }
 
 // ---------------------------------------------------------------------------
-// Setup answers: the team, clients who pay later, and money outside PayPal
+// Setup answers: the team, clients who pay later, and money outside the shop account
 // ---------------------------------------------------------------------------
 
 /// Someone who works in the shop. Invited on WhatsApp; only the owner approves money.
@@ -737,7 +736,7 @@ enum EntryKind {
   REVENUE
 }
 
-/// Money the shop pays or receives outside PayPal (cash, bank auto-debits), added by hand in setup.
+/// Money the shop pays or receives outside its account (cash, auto-debits elsewhere), added by hand in setup.
 model ManualEntry {
   id          String    @id
   storeId     String

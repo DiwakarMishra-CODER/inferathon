@@ -387,7 +387,7 @@ away. These rules stay:
 ```
 DATABASE_URL=                   # Supabase pooled connection (app at runtime)
 DIRECT_URL=                     # Supabase direct connection (migrations)
-DEMO_TODAY=2026-11-05           # the fixed "today" for the demo (Thu 5 Nov 2026)
+DEMO_TODAY=2026-12-03           # the fixed "today" for the demo (Thu 3 Dec 2026)
 APP_URL=http://localhost:3000   # public base URL; on Render: https://<service>.onrender.com once it exists
 
 PAYPAL_CLIENT_ID=               # sandbox app

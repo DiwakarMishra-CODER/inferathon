@@ -57,8 +57,8 @@ describe("dates", () => {
 
 describe("clock", () => {
   it("uses DEMO_TODAY for today", () => {
-    expect(today()).toBe("2026-11-05");
-    expect(toZonedIso(now()).slice(0, 10)).toBe("2026-11-05");
+    expect(today()).toBe("2026-12-03");
+    expect(toZonedIso(now()).slice(0, 10)).toBe("2026-12-03");
   });
 
   it("works out time zone offsets, with or without daylight saving", () => {
@@ -76,7 +76,7 @@ describe("clock", () => {
 describe("env", () => {
   it("defaults DEMO_TODAY and treats empty values as unset", () => {
     const env = getEnv({ DATABASE_URL: "  ", NODE_ENV: "test" });
-    expect(env.DEMO_TODAY).toBe("2026-11-05");
+    expect(env.DEMO_TODAY).toBe("2026-12-03");
     expect(env.DATABASE_URL).toBeUndefined();
     expect(() => getEnv({ DEMO_TODAY: "5 Nov", NODE_ENV: "test" })).toThrow(/DEMO_TODAY/);
   });

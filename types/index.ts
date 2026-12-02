@@ -28,7 +28,7 @@ export type StoreId = string;
 export interface StoreSettings {
   storeId: StoreId;
   name: string;
-  currency: "USD";
+  currency: "INR";
   timezone: string;
   /** The owner's comfort line. A day below it is "short". */
   minimumBalanceCents: Cents;
@@ -40,7 +40,7 @@ export interface StoreSettings {
   openingBalanceSource: string;
   /** Setup form answers. */
   whatYouSell: string;
-  supplierPaymentMethod: "PAYPAL_PAYOUTS" | "BANK_TRANSFER" | "CARD";
+  supplierPaymentMethod: "UPI" | "BANK_TRANSFER" | "CARD";
   busySeasons: string[];
   isDemo?: boolean;
 }
@@ -55,7 +55,7 @@ export interface Product {
   costCents: Cents;
 }
 
-export type OrderStatus = "ABANDONED" | "FAILED" | "PENDING" | "CAPTURED" | "REFUNDED";
+export type OrderStatus = "ABANDONED" | "FAILED" | "PENDING" | "PAID" | "REFUNDED";
 
 export interface Order {
   id: string;
@@ -66,14 +66,14 @@ export interface Order {
   status: OrderStatus;
   placedOn: IsoDate;
   totalCents: Cents;
-  /** PayPal's fee, once captured. */
+  /** The payment fee, once paid: zero for UPI payments to a shop. */
   feeCents: Cents | null;
-  /** What actually arrived after the fee, once captured. */
+  /** What actually arrived after any fee, once paid. */
   netCents: Cents | null;
   failedAttempts: number;
   riskHold: boolean;
-  paypalOrderId: string | null;
-  paypalCaptureId: string | null;
+  upiRequestId: string | null;
+  utr: string | null;
   simulated: boolean;
 }
 
@@ -126,7 +126,7 @@ export interface ForecastDay {
   date: IsoDate;
   isToday: boolean;
   openingCents: Cents;
-  /** Expected sales for the day (weekday-based average), after PayPal fees. */
+  /** Expected sales for the day (weekday-based average), after any payment fees. */
   expectedInCents: Cents;
   /** Expected money left out because the order is on risk hold. */
   heldInCents: Cents;
@@ -216,7 +216,7 @@ export interface ActionParamsMap {
   MOVE_PAYMENT: { dueId: string; fromOn: IsoDate; toOn: IsoDate };
   GAP_LOAN: { amountCents: Cents; feeCents: Cents; repayOn: IsoDate };
   PAY_SUPPLIER: { payeeId: string; dueId: string | null };
-  REFUND: { orderId: string; captureId: string | null };
+  REFUND: { orderId: string; utr: string | null };
   HOLD_ORDER: { orderId: string; riskFlagIds: string[] };
 }
 
@@ -266,7 +266,7 @@ export interface RuleResult {
   outcome: RuleOutcome;
   /** What a FAIL of this rule produces. */
   onFail: "BLOCK" | "ESCALATE";
-  /** Plain reason, e.g. "PayPal shows order 5O190127TN364715T captured on Thu 5 Nov." */
+  /** Plain reason, e.g. "UPI shows request UPIREQ-1042-1 paid on Thu 3 Dec (UTR 412345678901)." */
   reason: string;
 }
 
@@ -278,7 +278,7 @@ export interface GuardDecision {
   headlineReason: string;
   /** Always all 9 rules, in order. */
   rules: RuleResult[];
-  paypalIdsChecked: string[];
+  paymentIdsChecked: string[];
   decidedAt: IsoDateTime;
   demoDate: IsoDate;
 }
@@ -296,7 +296,7 @@ export interface ReceiptEvent {
   at: IsoDateTime;
   demoDate: IsoDate;
   detail: string;
-  paypalIds: string[];
+  paymentIds: string[];
 }
 
 /** The append-only record of one Guard decision. Printed as a thermal receipt. */
@@ -307,7 +307,7 @@ export interface Receipt {
   proposal: ActionProposal;
   decision: GuardDecision;
   events: ReceiptEvent[];
-  paypalIds: { checked: string[]; created: string[] };
+  paymentIds: { checked: string[]; created: string[] };
 }
 
 /** An item in the owner's approval inbox. */
@@ -342,7 +342,7 @@ export interface OutboxMessage {
   subject: string;
   body: string;
   checkoutUrl: string;
-  paypalOrderId: string | null;
+  upiRequestId: string | null;
   sentAt: IsoDateTime;
   simulated: true;
 }
@@ -405,18 +405,20 @@ export interface ChatAnswer {
 }
 
 // ---------------------------------------------------------------------------
-// PayPal (lib/paypal)
+// UPI payments (simulated, lib/upi)
 // ---------------------------------------------------------------------------
 
-export interface PayPalOrderRef {
+/** A UPI payment request: the link a customer opens to pay one order. */
+export interface UpiRequestRef {
   id: string;
-  status: "CREATED" | "APPROVED" | "COMPLETED" | "VOIDED";
-  approveUrl: string | null;
+  status: "CREATED" | "PAID" | "FAILED" | "DECLINED";
+  payUrl: string | null;
 }
 
-export interface PayPalCapture {
-  orderId: string;
-  captureId: string;
+/** A completed UPI payment. The UTR is the bank's reference number for it. UPI payments to a shop carry no fee. */
+export interface UpiPayment {
+  requestId: string;
+  utr: string;
   grossCents: Cents;
   feeCents: Cents;
   netCents: Cents;

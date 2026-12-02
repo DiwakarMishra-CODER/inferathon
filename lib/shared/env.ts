@@ -10,7 +10,7 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1).optional(),
   DIRECT_URL: z.string().min(1).optional(),
-  DEMO_TODAY: isoDate.default("2026-11-05"),
+  DEMO_TODAY: isoDate.default("2026-12-03"),
   APP_URL: z.string().url().default("http://localhost:3000"),
 
   PAYPAL_CLIENT_ID: z.string().min(1).optional(),

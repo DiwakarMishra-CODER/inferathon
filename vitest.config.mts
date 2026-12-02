@@ -11,7 +11,7 @@ export default defineConfig({
     include: ["**/*.test.ts"],
     exclude: ["node_modules/**", "tests/e2e/**", ".next/**", "generated/**"],
     env: {
-      DEMO_TODAY: "2026-11-05",
+      DEMO_TODAY: "2026-12-03",
     },
   },
 });
