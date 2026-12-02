@@ -483,6 +483,11 @@ export interface InboxProposal {
   kind: "UPDATE_PAYMENT" | "ADD_PAYMENT" | "EXPECT_MONEY" | "ADD_GOAL" | "NOTE";
   title: string;
   detail: string;
+  /** The thing itself, for the month page: "Doodhwala Dairy", "New kadhai". */
+  label?: string;
+  /** UPDATE_PAYMENT: the planned payment as it was, so Keep can check nothing changed since. */
+  fromAmountCents?: Cents | null;
+  fromDate?: IsoDate | null;
   amountCents: Cents | null;
   date: IsoDate | null;
   payeeId: string | null;
@@ -528,4 +533,20 @@ export interface InboxResult {
   trace: InboxTraceStep[];
   totalMs: number;
   totalCredits: number;
+  /** The saved proposal the owner can keep or discard; null when there's nothing to keep (or no database). */
+  changeId: string | null;
+}
+
+/** A change the inbox agent proposed, as saved: waiting, kept or discarded. */
+export interface InboxChange {
+  id: string;
+  kind: "UPDATE_PAYMENT" | "ADD_PAYMENT" | "EXPECT_MONEY" | "ADD_GOAL";
+  status: "PROPOSED" | "KEPT" | "DISCARDED";
+  title: string;
+  detail: string | null;
+  amountCents: Cents | null;
+  date: IsoDate | null;
+  sender: string | null;
+  message: string | null;
+  createdAt: IsoDateTime;
 }

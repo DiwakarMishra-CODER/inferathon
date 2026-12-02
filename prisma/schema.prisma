@@ -669,6 +669,8 @@ enum PlanChangeKind {
   ADD_PAYMENT // a new must-pay (a bill read from a photo)
   ADD_GOAL // a new want-to-do
   MOVE_GOAL // a want-to-do to another date
+  UPDATE_PAYMENT // a planned payment's new amount or day (a supplier's new bill)
+  EXPECT_MONEY // a customer's promise to pay on a day, counted while the order is unpaid
 }
 
 enum PlanChangeStatus {
@@ -692,10 +694,19 @@ model PlanChange {
   note        String? // "read from the photo"
   status      PlanChangeStatus @default(PROPOSED)
   createdAt   DateTime         @default(now())
+  // From the inbox agent (lib/inbox): which payment or order it changes, what it was, and the message it came from.
+  label           String? // the thing itself: "Doodhwala Dairy", "New kadhai"
+  dueId           String?
+  orderId         String?
+  fromAmountCents Int?
+  sender          String?
+  message         String?
+  decidedAt       DateTime?
 
   store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId, batchId])
+  @@index([storeId, status])
 }
 
 // ---------------------------------------------------------------------------

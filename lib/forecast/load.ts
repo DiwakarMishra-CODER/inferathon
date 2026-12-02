@@ -14,7 +14,7 @@ import { forecastFrom, inputFromRows, type PendingOrder, type StoreRows } from "
 export async function readStoreRows(storeId: StoreId, today: IsoDate, retried = false): Promise<StoreRows> {
   if (!isDatabaseConfigured()) return rowsFromSeed(buildDemoSeed(storeId, today, "run_preview"));
   const db = getDb();
-  const [store, ledger, payees, dues, setAsides, gapLoans, pending, paid, cleared] = await Promise.all([
+  const [store, ledger, payees, dues, setAsides, gapLoans, pending, paid, cleared, promised] = await Promise.all([
     db.store.findUnique({
       where: { id: storeId },
       select: { id: true, minimumBalanceCents: true, tightMarginCents: true, openingBalanceCents: true, openingBalanceOn: true },
@@ -41,6 +41,7 @@ export async function readStoreRows(storeId: StoreId, today: IsoDate, retried = 
     }),
     db.order.findMany({ where: { storeId, status: "PAID" }, select: { totalCents: true } }),
     db.proposal.findMany({ where: { storeId, type: "HOLD_ORDER", status: "OWNER_REJECTED" }, select: { targetId: true } }),
+    db.planChange.findMany({ where: { storeId, kind: "EXPECT_MONEY", status: "KEPT" }, select: { orderId: true, date: true, amountCents: true } }),
   ]);
   if (!store) {
     // A new visitor's first page renders alongside the layout that creates their copy, so it may not exist yet.
@@ -50,6 +51,12 @@ export async function readStoreRows(storeId: StoreId, today: IsoDate, retried = 
     return readStoreRows(storeId, today, true);
   }
   const clearedIds = new Set(cleared.map((c) => c.targetId));
+  // A promise counts only while its order is still unpaid: once the money arrives, the ledger has it.
+  const promisedIds = [...new Set(promised.map((p) => p.orderId).filter((id): id is string => id !== null))];
+  const unpaid = promisedIds.length
+    ? new Set((await db.order.findMany({ where: { storeId, id: { in: promisedIds }, status: { in: ["ABANDONED", "FAILED", "PENDING"] } }, select: { id: true } })).map((o) => o.id))
+    : new Set<string>();
+  const promises = promised.flatMap((p) => (p.orderId && p.date && p.amountCents && unpaid.has(p.orderId) ? [{ orderId: p.orderId, date: p.date, amountCents: p.amountCents }] : []));
   return {
     store,
     ledger,
@@ -61,6 +68,7 @@ export async function readStoreRows(storeId: StoreId, today: IsoDate, retried = 
       pendingOrder(o, { cleared: clearedIds.has(o.id), customerFirstSeenOn: o.customer.firstSeenOn, customerPaidOrders: o.customer._count.orders }),
     ),
     typicalOrderCents: typicalOrderCents(paid.map((o) => o.totalCents)),
+    promises,
   };
 }
 

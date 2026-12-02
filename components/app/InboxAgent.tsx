@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import type { DayState, InboxContact, InboxKind, InboxResult, InboxStatus, InboxTraceStep } from "@/types";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type { DayState, InboxChange, InboxContact, InboxKind, InboxResult, InboxStatus, InboxTraceStep } from "@/types";
 import { formatDay } from "@/lib/shared/dates";
 import { formatRupees } from "@/lib/shared/money";
 
@@ -15,6 +17,9 @@ interface Sample {
 
 interface Props {
   ready: boolean;
+  /** Keeping needs the database; without it the agent still reads, and says so. */
+  canKeep: boolean;
+  changes: InboxChange[];
   senders: InboxContact[];
   samples: Sample[];
   kindWords: Record<InboxKind, string>;
@@ -63,7 +68,21 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
-export function InboxAgent({ ready, senders, samples, kindWords, models }: Props) {
+async function decide(changeId: string, decision: "KEEP" | "DISCARD"): Promise<{ ok: boolean; message: string }> {
+  try {
+    const res = await fetch(`/api/inbox/changes/${encodeURIComponent(changeId)}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ decision }),
+    });
+    const body = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string };
+    return { ok: Boolean(body.ok), message: body.message ?? "Couldn't save that just now." };
+  } catch {
+    return { ok: false, message: "Couldn't reach tmrw. Nothing was changed." };
+  }
+}
+
+export function InboxAgent({ ready, canKeep, changes, senders, samples, kindWords, models }: Props) {
   const [sender, setSender] = useState(samples[0]?.sender ?? senders[0]?.name ?? OTHER);
   const [otherName, setOtherName] = useState("");
   const [text, setText] = useState(samples[0]?.text ?? "");
@@ -218,9 +237,68 @@ export function InboxAgent({ ready, senders, samples, kindWords, models }: Props
       </form>
 
       <section aria-live="polite" aria-label="What tmrw found" className="space-y-4">
-        {busy ? <ReadingNow /> : result ? <ResultView result={result} kindWords={kindWords} /> : <Empty />}
+        {busy ? <ReadingNow /> : result ? <ResultView key={result.changeId ?? result.original} result={result} kindWords={kindWords} canKeep={canKeep} /> : <Empty />}
+        <Recent changes={changes} />
       </section>
     </div>
+  );
+}
+
+const CHANGE_STATUS: Record<InboxChange["status"], { words: string; chip: string }> = {
+  PROPOSED: { words: "Waiting for you", chip: "bg-amber-50 text-amber-800 border-amber-200" },
+  KEPT: { words: "Kept", chip: "bg-emerald-50 text-emerald-800 border-emerald-200" },
+  DISCARDED: { words: "Discarded", chip: "bg-slate-50 text-slate-600 border-slate-200" },
+};
+
+function Recent({ changes }: { changes: InboxChange[] }) {
+  if (changes.length === 0) return null;
+  return (
+    <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm">
+      <h3 className="text-sm font-semibold text-slate-900">Recent</h3>
+      <ul className="mt-3 divide-y divide-slate-100">
+        {changes.map((c) => (
+          <RecentItem key={c.id} change={c} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function RecentItem({ change }: { change: InboxChange }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const status = CHANGE_STATUS[change.status];
+  async function act(decision: "KEEP" | "DISCARD") {
+    setBusy(true);
+    const r = await decide(change.id, decision);
+    setNote(r.message);
+    setBusy(false);
+    if (r.ok) router.refresh();
+  }
+  return (
+    <li className="py-3 space-y-1.5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <p className={`text-sm font-medium text-slate-900 ${change.status === "PROPOSED" ? "border-l-2 border-dashed border-amber-400 pl-2" : ""}`}>{change.title}</p>
+        <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-md border ${status.chip}`}>{status.words}</span>
+      </div>
+      <p className="text-xs text-slate-500">From {change.sender}</p>
+      {change.status === "PROPOSED" ? (
+        <div className="flex gap-2">
+          <button type="button" disabled={busy} onClick={() => act("KEEP")} className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold disabled:opacity-50">
+            Keep
+          </button>
+          <button type="button" disabled={busy} onClick={() => act("DISCARD")} className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 disabled:opacity-50">
+            Discard
+          </button>
+        </div>
+      ) : null}
+      {note ? (
+        <p role="status" className="text-xs text-slate-600">
+          {note}
+        </p>
+      ) : null}
+    </li>
   );
 }
 
@@ -242,9 +320,20 @@ function ReadingNow() {
   );
 }
 
-function ResultView({ result, kindWords }: { result: InboxResult; kindWords: Record<InboxKind, string> }) {
+function ResultView({ result, kindWords, canKeep }: { result: InboxResult; kindWords: Record<InboxKind, string>; canKeep: boolean }) {
+  const router = useRouter();
   const status = STATUS[result.status];
   const impact = result.impact;
+  const [decided, setDecided] = useState<{ ok: boolean; message: string; kept: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function act(decision: "KEEP" | "DISCARD") {
+    if (!result.changeId) return;
+    setBusy(true);
+    const r = await decide(result.changeId, decision);
+    setDecided({ ...r, kept: decision === "KEEP" });
+    setBusy(false);
+    if (r.ok) router.refresh();
+  }
   return (
     <>
       <div className={`rounded-2xl border p-5 sm:p-6 space-y-3 ${status.box}`}>
@@ -292,7 +381,33 @@ function ResultView({ result, kindWords }: { result: InboxResult; kindWords: Rec
             <p className="mt-2 text-xs text-slate-600">After: &ldquo;{impact.headlineAfter}&rdquo;</p>
           </div>
         ) : null}
-        {result.status !== "NO_ACTION" ? <p className="text-xs text-slate-600">Nothing in your month has changed. Keeping or discarding it comes in the next update.</p> : null}
+        {result.changeId && !decided?.ok ? (
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button type="button" disabled={busy} onClick={() => act("KEEP")} className="px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 disabled:opacity-50">
+              {result.status === "QUESTION" && result.amountCents !== null ? `Yes, ${formatRupees(result.amountCents)}. Keep it` : "Keep"}
+            </button>
+            <button type="button" disabled={busy} onClick={() => act("DISCARD")} className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+              Discard
+            </button>
+            <span className="text-xs text-slate-600">Nothing in your month changes until you keep it.</span>
+          </div>
+        ) : null}
+        {decided ? (
+          <p role="status" className={`text-sm font-semibold ${decided.ok ? "text-slate-900" : "text-rose-700"}`}>
+            {decided.message}
+            {decided.ok && decided.kept ? (
+              <>
+                {" "}
+                <Link href="/today" className="underline underline-offset-4">
+                  See your month
+                </Link>
+              </>
+            ) : null}
+          </p>
+        ) : null}
+        {!result.changeId && result.proposal && result.status !== "MATCHES_EXISTING" && result.proposal.kind !== "NOTE" && !canKeep ? (
+          <p className="text-xs text-slate-600">Keeping needs the database, which isn&apos;t connected on this copy. Nothing in your month has changed.</p>
+        ) : null}
       </div>
 
       <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-2">

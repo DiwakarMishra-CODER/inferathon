@@ -1,12 +1,13 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import type { Forecast, Due, FixOption } from "@/types";
+import type { Forecast, Due, FixOption, InboxChange } from "@/types";
 import { ButtonLink } from "@/components/ui";
 import { UnifiedForecastChart } from "@/components/app/UnifiedForecastChart";
 import { ShortfallNote } from "@/components/app/ShortfallNote";
 import { duesInForecast } from "@/components/app/due-state";
 import { getVisitorStoreId } from "@/lib/demo";
 import { getDues, getFixOptions, getForecast } from "@/lib/forecast";
+import { listInboxChanges } from "@/lib/inbox";
 import { formatDay } from "@/lib/shared/dates";
 import { formatRupees, formatShortfall } from "@/lib/shared/money";
 
@@ -14,17 +15,20 @@ interface HomeData {
   forecast: Forecast;
   dues: Due[];
   fixes: FixOption[];
+  /** Changes the inbox agent proposed that the owner hasn't kept or discarded yet. */
+  waiting: InboxChange[];
 }
 
 async function load(): Promise<HomeData | null> {
   const storeId = await getVisitorStoreId();
   try {
-    const [forecast, dues, fixes] = await Promise.all([
+    const [forecast, dues, fixes, waiting] = await Promise.all([
       getForecast(storeId),
       getDues(storeId),
       getFixOptions(storeId),
+      listInboxChanges(storeId, { onlyWaiting: true, limit: 5 }).catch(() => []),
     ]);
-    return { forecast, dues, fixes };
+    return { forecast, dues, fixes, waiting };
   } catch (error) {
     console.error("[home] could not load forecast:", error instanceof Error ? error.message : error);
     return null;
@@ -115,6 +119,28 @@ export default async function HomePage() {
           <p className="text-sm text-slate-600">
             Every payment due is covered by the sales coming in.
           </p>
+        </section>
+      )}
+
+      {/* ── From the inbox: proposed changes, dashed until the owner keeps them ── */}
+      {data.waiting.length > 0 && (
+        <section aria-labelledby="waiting-title" className="rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/40 p-4 sm:p-5 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="waiting-title" className="text-sm font-semibold text-slate-900">
+              From your inbox, waiting for you ({data.waiting.length})
+            </h2>
+            <Link href="/inbox" className="text-xs font-semibold text-blue-700 underline underline-offset-4">
+              Keep or discard
+            </Link>
+          </div>
+          <ul className="space-y-1">
+            {data.waiting.map((c) => (
+              <li key={c.id} className="text-sm text-slate-700">
+                {c.title} <span className="text-xs text-slate-500">- from {c.sender}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-slate-500">Not in the forecast yet: nothing changes until you keep it.</p>
         </section>
       )}
 

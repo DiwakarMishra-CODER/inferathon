@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
-import type { InboxContact } from "@/types";
+import type { InboxChange, InboxContact } from "@/types";
 import { InboxAgent } from "@/components/app/InboxAgent";
 import { ensureStore, getVisitorStoreId } from "@/lib/demo";
-import { INBOX_MODELS, INBOX_SAMPLES, KIND_WORDS, isInboxReady, listSenders } from "@/lib/inbox";
+import { INBOX_MODELS, INBOX_SAMPLES, KIND_WORDS, isInboxReady, listInboxChanges, listSenders } from "@/lib/inbox";
+import { isDatabaseConfigured } from "@/lib/shared/db";
 
 export const metadata: Metadata = { title: "Inbox - tmrw" };
 
@@ -13,9 +14,10 @@ export const metadata: Metadata = { title: "Inbox - tmrw" };
 export default async function InboxPage() {
   const storeId = await getVisitorStoreId();
   let senders: InboxContact[] = [];
+  let changes: InboxChange[] = [];
   try {
     await ensureStore(storeId);
-    senders = await listSenders(storeId);
+    [senders, changes] = await Promise.all([listSenders(storeId), listInboxChanges(storeId)]);
   } catch (error) {
     console.error("[inbox] could not load the shop's contacts:", error instanceof Error ? error.message : error);
   }
@@ -35,6 +37,8 @@ export default async function InboxPage() {
       </div>
       <InboxAgent
         ready={isInboxReady()}
+        canKeep={isDatabaseConfigured()}
+        changes={changes}
         senders={senders}
         samples={INBOX_SAMPLES}
         kindWords={KIND_WORDS}

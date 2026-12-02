@@ -7,6 +7,7 @@
 import type { InboxContact, InboxResult, StoreId } from "@/types";
 import { isSieConfigured, liveSie } from "@/lib/sie";
 import { realNow } from "@/lib/shared/clock";
+import { saveProposal } from "./changes";
 import { loadInboxContext } from "./context";
 import { readMessage, type InboxInput } from "./pipeline";
 
@@ -14,6 +15,7 @@ export { readMessage, impactWords, type InboxInput } from "./pipeline";
 export { demoInboxContext, loadInboxContext, type InboxContext } from "./context";
 export { INBOX_SAMPLES, type InboxSample } from "./samples";
 export { KIND_WORDS, MODELS as INBOX_MODELS } from "./rules";
+export { checkKeep, discardChange, isKeepable, keepChange, listInboxChanges, type Decision, type StoredChange } from "./changes";
 
 /** Messages one visitor may send in 10 minutes, and all visitors in a day: keeps SIE credit safe on a public link. */
 const PER_VISITOR = 15;
@@ -47,10 +49,14 @@ export function isInboxReady(): boolean {
   return isSieConfigured();
 }
 
-/** Reads one forwarded message for this visitor's shop. Throws InboxBusyError over the limit, SieStopped if SIE refuses. */
+/**
+ * Reads one forwarded message for this visitor's shop and saves what it proposes, waiting for the owner to keep or
+ * discard it. Throws InboxBusyError over the limit, SieStopped if SIE refuses.
+ */
 export async function readForwardedMessage(storeId: StoreId, input: InboxInput): Promise<InboxResult> {
   takeTurn(storeId);
-  return readMessage(input, liveSie(), await loadInboxContext(storeId));
+  const result = await readMessage(input, liveSie(), await loadInboxContext(storeId));
+  return { ...result, changeId: await saveProposal(storeId, result) };
 }
 
 /** The shop's suppliers, customers and staff, for the "who sent it" list. */

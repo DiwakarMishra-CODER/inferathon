@@ -269,6 +269,21 @@ describe("dues and regular payees", () => {
   });
 });
 
+describe("promises to pay, kept from the inbox", () => {
+  it("count as money in on their day, and not when the day is gone or past the forecast", () => {
+    const base = rows();
+    const promised = { ...base, promises: [
+      { orderId: "o1", date: addDays(TODAY, 2), amountCents: 48_000 },
+      { orderId: "o2", date: addDays(TODAY, -1), amountCents: 99_000 },
+      { orderId: "o3", date: addDays(TODAY, 400), amountCents: 99_000 },
+    ] };
+    const before = forecast(base);
+    const after = forecast(promised);
+    expect(after.days[2]!.expectedInCents - before.days[2]!.expectedInCents).toBe(48_000);
+    expect(after.days.at(-1)!.closingCents - before.days.at(-1)!.closingCents).toBe(48_000);
+  });
+});
+
 describe("what-ifs", () => {
   const input = () => inputFromRows(rows(), STORE, TODAY);
   const base = {

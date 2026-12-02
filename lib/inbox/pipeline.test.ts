@@ -82,7 +82,7 @@ describe("the hero: the dairy's bill went up", () => {
       amountCents: 62_000_00,
       date: "2026-12-10",
       questions: [],
-      proposal: { kind: "UPDATE_PAYMENT", title: "Doodhwala Dairy: ₹62,000 on Thu 10 Dec", amountCents: 62_000_00, date: "2026-12-10" },
+      proposal: { kind: "UPDATE_PAYMENT", title: "Doodhwala Dairy: ₹62,000 on Thu 10 Dec", label: "Doodhwala Dairy", amountCents: 62_000_00, date: "2026-12-10", fromAmountCents: 60_000_00, fromDate: "2026-12-10" },
       impact: { date: "2026-12-10", beforeCents: 43_000_00, afterCents: 41_000_00, beforeShortCents: 7_000_00, afterShortCents: 9_000_00, beforeState: "short", afterState: "short" },
     });
     expect(r.proposal!.detail).toBe("The planned payment was ₹60,000 on Thu 10 Dec. This bill is up ₹2,000 from ₹60,000.");
@@ -161,7 +161,7 @@ describe("staff, suppliers and greetings", () => {
     const r = await readMessage({ sender: "Mohan", text: "Didi badi kadhai ka handle toot gaya, nayi kadhai lagegi, 8-9 hazaar ki aayegi." }, sie, ctx);
     expect(r).toMatchObject({ status: "CHECKS_PASSED", kind: "staff_request", from: { kind: "STAFF" }, amountCents: 9_000_00 });
     expect(r.trace.find((t) => t.step === "sort")!.detail).toContain("Set aside a customer's order (37%): Mohan is staff.");
-    expect(r.proposal).toMatchObject({ kind: "ADD_GOAL", title: "Add to Want to do: a new wok, ₹9,000", date: "2026-12-11" });
+    expect(r.proposal).toMatchObject({ kind: "ADD_GOAL", title: "Add to Want to do: a new wok, ₹9,000", label: "New wok", date: "2026-12-11" });
     expect(r.impact).toMatchObject({ date: "2026-12-10", afterCents: 34_000_00, afterShortCents: 16_000_00 });
   });
 

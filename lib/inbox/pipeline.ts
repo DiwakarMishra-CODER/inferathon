@@ -33,6 +33,11 @@ export interface InboxInput {
 
 const UTR = /(?<!\d)(\d{12})(?!\d)/;
 
+function capital(text: string): string {
+  const t = text.trim().replace(/^(?:a|an|the)\s+/i, "");
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 function clip(text: string, max = 220): string {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
@@ -85,6 +90,7 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
       trace,
       totalMs: trace.reduce((s, t) => s + t.ms, 0),
       totalCredits: trace.reduce((s, t) => s + (t.credits ?? 0), 0),
+      changeId: null,
     };
   };
   /** An SIE call that may work on a retry: the message becomes a question and the run stops there. */
@@ -241,7 +247,7 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
           say("No payment to this supplier is coming up, and the message gives no day.", false);
           break;
         }
-        proposal = { kind: "ADD_PAYMENT", title: `Add ${from.name}, ${formatRupees(amount.cents)} on ${formatDay(date)}`, detail: "A new payment, read from the message.", amountCents: amount.cents, date, payeeId: from.id, dueId: null, orderId: null };
+        proposal = { kind: "ADD_PAYMENT", title: `Add ${from.name}, ${formatRupees(amount.cents)} on ${formatDay(date)}`, detail: "A new payment, read from the message.", label: from.name, amountCents: amount.cents, date, payeeId: from.id, dueId: null, orderId: null };
         impact = await impactOf([{ kind: "EXTRA_OUT", date, amountCents: amount.cents, payeeName: from.name, label: `${from.name}'s bill` }], date);
         say(impactWords(impact));
         break;
@@ -261,6 +267,9 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
         kind: "UPDATE_PAYMENT",
         title: `${due.payeeName}: ${formatRupees(amount.cents)} on ${formatDay(moved ?? due.dueOn)}`,
         detail: `The planned payment was ${formatRupees(due.amountCents)} on ${formatDay(due.dueOn)}. This bill is ${change}${moved ? `, due ${formatDay(moved)}` : ""}.`,
+        label: due.payeeName,
+        fromAmountCents: due.amountCents,
+        fromDate: due.dueOn,
         amountCents: amount.cents,
         date: moved ?? due.dueOn,
         payeeId: due.payeeId,
@@ -290,6 +299,7 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
         kind: "EXPECT_MONEY",
         title: `Expect ${formatRupees(promised)} from ${from.name} on ${formatDay(date)}`,
         detail: `Promised for order #${order.number}, not paid yet: counted as promised, and checked against your UPI records when it arrives.${part}`,
+        label: from.name,
         amountCents: promised,
         date,
         payeeId: null,
@@ -338,7 +348,7 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
       const what = fields.what ?? "what they asked for";
       if (!amount) {
         questions.push(`Roughly how much will ${what} cost?`);
-        proposal = { kind: "ADD_GOAL", title: `Add to Want to do: ${what}`, detail: `Asked for by ${from.name}.`, amountCents: null, date: null, payeeId: null, dueId: null, orderId: null };
+        proposal = { kind: "ADD_GOAL", title: `Add to Want to do: ${what}`, detail: `Asked for by ${from.name}.`, label: capital(what), amountCents: null, date: null, payeeId: null, dueId: null, orderId: null };
         say("No cost given, so its effect can't be worked out yet.", false);
         break;
       }
@@ -355,6 +365,7 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
         kind: "ADD_GOAL",
         title: `Add to Want to do: ${what}, ${formatRupees(amount.cents)}`,
         detail: `Asked for by ${from.name}.${fitsFrom ? ` It fits from ${formatDay(fitsFrom)}, after the short day.` : ""}`,
+        label: capital(what),
         amountCents: amount.cents,
         date: fitsFrom,
         payeeId: null,

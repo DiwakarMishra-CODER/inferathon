@@ -120,8 +120,9 @@ big plan this month. Everything else comes from history.
    put it in plain English (Qwen), sort it (GLiNER2.5-Decide) and pick out the details (gliner2); code matches the
    sender, reads every amount and day itself, and works out what it changes in the month ("Thu 10 Dec: ₹7,000 short
    becomes ₹9,000 short"). Every step is shown with its model, time and cost. Doubt becomes a question, never a
-   guess. Built so far: reading, checking and the effect. Next: Keep or Discard (saved as dashed entries on the
-   month page, through the Guard), payment screenshots, and the accuracy test set.
+   guess. The proposal waits, dashed on Overview, until the owner taps Keep (re-checked, applied, audited) or
+   Discard. A kept change records a fact and moves no money, so it doesn't go to the Guard; anything that moves
+   money still does. Next: bill photos and payment screenshots, and the accuracy test set.
 4. **Requests inbox.** Staff and suppliers' requests (in their own words) are grouped ("3 requests about the
    kadhai"), then code checks money and timing. The owner taps Add and it goes into Want to do.
 5. **Bring money back** (part of Steer). tmrw finds money the shop is owed but hasn't received: overdue invoices

@@ -24,6 +24,20 @@ code decides. What's ours: Hindi and Hinglish, the shop's money forecast, credit
 Each message ends as **Checks passed**, **Needs your answer** (the question says what), **Already on your month**,
 or **Nothing to do**, the SIE cookbook's statuses.
 
+## Keep or discard (`changes.ts`)
+
+What the agent proposes is saved as a `PlanChange` waiting for the owner, and shows dashed on Overview ("From your
+inbox, waiting for you"). Nothing in the forecast changes yet.
+
+- **Keep** re-checks the proposal against the shop's records now (the payment is still what it was when the message
+  was read; the order is still unpaid; the day hasn't passed), then in one transaction marks it kept, makes the change
+  and writes a `FinancialAuditEvent`. A bill's new amount or day updates that payment (`source: INBOX`, with the
+  message); a promise to pay counts in the forecast on its day while the order stays unpaid; a staff request becomes a
+  Want-to-do goal. Pressing twice keeps it once.
+- **Discard** marks it discarded. Nothing changes.
+- A kept change records a fact the owner confirmed (the dairy's new bill); it moves no money, so it doesn't go to the
+  Margin Guard, whose rules are for money moving. Paying, reminding and loans still go through the Guard.
+
 ## What it handles
 
 | Kind | Example | What the agent does |
@@ -37,7 +51,7 @@ or **Nothing to do**, the SIE cookbook's statuses.
 
 ## Files
 
-`pipeline.ts` (the steps), `rules.ts` (models, thresholds, the sorting question, every instruction: change these
+`pipeline.ts` (the steps), `changes.ts` (keep, discard, the list), `rules.ts` (models, thresholds, the sorting question, every instruction: change these
 without reading the pipeline), `numbers.ts`, `dates.ts`, `people.ts`, `context.ts` (the shop's records, or the demo
 seed without a database), `samples.ts` (the demo's sample messages), `index.ts` (the public API and a per-visitor
 limit: 15 messages in 10 minutes, 1,500 a day).
@@ -46,7 +60,8 @@ limit: 15 messages in 10 minutes, 1,500 a day).
 
 `pipeline.test.ts` runs the whole agent on the demo shop with SIE replaced by replies written down in the test:
 **recorded** ones from our live SIE test on 2 Dec 2026, and marked **stand-in** ones, as in the SIE cookbook's
-self-checks. No key, no credit. `numbers.test.ts`, `dates.test.ts` and `people.test.ts` cover the code checks.
+self-checks. No key, no credit. `changes.test.ts` covers Keep's re-checks. `numbers.test.ts`, `dates.test.ts` and `people.test.ts` cover the code
+checks.
 
 ## Cost and speed (live, 2 Dec 2026)
 

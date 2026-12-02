@@ -74,6 +74,11 @@ export interface StoreRows {
   pendingOrders: readonly PendingOrder[];
   /** The usual order size (median of paid orders), for the risk score. */
   typicalOrderCents: number;
+  /**
+   * Customers' promises to pay that the owner kept from the inbox ("48000 ka payment kal pakka"), only for orders
+   * still unpaid. Each counts as money in on its day; a promise for a day already gone counts no more.
+   */
+  promises?: readonly { orderId: string; date: string; amountCents: number }[];
 }
 
 export interface PendingOrder {
@@ -278,6 +283,9 @@ export function inputFromRows(rows: StoreRows, storeId: StoreId, today: IsoDate)
     const risky = o.riskHold || (!o.cleared && isRisky(scoreOrder(o, rows.typicalOrderCents)));
     if (risky) heldToday += o.netCents;
     else addIn(today, o.netCents);
+  }
+  for (const p of rows.promises ?? []) {
+    if (p.date >= today && p.date <= lastDay) addIn(p.date, p.amountCents);
   }
   const historyStart = rows.store.openingBalanceOn;
   const { confidence, reason } = salesConfidence(salesByDay, historyStart, today);
