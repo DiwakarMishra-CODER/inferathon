@@ -5,17 +5,17 @@ import nextTs from "eslint-config-next/typescript";
 // Import boundaries from AGENTS.md sections 6 and 9.
 // 1. Modules are imported through their index (`@/lib/<module>`), never deeper.
 //    lib/shared is the exception: import its files directly (`@/lib/shared/money`).
-// 2. Only the Guard, the PayPal module, app/api/paypal and app/store may import `@/lib/paypal`.
+// 2. Only the Guard, the UPI module, app/api/upi and app/store may import `@/lib/upi` (the simulated UPI gateway).
 // 3. Only lib/ai/model.ts may import an AI provider package.
 const deepModuleImports = {
   group: ["@/lib/*/*", "!@/lib/shared/*", "!@/lib/auth/actions"],
   message:
     "Import a module through its index (@/lib/<module>). Only lib/shared files and server actions may be imported directly. See AGENTS.md section 9.",
 };
-const paypal = {
-  name: "@/lib/paypal",
+const upi = {
+  name: "@/lib/upi",
   message:
-    "Only the Margin Guard (lib/guard), app/api/paypal and app/store may call PayPal. See AGENTS.md section 6.",
+    "Only the Margin Guard (lib/guard), app/api/upi and app/store may use the UPI gateway. See AGENTS.md section 6.",
 };
 const providers = ["@ai-sdk/google", "@openrouter/ai-sdk-provider"].map((name) => ({
   name,
@@ -28,11 +28,11 @@ const eslintConfig = defineConfig([
   {
     files: ["**/*.{ts,tsx,mts}"],
     rules: {
-      "no-restricted-imports": ["error", { paths: [paypal, ...providers], patterns: [deepModuleImports] }],
+      "no-restricted-imports": ["error", { paths: [upi, ...providers], patterns: [deepModuleImports] }],
     },
   },
   {
-    files: ["lib/guard/**", "lib/paypal/**", "app/api/paypal/**", "app/store/**"],
+    files: ["lib/guard/**", "lib/upi/**", "app/api/upi/**", "app/store/**"],
     rules: {
       "no-restricted-imports": ["error", { paths: [...providers], patterns: [deepModuleImports] }],
     },
@@ -40,7 +40,7 @@ const eslintConfig = defineConfig([
   {
     files: ["lib/ai/model.ts"],
     rules: {
-      "no-restricted-imports": ["error", { paths: [paypal], patterns: [deepModuleImports] }],
+      "no-restricted-imports": ["error", { paths: [upi], patterns: [deepModuleImports] }],
     },
   },
   globalIgnores([

@@ -22,9 +22,8 @@ take part.**
   on it.
 - **Mocks are allowed.** "This is an AI hackathon, not an integration sprint." Use mock UPI payments and sample
   data; no live business systems.
-- **The PayPal hackathon is over.** PayPal is being replaced by mock UPI and rupees. Until that's done, sections
-  3-6 below still describe the PayPal version: follow them for code you touch, and don't build anything new on
-  PayPal.
+- **The PayPal hackathon is over.** Money now moves through a simulated UPI gateway (`lib/upi`) in rupees.
+  Some screens and routes from the PayPal version are still being moved over; never build anything new on PayPal.
 
 ---
 
@@ -172,12 +171,13 @@ Names carry meaning (suppliers say what they sell); no real brands for suppliers
    don't move money directly (reminders, holds).
 3. **AI never calculates money.** All amounts, dates and forecasts come from code. AI only finds patterns, explains
    in plain words, drafts messages, and answers questions using tools that return calculated numbers.
-4. **AI never calls PayPal.** Only the Guard's executor does, after APPROVE (section 6 lists the few other
-   non-AI callers).
+4. **AI never moves money.** Only the Guard's executor uses the UPI gateway to pay or refund, after APPROVE
+   (section 6 lists the few other non-AI callers). `lib/ai` can't import `lib/upi`; ESLint enforces it.
 5. **AI failure is not app failure.** If an AI call fails, the app still works and shows the calculated numbers.
 6. **Simulated means labelled.** Anything simulated says "Simulated" in the UI: seeded history, gap loans, the
    reminder outbox, moved payment dates.
-7. **PayPal sandbox only.** Never live credentials, never the live API.
+7. **Simulated UPI only.** No real payment provider, bank or UPI app. Money is only ever "sent" to UPI IDs ending
+   in `@sim`, which can't be a real person's.
 
 ---
 
@@ -193,15 +193,15 @@ Lives in `lib/guard/`. Plain TypeScript. No AI. Fully unit-tested.
 
 | # | Rule | Applies to | Fails when | On fail |
 |---|------|------------|------------|---------|
-| 1 | Already paid | SEND_REMINDER | PayPal shows the order captured. Never remind or charge for a captured order. | BLOCK |
+| 1 | Already paid | SEND_REMINDER | The UPI records show the order paid (or the order is marked paid). Never remind or charge for a paid order. | BLOCK |
 | 2 | Consent | SEND_REMINDER | The customer has not allowed contact. | BLOCK |
 | 3 | Contact frequency | SEND_REMINDER | 2 reminders were already sent for this order in the last 48 hours. | BLOCK |
 | 4 | Risk hold | SEND_REMINDER, REFUND | The order is under risk hold. No recovery or refund on it without the owner. | ESCALATE |
 | 5 | Duplicate action | All | An action with the same idempotency key already exists. | BLOCK |
 | 6 | Minimum balance | PAY_SUPPLIER, REFUND, MOVE_PAYMENT, GAP_LOAN, SET_ASIDE | After the action, some day in the 14-day forecast is below the owner's minimum balance **and** lower than it was before the action. | BLOCK |
 | 7 | Set-aside cap | SET_ASIDE | The daily set-aside is more than 30% of that day's expected sales. | BLOCK |
-| 8 | Owner approval | GAP_LOAN, MOVE_PAYMENT, REFUND always; any action whose amount is over $100.00 | (always triggers when it applies) | ESCALATE |
-| 9 | Total spending | PAY_SUPPLIER, REFUND, GAP_LOAN | With this action, the money these actions moved or asked for in the last 7 days (approved, done, or waiting for the owner) comes to more than $500.00. Many small actions can't add up unnoticed. | ESCALATE |
+| 8 | Owner approval | GAP_LOAN, MOVE_PAYMENT, REFUND always; any action whose amount is over ₹10,000 (a reminder about a bigger order: a big customer, so the owner sees it first) | (always triggers when it applies) | ESCALATE |
+| 9 | Total spending | PAY_SUPPLIER, REFUND, GAP_LOAN | With this action, the money these actions moved or asked for in the last 7 days (approved, done, or waiting for the owner) comes to more than ₹50,000. Many small actions can't add up unnoticed. | ESCALATE |
 
 **Action amount** (rules 8 and 9): the money the action moves or asks for. Reminder: the order total. Set-aside: the total
 over all its days. Hold: the order total. Move payment: the payment's amount.
@@ -209,8 +209,9 @@ over all its days. Hold: the order total. Move payment: the payment's amount.
 ### How a decision is made
 
 - Rules are pure functions: `(proposal, context) -> PASS | FAIL | N/A` plus a plain reason. A separate loader
-  gathers the context first (database rows, forecast, PayPal order status). This is what keeps rules unit-testable.
-- A rule that cannot be checked (for example, PayPal is unreachable) FAILS. The Guard fails closed.
+  gathers the context first (database rows, forecast, the order's UPI payment status). This is what keeps rules
+  unit-testable.
+- A rule that cannot be checked (for example, the UPI records can't be read) FAILS. The Guard fails closed.
 - Final decision: BLOCK if any failing rule says BLOCK; otherwise ESCALATE if any failing rule says ESCALATE;
   otherwise APPROVE.
 - The headline reason is the lowest-numbered failing rule that produced the final decision.
@@ -220,17 +221,18 @@ over all its days. Hold: the order total. Move payment: the payment's amount.
 - Every proposal has an idempotency key: `<demo run id>:<action type>:<target id>:<sequence>`. The sequence is
   1 + the number of times this action type has already been executed on this target.
 - A retried or double-submitted proposal reuses its key, so rule 5 blocks it. A genuinely new attempt (a second
-  reminder) gets the next sequence number, so rule 3 judges it. In demo step 4 the only failing rule is "Already
-  paid".
-- The demo run id changes on every reset, so PayPal never replays a response from an earlier run.
-- `PayPal-Request-Id` headers are derived from the action's idempotency key.
+  reminder) gets the next sequence number, so rule 3 judges it. In demo step 4, "Already paid" is the only BLOCK
+  rule that fails.
+- The demo run id changes on every reset, so the UPI gateway never returns a link or payment from an earlier run.
+- The UPI gateway makes every id (payment link, payment, refund) from the action's idempotency key: same key, same
+  result, so a retry can't pay twice.
 
 ### Owner approval and execution
 
 - ESCALATE puts the proposal in the owner's approval inbox. The owner approves or rejects it.
 - Owner approval clears ESCALATE rules only. Just before executing, the executor re-runs the BLOCK rules. If one
   now fails, nothing is executed and the receipt says why.
-- The executor is the only code that carries out actions (PayPal writes, saving a set-aside, moving a due date,
+- The executor is the only code that carries out actions (UPI payments and refunds, saving a set-aside, moving a due date,
   recording a simulated loan, holding an order, sending a reminder to the simulated outbox).
 
 ### Receipts
@@ -241,7 +243,7 @@ never edited in. A receipt holds:
 - the request: action type, target, amount, who proposed it (which agent, or the owner), any AI-drafted text;
 - all 9 rules, each PASS, FAIL or N/A, with a plain reason;
 - the final decision and the headline reason;
-- every PayPal ID checked or created (order, capture, refund, payout batch);
+- every UPI id checked or created (payment request, UTR, refund, supplier payment);
 - the idempotency key and timestamps (demo date and real time);
 - the owner's decision and the execution result, when they happen.
 
@@ -268,39 +270,26 @@ never edited in. A receipt holds:
 
 ---
 
-## 6. PayPal rules
+## 6. UPI rules
 
-- **Sandbox only.** `lib/paypal` refuses any base URL other than `https://api-m.sandbox.paypal.com`.
-- **Runs without keys.** With no sandbox keys the app still works: pages show "PayPal isn't set up yet"
-  (`components/app/PayPalStatus.tsx`), checkout is switched off, and nothing calls PayPal. `PAYPAL_FAKE=1` keeps
-  the fake PayPal mode for tests and offline demos; it is refused in production.
-- **Switches on by itself.** Checkout and webhooks were built against fake mode first. Once `PAYPAL_CLIENT_ID` and
-  `PAYPAL_CLIENT_SECRET` are set, the same code uses the real sandbox, with no code change. `SWITCH-ON.md` has the
-  exact steps (keys, webhook registration, one real test payment).
-- **APIs:** Orders v2 (create, get, capture), Webhooks with signature verification, Payments (refund),
-  Payouts (paying the supplier).
-- **One file.** All PayPal HTTP calls live in `lib/paypal/client.ts`: the official SDK or a small typed REST
-  wrapper.
-- **Agent Toolkit: optional.** If it fits cleanly, it may be used only as a plain library behind
-  `lib/paypal/client.ts`, called by the Guard's executor. Never hand its tools to an LLM. If it doesn't fit, skip
-  it.
-- **Net money in.** Record what actually arrives after PayPal's fee (the capture's net amount) and use that in the
-  forecast. Keep the gross amount and the fee on the record too.
-- **Right copy.** Every PayPal order carries the visitor's `storeId` in `custom_id`. Webhooks use it to update the
-  right copy.
-- **Who may call PayPal:** the Guard's context loader (read-only status checks), the Guard's executor (writes,
-  after APPROVE), the store checkout routes (the buyer creating and paying their own order), and the webhook route.
-  Nothing else, and never anything under `lib/ai/`. ESLint enforces this.
-- **Idempotency.** Every PayPal call that creates or changes something sends a `PayPal-Request-Id` derived from the
-  action's idempotency key (which includes the demo run id).
-- **Webhooks.** Verify the signature first; if it fails, reject and change nothing. Store each event id and ignore
-  an event id already processed. Every handler is idempotent. Return 2xx quickly.
-- **Money in.** Capturing on the buyer's return updates the order at once; the webhook confirms it. Whichever
-  arrives second changes nothing.
-- **Fresh links.** Create checkout links when a reminder is approved, never in the seed: approval links expire.
-- **Traceability.** Store PayPal IDs on our records and on receipts.
-- **Public repo.** Only the sandbox *buyer* test login may be published (in `DEMO.md` and on `/demo`). Never the
-  sandbox business account, client secret or webhook id.
+- **Simulated only.** `lib/upi` stands in for a UPI payment provider. Nothing reaches a bank or a real UPI app, and
+  every screen that shows its work says "Simulated". It refuses any UPI ID that doesn't end in `@sim`, and any single
+  payment over UPI's ₹1,00,000 limit.
+- **One module.** All payment links, supplier payments and refunds go through `lib/upi` (`gateway.ts`); payment
+  callbacks are signed and read in `callback.ts`. A real provider would replace only those two files.
+- **What it does:** a payment link per unpaid order (a pay page on this app, plus a `upi://pay` link for a QR code,
+  with the amount fixed), paying a supplier's UPI ID, refunding a payment by its UTR (the bank's 12-digit reference).
+- **Who may use it:** the Guard's executor (after APPROVE), the store routes (a customer paying their own order) and
+  the callback route. Nothing else, and never anything under `lib/ai/`. ESLint enforces this.
+- **Idempotency.** Every id it hands out is made from the action's idempotency key (which includes the demo run id):
+  the same request always gets the same link or payment.
+- **Callbacks.** The simulated provider tells the shop about payments the way real providers do: a signed callback
+  (HMAC-SHA256 with `UPI_CALLBACK_SECRET`). Check the signature first; if it fails, reject and change nothing.
+  Record each event id once (`lib/store`) and ignore one already recorded. Every handler is idempotent.
+- **No fee.** UPI payments to a shop carry no fee: record the full amount as money in.
+- **Right copy.** Every payment request carries the visitor's `storeId`; callbacks use it to update the right copy.
+- **Fresh links.** Create payment links when a reminder is approved, never in the seed.
+- **Traceability.** Store payment request ids and UTRs on our records and on receipts.
 
 ---
 
@@ -316,7 +305,7 @@ away. These rules stay:
 - **Planner, not dashboard.** Inspired by Notion and calendar apps. No KPI tiles, no acronyms (GMV, AOV, WoW), no
   past-only charts. Show one clear next action, not a list of metrics. Presenting information well is the product.
 - **Colour carries meaning, and never alone.** Short is red, tight is amber, covered is green, everywhere. Every
-  coloured mark also has a word (Covered, Tight, Short, Approved, Needs your OK, Blocked). Text meets WCAG AA. Blue gradients in PayPal's colours are fine.
+  coloured mark also has a word (Covered, Tight, Short, Approved, Needs your OK, Blocked). Text meets WCAG AA.
 - **Voice.** A calm, sharp shop manager: short sentences, real amounts, real dates ("Thu 12 Nov"). No exclamation
   marks. Never "unlock", "seamless", "supercharge" or "AI-powered". Money is in rupees with Indian grouping (₹1,50,000).
   Sentences use whole rupees, shortfalls rounded up; receipts and tables show paise (₹1,234.50).
@@ -346,7 +335,7 @@ away. These rules stay:
   - Region: Supabase in Paris (`eu-west-3`).
   - A free uptime pinger opens `/api/health` every 10 minutes. That keeps Render awake and stops Supabase pausing
     the project. `/api/health` stays fast: one `SELECT 1`, nothing else, never cached.
-- **PayPal:** sandbox only (section 6).
+- **Payments:** simulated UPI only (section 6).
 - **AI:** AI SDK (package `ai`) with Google Gemini (`@ai-sdk/google`), model from `AI_MODEL` (section 5).
 - **Tables and charts:** AG Grid Community for tables, AG Charts Community for the forecast chart. Both are
   hackathon sponsors (AG Grid has the biggest sponsor prize), so use them meaningfully and style them in our
@@ -363,7 +352,7 @@ away. These rules stay:
 
 ## 9. Code conventions
 
-- **TypeScript strict.** No `any`. Parse unknown data (requests, env, AI output, PayPal responses) with zod.
+- **TypeScript strict.** No `any`. Parse unknown data (requests, env, AI output, payment callbacks) with zod.
 - **Money is integer paise.** The `Cents` type from `types/` holds paise, 1/100 of a rupee (₹72.50 is 7250), and
   database columns ending in `Cents` hold paise too. Never floats for money. Format only for display, through
   `lib/shared/money` (`formatRupees`, `formatCents`, `formatShortfall`, `rupeesToCents`).
@@ -390,12 +379,7 @@ DIRECT_URL=                     # Supabase direct connection (migrations)
 DEMO_TODAY=2026-12-03           # the fixed "today" for the demo (Thu 3 Dec 2026)
 APP_URL=http://localhost:3000   # public base URL; on Render: https://<service>.onrender.com once it exists
 
-PAYPAL_CLIENT_ID=               # sandbox app
-PAYPAL_CLIENT_SECRET=           # sandbox app
-PAYPAL_WEBHOOK_ID=              # id of the webhook registered for APP_URL
-PAYPAL_API_BASE=https://api-m.sandbox.paypal.com
-NEXT_PUBLIC_PAYPAL_CLIENT_ID=   # same as PAYPAL_CLIENT_ID, for the store page button
-PAYPAL_FAKE=                    # "1" only in tests: fake PayPal for e2e; refused in production
+UPI_CALLBACK_SECRET=            # signs simulated UPI payment callbacks; required in production
 
 AI_MODEL=                       # Gemini model id with tool calling + structured output
 GOOGLE_GENERATIVE_AI_API_KEY=

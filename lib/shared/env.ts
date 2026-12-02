@@ -13,14 +13,10 @@ const envSchema = z.object({
   DEMO_TODAY: isoDate.default("2026-12-03"),
   APP_URL: z.string().url().default("http://localhost:3000"),
 
-  PAYPAL_CLIENT_ID: z.string().min(1).optional(),
-  PAYPAL_CLIENT_SECRET: z.string().min(1).optional(),
-  PAYPAL_WEBHOOK_ID: z.string().min(1).optional(),
-  PAYPAL_API_BASE: z.string().url().default("https://api-m.sandbox.paypal.com"),
-  NEXT_PUBLIC_PAYPAL_CLIENT_ID: z.string().min(1).optional(),
-  PAYPAL_FAKE: z.enum(["0", "1"]).optional(),
+  /** Signs the simulated UPI provider's payment callbacks (lib/upi). Required in production; a dev key is used otherwise. */
+  UPI_CALLBACK_SECRET: z.string().min(16).optional(),
 
-  /** Set by Next.js and Node. Fake PayPal mode is refused when this is "production". */
+  /** Set by Next.js and Node. */
   NODE_ENV: z.enum(["development", "production", "test"]).optional(),
 
   /** One model id, or several separated by commas (tried in that order when one is out of quota). */

@@ -31,6 +31,8 @@ export interface AttemptView {
   orderNumber: number;
   upiRequestId: string;
   status: PaymentState["attempt"]["status"];
+  /** The UPI reference number, once paid. */
+  utr: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -80,7 +82,7 @@ async function writeState(tx: Tx, row: AttemptRow, before: PaymentState, after: 
 }
 
 function view(row: AttemptRow): AttemptView {
-  return { id: row.id, storeId: row.storeId, orderId: row.orderId, orderNumber: row.order.number, upiRequestId: row.upiRequestId, status: row.status };
+  return { id: row.id, storeId: row.storeId, orderId: row.orderId, orderNumber: row.order.number, upiRequestId: row.upiRequestId, status: row.status, utr: row.utr };
 }
 
 /** Applies one transition to the attempt found by `where`, inside a transaction. A race that lost simply re-reads. */
