@@ -23,7 +23,7 @@ take part.**
 - **Mocks are allowed.** "This is an AI hackathon, not an integration sprint." Use mock UPI payments and sample
   data; no live business systems.
 - **The PayPal hackathon is over.** PayPal is being replaced by mock UPI and rupees. Until that's done, sections
-  2-6 below still describe the PayPal version: follow them for code you touch, and don't build anything new on
+  3-6 below still describe the PayPal version: follow them for code you touch, and don't build anything new on
   PayPal.
 
 ---
@@ -82,29 +82,30 @@ despite strong tests and CI.
 
 ### What tmrw is
 
-**"See the short day before it arrives."** A small shop's month, on one page, inside PayPal.
+**"See the short day before it arrives."** A small Indian shop's money month, on one page, kept up to date by an
+agent.
 
-A shop's money month is scattered across five places: the PayPal app (sales trickle in), auto-debits (set once,
-forgotten), WhatsApp (suppliers and staff asking for money), a paper calendar (rent, supplier orders, staff pay)
-and the owner's head. Two big payments can land on the same day and nobody notices until that day. PayPal already
-has most of this data; tmrw puts it on one page that actually helps. **It is not a typical dashboard.**
+A shop's money month is scattered across WhatsApp (suppliers, staff and customers asking for or promising money),
+voice notes, paper bills, the khata (credit book), auto-debits set once and forgotten, a UPI app where sales trickle
+in, and the owner's head. Two big payments can land on the same day and nobody notices until that day. tmrw reads
+all of it, puts it on one page that actually helps, and steers the owner past the short day. **It is not a typical
+dashboard.**
 
 The guiding picture is a hand-drawn monthly planner with four parts:
 
-- **Must pay:** rent, staff, suppliers, auto-debits (labelled "Auto-debit").
-- **Coming in:** expected sales by day, and money people owe.
-- **Want to do:** growth goals (new stock, a second oven, ads), fitted in only after every must-pay is safe.
-- **Focus line:** one line for the month, for example "second oven before Christmas".
+- **Must pay:** rent, staff, suppliers (often on credit), GST, EMIs, auto-debits (labelled "Auto-debit").
+- **Coming in:** expected sales by day, and money people owe (caterers on credit, khata households).
+- **Want to do:** growth goals (a second bhatti, a food-fair stall), fitted in only after every must-pay is safe.
+- **Focus line:** one line for the month, for example "Second bhatti before the wedding rush peaks".
 
-### How it works: Spot · Plan · Steer
+### How it works: Spot, Plan, Steer
 
-- **Spot.** Read PayPal history and sort every payment into money in, supplier payments and regular bills. Detect
-  auto-debits and flag clashes (two payments landing with rent).
-- **Plan.** Draft the month page. The owner can always edit it, and tmrw learns from the edits (she moves bean
-  orders to Mondays once; next month they're scheduled on Mondays).
+- **Spot.** Read the shop's history (UPI payments, bank statements, bills) and sort every payment into money in,
+  supplier payments and regular bills. Detect auto-debits and flag clashes (the milk bill landing with rent).
+- **Plan.** Draft the month page. The owner can always edit it, and tmrw learns from the edits.
 - **Steer.** Guide the owner past short days. Never move money automatically; every payment needs the owner's tap.
-  Remind customers who owe (only with their consent), suggest setting money aside, and offer a small PayPal loan as
-  a last resort (part of the business model: PayPal earns the fee).
+  Remind customers who owe (only with their consent, never twice in 48 hours), ask a supplier for a few more days,
+  suggest setting money aside, and offer a small loan as a last resort (simulated).
 
 Setup asks only three questions: the least balance to keep, which payments are must-pay versus optional, and any
 big plan this month. Everything else comes from history.
@@ -114,53 +115,52 @@ big plan this month. Everything else comes from history.
 1. **Month page.** The four parts above, 30 days ahead (`FORECAST_DAYS` in `lib/forecast/engine.ts`; change the
    tests with it).
 2. **Today panel** (what the owner checks each morning): safe to spend now; the biggest day ahead and how ready it
-   is ("$1,780 of $1,900 ready"); who owes me, with one-tap Remind; goal progress ("$320 of $1,200").
-3. **The assistant edits the page instead of chatting.** The owner types an instruction or uploads a bill (photo,
-   PDF or WhatsApp screenshot). tmrw shows the proposed changes on the page as dashed entries; the owner taps Keep
-   or Discard. Each change is checked by code ("staff pay is still covered").
-4. **Requests inbox.** Staff and suppliers send requests in the app instead of WhatsApp. AI groups repeats
-   ("3 requests about the mixer"), then code checks money and timing ("buy on 27 Nov, set aside $8 a day; rent and
-   staff pay stay covered"). The owner taps Add and it goes into Want to do.
-5. **Bring lost payments back** (part of Steer). tmrw finds money the shop is owed but never received: unpaid
-   invoices (Ivory & Vow's $240 cake), abandoned checkouts and failed payments (card declined, PayPal attempt
-   dropped). It drafts a reminder with a fresh PayPal checkout link, only if the customer agreed to be contacted,
-   and never twice in 48 hours. If PayPal shows the order already paid, the reminder is blocked. When the customer
-   pays, the webhook confirms it and the month page updates with what actually arrived after PayPal's fee. Risky
-   orders (brand-new buyer with a big order, repeated failed attempts) are held and not counted as money coming in.
-6. **Already built:** Margin Guard and receipts, reminders with a real PayPal sandbox checkout, set-aside, move a
-   payment, gap loan (simulated), risk holds.
+   is ("₹88,000 of ₹95,000 ready"); who owes me, with one-tap Remind; goal progress ("₹32,000 of ₹1,20,000").
+3. **The inbox agent** (being built for Infer-a-thon; section 0). The owner forwards a WhatsApp message, a voice
+   note or a bill photo, in Hindi, Hinglish or English. The agent works out what it is (a bill, a payment promise, a
+   request, an order), pulls out the amount, date and who, matches it to the right customer, supplier or bill, and
+   proposes changes to the month. The proposals show on the page as dashed entries; the owner taps Keep or Discard.
+   Each change is checked by code ("staff pay is still covered").
+4. **Requests inbox.** Staff and suppliers' requests (in their own words) are grouped ("3 requests about the
+   kadhai"), then code checks money and timing. The owner taps Add and it goes into Want to do.
+5. **Bring money back** (part of Steer). tmrw finds money the shop is owed but hasn't received: overdue invoices
+   (Shubh Vivah Caterers' ₹48,000), khata balances, failed payments. It drafts a reminder with a fresh UPI payment
+   link (simulated), only if the customer agreed to be contacted. If the order is already paid, the reminder is
+   blocked. When the customer pays, the month page updates. Risky orders (a brand-new buyer with a big order,
+   repeated failed attempts) are held and not counted as money coming in.
+6. **Already built:** Margin Guard and receipts, reminders, set-aside, move a payment, gap loan (simulated), risk
+   holds, the forecast and the month page, Indian bank-statement import.
 
 ### Demo story
 
 | What | Detail |
 |---|---|
-| Shop | **Dunder Mifflin & Co.**, a small café-bakery that takes orders through PayPal (the pitch deck says Crumb & Co.) |
-| People | Penny, the owner, minds the money. Flo, the baker, minds the flour |
-| Coffee supplier | Bean There, about $400 every 10 days (2, 12, 22 Nov) |
-| Oat milk supplier | Oat of Office, $180 auto-debit |
-| Customer who owes | Ivory & Vow, a wedding planner; owes $240 for a tiered cake, due 18 Nov |
-| Bills | Rent $1,500 on the 12th - card machine $49 (auto-debit) on the 13th - internet $60 (auto-debit) on the 3rd - oven loan $250 (auto-debit) on the 25th - staff pay $1,600 on the 28th |
-| Short day | Thu 12 Nov: rent + beans = $1,900 due; $1,780 free above the $200 minimum, so $120 short |
-| Fixes | Remind Ivory & Vow (fully covers it), move the bean order to Sat 14 Nov, or a $120 loan at a 2% fee ($122.40 back on Sat 14 Nov) |
-| November | Must pay $4,839; about $6,939 coming in; about $2,100 left for plans. Sales about $180 a day on weekdays, $320 on weekends |
+| Shop | **Chashni Sweets**, a mithai shop in Jaipur: counter sales by UPI QR and cash, phone and WhatsApp orders paid by UPI, wedding caterers on credit |
+| People | Lakshmi, the owner, minds the money. Mohan, the head halwai, minds the kitchen. Raju works the counter |
+| Milk supplier | Doodhwala Dairy, about ₹60,000 every 10 days (10, 20, 30 Dec); found from history, not confirmed |
+| Ghee and sugar | Ghee Shakkar Traders, ₹42,000 on the 18th, on 30-day credit (up from ₹39,000) |
+| Customer who owes | Shubh Vivah Caterers, a wedding caterer; owes ₹48,000 for 40 kg of mithai, due Tue 1 Dec (overdue) |
+| Khata | Twelve households, ₹5,350 in all, settling on Thu 31 Dec |
+| Bills | Staff pay ₹90,000 on the 7th - rent ₹35,000 on the 10th - gas cylinders ₹9,000 every Saturday - electricity ₹9,000 (auto-debit) on the 5th - bhatti loan EMI ₹6,500 (auto-debit) on the 15th - GST ₹14,000 on the 20th - UPI soundbox ₹499 (auto-debit) on the 13th |
+| Short day | Thu 10 Dec: rent + milk = ₹95,000 due, three days after staff pay; ₹88,000 ready above the ₹50,000 minimum, so ₹7,000 short |
+| Fixes | Remind Shubh Vivah (fully covers it), move the milk bill to Sat 12 Dec, or a ₹7,000 loan at a 2% fee (₹7,140 back on Sat 12 Dec) |
+| December | Must pay ₹4,12,999; about ₹7.45 lakh coming in; about ₹3.32 lakh left for plans. Sales about ₹19,500 a day on weekdays, ₹31,000 at weekends |
 
-Today in the demo is Thu 5 Nov 2026. The seed (`lib/demo/seed.ts`) tells this story; `DEMO.md` has every number.
-Names carry meaning (suppliers say what they sell); no real brands for suppliers or customers.
+Today in the demo is Thu 3 Dec 2026. The seed (`lib/demo/seed.ts`) tells this story; `DEMO.md` has every number.
+Names carry meaning (suppliers say what they sell); no real brands for suppliers or customers. UPI IDs end in
+`@sim` so they can never be a real person's.
 
 ### Demo clock, per-visitor copies and reset
 
-- `DEMO_TODAY=2026-11-05` (Thu 5 Nov 2026) fixes "today" for the whole app.
-- **One copy per visitor.** Each visitor gets their own copy of Dunder Mifflin & Co. A cookie maps the browser to its own
+- `DEMO_TODAY=2026-12-03` (Thu 3 Dec 2026) fixes "today" for the whole app. The shop runs on India time.
+- **One copy per visitor.** Each visitor gets their own copy of Chashni Sweets. A cookie maps the browser to its own
   `storeId`, created from the seed on the first visit. Judges never see each other's actions.
 - **Reset.** It restores that visitor's copy exactly and starts a new **demo run id**, so the story replays
   identically every time. It never touches other visitors' copies.
-- **Webhooks find the right copy.** PayPal orders carry the visitor's `storeId` in `custom_id`, so a webhook
+- **Payments find the right copy.** Every UPI payment request carries the visitor's `storeId`, so a payment event
   updates the right copy.
-- **Demo page.** The demo guide (`/demo`) walks judges through the six story steps (each marked Simulated or PayPal
-  sandbox), shows the sandbox buyer login and the demo date, and has the reset button.
-- **Routes.** The public landing page is `/`: what tmrw does in one sentence, how it works in three
-  steps, a "Can you save Thursday?" slider judged by the real Guard rules, Maya's reminder paid on screen, and real
-  receipts, all from `lib/landing` with no database. The owner's Today screen is `/today`.
+- **Demo page.** The demo guide (`/demo`) walks judges through the story steps (each marked Simulated), shows the
+  demo date, and has the reset button.
 
 ---
 
