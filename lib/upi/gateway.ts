@@ -92,15 +92,20 @@ export interface PaymentRequest extends UpiRequestRef {
  */
 export async function createPaymentRequest(input: PaymentRequestInput): Promise<PaymentRequest> {
   const id = simulatedId("SIM-UPI-", `request:${input.idempotencyKey}`);
+  return { id, status: "CREATED", payUrl: `${appUrl()}/store/pay/${encodeURIComponent(id)}`, intentUri: upiIntentUri({ ...input, requestId: id }) };
+}
+
+/** The `upi://pay` link any UPI app opens, with the shop's UPI ID, the amount fixed, and the request id as reference. */
+export function upiIntentUri(input: { shopName: string; amountCents: Cents; orderNumber: number; requestId: string }): string {
   const params = new URLSearchParams({
     pa: shopUpiId(input.shopName),
     pn: input.shopName,
     am: toUpiAmount(input.amountCents),
     cu: "INR",
     tn: `Order #${input.orderNumber}`,
-    tr: id,
+    tr: input.requestId,
   });
-  return { id, status: "CREATED", payUrl: `${appUrl()}/store/pay/${encodeURIComponent(id)}`, intentUri: `upi://pay?${params.toString()}` };
+  return `upi://pay?${params.toString()}`;
 }
 
 /** Pay a supplier by UPI (only the Guard's executor calls this, after APPROVE). Refuses anything but an @sim UPI ID. */

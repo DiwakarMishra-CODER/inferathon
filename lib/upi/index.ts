@@ -14,6 +14,7 @@ export {
   shopUpiId,
   simulatedUtr,
   toUpiAmount,
+  upiIntentUri,
   type PaymentRequest,
   type PaymentRequestInput,
 } from "./gateway";

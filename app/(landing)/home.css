@@ -1,0 +1,936 @@
+/*
+ * The landing page (/): one long page in tabs, in the look of Rahul's v2 page (app/v2): ivory and white bands, heavy
+ * navy headlines, a bright blue, and the shopkeeper illustrations in public/landing. Colour only where it means
+ * something (in / out, covered / tight / short, the Guard's decisions), always with a word. Motion shows something
+ * happening; prefers-reduced-motion shows the final state.
+ */
+
+.home {
+  --h-ink: #001435;
+  --h-muted: #52627a;
+  --h-strong: #334155;
+  --h-ivory: #f7f3e9;
+  --h-line: #e2e8f0;
+  --h-blue: #0070e0;
+  --h-blue-deep: #004f9f;
+  --h-navy: #003087;
+  --h-sky: #009cde;
+  --h-in: #157f3c;
+  --h-in-dot: #22a55b;
+  --h-out: #b4232f;
+  --h-out-dot: #e5484d;
+  --h-amber: #f2a93b;
+  --h-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  background: #fff;
+  color: var(--h-ink);
+  font-family: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  overflow-x: clip;
+}
+.home ::selection {
+  background: rgb(0 112 224 / 0.2);
+}
+
+/* --- Type ------------------------------------------------------------------------------------------ */
+.h-wordmark {
+  font-family: var(--font-jakarta), "Plus Jakarta Sans", sans-serif;
+  font-style: italic;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.h-wordmark .tm {
+  color: var(--h-navy);
+}
+.h-wordmark .rw {
+  color: var(--h-sky);
+}
+.h-display {
+  font-weight: 900;
+  letter-spacing: -0.035em;
+  line-height: 1.04;
+  text-wrap: balance;
+}
+.h-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--h-muted);
+}
+.h-lead {
+  font-size: 18px;
+  line-height: 1.6;
+  font-weight: 500;
+  color: var(--h-muted);
+  text-wrap: pretty;
+}
+.h-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- Buttons: v2's pressable blue key ---------------------------------------------------------------- */
+.h-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 28px;
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 800;
+  white-space: nowrap;
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease;
+}
+.h-btn-primary {
+  background: var(--h-blue);
+  color: #fff;
+  box-shadow: 0 5px 0 var(--h-blue-deep);
+}
+.h-btn-primary:hover {
+  background: #005bb8;
+  transform: translateY(-2px);
+  box-shadow: 0 7px 0 var(--h-blue-deep);
+}
+.h-btn-primary:active {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 var(--h-blue-deep);
+}
+.h-btn-ghost {
+  background: #fff;
+  color: var(--h-ink);
+  box-shadow:
+    inset 0 0 0 1.5px var(--h-line),
+    0 5px 0 #d6dde7;
+}
+.h-btn-ghost:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 0 0 1.5px #cbd5e1,
+    0 7px 0 #d6dde7;
+}
+.h-btn-ghost:active {
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 0 0 1.5px #cbd5e1,
+    0 2px 0 #d6dde7;
+}
+.h-btn-sm {
+  min-height: 40px;
+  padding: 0 18px;
+  font-size: 14px;
+  box-shadow: 0 4px 0 var(--h-blue-deep);
+}
+.home a:focus-visible,
+.home button:focus-visible {
+  outline: 3px solid var(--h-sky);
+  outline-offset: 3px;
+}
+
+/* --- Cards, tags, dots ------------------------------------------------------------------------------- */
+.h-card {
+  border-radius: 24px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px var(--h-line),
+    0 18px 40px -24px rgb(0 20 53 / 0.25);
+}
+.h-art {
+  border-radius: 28px;
+  overflow: hidden;
+  background: #fff;
+}
+.h-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  background: #f1f5f9;
+  color: var(--h-strong);
+}
+.h-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+}
+.h-dot-covered {
+  background: var(--h-in-dot);
+}
+.h-dot-tight {
+  background: var(--h-amber);
+}
+.h-dot-short {
+  background: var(--h-out-dot);
+}
+
+/* --- The header: wordmark, the tabs with their sliding spotlight, the demo button ---------------------- */
+.h-header {
+  position: sticky;
+  z-index: 60;
+  top: 0;
+  background: rgb(255 255 255 / 0.92);
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow: 0 1px 0 #f1f5f9;
+}
+.h-tabs-track {
+  position: relative;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.h-tabs-track::-webkit-scrollbar {
+  display: none;
+}
+.h-tab {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--h-muted);
+  white-space: nowrap;
+  transition: color 300ms;
+}
+.h-tab:hover {
+  color: var(--h-ink);
+}
+.h-tab[aria-current="true"] {
+  color: #fff;
+}
+.h-tabs-spot {
+  position: absolute;
+  z-index: 0;
+  top: 4px;
+  left: 0;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--h-ink);
+  box-shadow: 0 6px 14px -6px rgb(0 20 53 / 0.6);
+  opacity: 0;
+  transition:
+    transform 520ms var(--h-ease),
+    width 520ms var(--h-ease),
+    opacity 300ms,
+    background-color 300ms;
+}
+.h-tabs-spot[data-on] {
+  opacity: 1;
+}
+.h-tabs-spot[data-cta] {
+  background: var(--h-blue);
+}
+.h-tabs-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+}
+.h-tabs-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--h-blue);
+  transform-origin: 0 50%;
+}
+@media (max-width: 1023px) {
+  .h-tabs-track {
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 4%, #000 88%, transparent);
+    mask-image: linear-gradient(to right, transparent, #000 4%, #000 88%, transparent);
+  }
+}
+
+/* --- Sections: ivory and white bands; the one you're reading is lit, the others dim (content only) ------ */
+.h-sec {
+  position: relative;
+  scroll-margin-top: 64px;
+}
+@media (max-width: 1023px) {
+  .h-sec {
+    scroll-margin-top: 104px;
+  }
+}
+.h-ivory {
+  background: var(--h-ivory);
+}
+.h-sec-in {
+  transition:
+    opacity 700ms var(--h-ease),
+    filter 700ms var(--h-ease);
+}
+.home[data-spot] .h-sec:not([data-on]) .h-sec-in {
+  opacity: 0.4;
+  filter: saturate(0.35);
+}
+
+/* Rises once when it first comes into view. */
+.h-reveal {
+  opacity: 0;
+  transform: translateY(22px);
+}
+[data-inview] .h-reveal,
+.h-reveal[data-inview] {
+  animation: h-rise 760ms var(--h-ease) both;
+}
+[data-inview] .h-reveal-2 {
+  animation-delay: 110ms;
+}
+[data-inview] .h-reveal-3 {
+  animation-delay: 220ms;
+}
+[data-inview] .h-reveal-4 {
+  animation-delay: 330ms;
+}
+[data-inview] .h-reveal-5 {
+  animation-delay: 440ms;
+}
+@keyframes h-rise {
+  from {
+    opacity: 0;
+    transform: translateY(22px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* The illustrations drift a little as the page scrolls past them (browsers with scroll-driven animations). */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .h-parallax {
+      animation: h-parallax linear both;
+      animation-timeline: view();
+      animation-range: cover;
+    }
+    @keyframes h-parallax {
+      from {
+        transform: translateY(14px) scale(1.06);
+      }
+      to {
+        transform: translateY(-14px) scale(1.06);
+      }
+    }
+  }
+}
+
+/* --- Hero ------------------------------------------------------------------------------------------- */
+/* The hero fills the first screen under the header, so the next section starts below the fold. */
+.h-hero {
+  display: flex;
+  align-items: center;
+  min-height: calc(100svh - 62px);
+}
+@media (max-width: 1023px) {
+  .h-hero {
+    min-height: calc(100svh - 106px);
+  }
+}
+.h-marker {
+  background-image: linear-gradient(transparent 60%, rgb(229 72 77 / 0.32) 60%, rgb(229 72 77 / 0.32) 92%, transparent 92%);
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  animation: h-marker 800ms var(--h-ease) 2.05s forwards;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+@keyframes h-marker {
+  to {
+    background-size: 100% 100%;
+  }
+}
+/* The opening: each piece waits for its turn (--d, set inline), so the hero plays as one sequence. */
+.h-header {
+  animation: h-drop 600ms var(--h-ease) both;
+}
+@keyframes h-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.h-in {
+  animation: h-rise 760ms var(--h-ease) var(--d, 0ms) both;
+}
+.h-word {
+  display: inline-block;
+  animation: h-word 900ms cubic-bezier(0.2, 0.9, 0.2, 1) var(--d, 0ms) both;
+}
+@keyframes h-word {
+  from {
+    opacity: 0;
+    transform: translateY(0.5em) rotate(3deg);
+    filter: blur(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+.h-pop {
+  animation: h-pop-key 620ms cubic-bezier(0.3, 1.5, 0.5, 1) var(--d, 0ms) both;
+}
+@keyframes h-pop-key {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.86);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* The illustration opens out from its middle, then v2's own sequence plays inside it. */
+.h-hero-art {
+  animation: h-art-in 1150ms cubic-bezier(0.2, 0.8, 0.2, 1) 250ms both;
+}
+@keyframes h-art-in {
+  from {
+    opacity: 0;
+    clip-path: inset(12% 10% 12% 10% round 28px);
+    transform: translateY(26px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 round 28px);
+    transform: none;
+  }
+}
+/* The next two weeks: one bar a day; the short day thumps in last. */
+.h-tick {
+  flex: 1;
+  height: 26px;
+  border-radius: 4px;
+  transform: scaleY(0);
+  transform-origin: 50% 100%;
+  animation: h-tick 420ms var(--h-ease) var(--d, 0ms) both;
+}
+@keyframes h-tick {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+.h-tick-short {
+  height: 34px;
+  animation: h-thump 640ms var(--h-ease) var(--d, 0ms) both;
+}
+@keyframes h-thump {
+  0% {
+    transform: translateY(-40px) scale(1.3, 0);
+  }
+  55% {
+    transform: translateY(0) scale(1.15, 1.25);
+  }
+  75% {
+    transform: scale(0.95, 0.9);
+  }
+  100% {
+    transform: none;
+  }
+}
+.h-verdict {
+  animation: h-stamp 480ms var(--h-ease) var(--d, 0ms) both;
+}
+
+/* --- Problem: bills drop onto the desk ------------------------------------------------------------- */
+.h-bill {
+  position: absolute;
+  z-index: 2;
+  width: min(42%, 200px);
+  padding: 10px 13px;
+  border-radius: 16px;
+  background: #fffdfb;
+  box-shadow:
+    0 0 0 1px #cbd5e1,
+    0 16px 32px -8px rgb(0 0 0 / 0.18);
+  opacity: 0;
+}
+@media (max-width: 639px) {
+  .h-bill {
+    width: 30%;
+    padding: 6px 9px;
+    border-radius: 10px;
+  }
+}
+.h-place {
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--h-line);
+}
+.h-place-n {
+  font-weight: 900;
+  color: #b8c2d0;
+}
+.h-row + .h-row {
+  border-top: 1px solid var(--h-line);
+}
+
+/* The tickets: the first landing page's tear-off stubs, on a navy board. */
+.home .till-board {
+  background: var(--h-ink);
+  box-shadow: 0 24px 50px -28px rgb(0 20 53 / 0.7);
+}
+
+/* --- What it does: the three colour blocks --------------------------------------------------------- */
+.home .how-block {
+  min-height: 460px;
+  border-radius: 28px;
+}
+.home .how-ink {
+  background: var(--h-ink);
+}
+.home .how-red {
+  background: var(--h-out-dot);
+  color: #1a0507;
+}
+.home .how-green {
+  background: #1e9e5e;
+  color: #04170d;
+}
+.home .how-num {
+  font-family: var(--font-inter), sans-serif;
+  font-weight: 900;
+}
+.h-focus {
+  font-family: var(--font-jakarta), sans-serif;
+  font-style: italic;
+  font-weight: 700;
+}
+/* Steer: the referee's card turns in amber (waiting for Lakshmi), then turns white when she taps OK. */
+.h-steer-card {
+  display: block;
+  flex-shrink: 0;
+  width: 34px;
+  height: 46px;
+  border: 2px solid #04170d;
+  border-radius: 4px;
+  background: var(--h-amber);
+  rotate: -11deg;
+  opacity: 0;
+}
+[data-inview] .h-steer-card {
+  animation:
+    h-card-in 560ms var(--h-ease) 2.4s both,
+    h-card-ok 600ms var(--h-ease) 4.1s forwards;
+}
+@keyframes h-card-in {
+  from {
+    opacity: 0;
+    transform: perspective(500px) rotateY(-100deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes h-card-ok {
+  0% {
+    opacity: 1;
+    transform: perspective(500px) rotateY(0);
+    background: var(--h-amber);
+  }
+  49% {
+    background: var(--h-amber);
+  }
+  50% {
+    transform: perspective(500px) rotateY(90deg);
+    background: #fff;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+    background: #fff;
+  }
+}
+.h-steer-wait,
+.h-steer-ok {
+  opacity: 0;
+}
+[data-inview] .h-steer-wait {
+  animation: h-wait 1700ms var(--h-ease) 2.6s both;
+}
+[data-inview] .h-steer-ok {
+  animation: h-rise 500ms var(--h-ease) 4.4s both;
+}
+@keyframes h-wait {
+  0% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  20%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* The magnifier: v2's day rail, two weeks so every day keeps its word. */
+.home .v2-lens-reading {
+  min-width: 0;
+}
+
+/* --- Features ---------------------------------------------------------------------------------------- */
+.h-seg {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+  border-radius: 18px;
+  background: #eef2f6;
+}
+.h-seg button {
+  min-height: 42px;
+  padding: 0 16px;
+  border-radius: 13px;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--h-muted);
+  transition:
+    background-color 200ms,
+    box-shadow 200ms,
+    color 200ms;
+}
+.h-seg button:hover {
+  color: var(--h-ink);
+}
+.h-seg button[aria-pressed="true"] {
+  background: #fff;
+  color: var(--h-ink);
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 0.12),
+    0 0 0 1px var(--h-line);
+}
+/* Lakshmi's two faces: worried while the day is short, relaxed once it's saved. They cross-fade. */
+.h-mood {
+  transition:
+    opacity 700ms var(--h-ease),
+    transform 900ms var(--h-ease);
+}
+.h-mood[data-hidden] {
+  opacity: 0;
+  transform: scale(1.03);
+}
+.h-say {
+  position: absolute;
+  z-index: 3;
+  right: 3%;
+  top: 4%;
+  max-width: 46%;
+  padding: 10px 14px;
+  border-radius: 18px 18px 4px 18px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1.5px var(--h-ink),
+    0 12px 24px -10px rgb(0 20 53 / 0.35);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--h-ink);
+  transform-origin: bottom right;
+  animation: h-pop 420ms var(--h-ease) both;
+}
+@keyframes h-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.h-covered-stamp {
+  position: absolute;
+  z-index: 3;
+  right: 5%;
+  bottom: 9%;
+  padding: 7px 14px;
+  border: 3px solid var(--h-in);
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.94);
+  color: var(--h-in);
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  rotate: -6deg;
+}
+/* The Guard's verdict: a small tilted referee's card, with its word beside it. */
+.h-ref {
+  flex-shrink: 0;
+  width: 30px;
+  height: 42px;
+  border-radius: 4px;
+  rotate: -11deg;
+  box-shadow: 0 6px 12px -4px rgb(0 0 0 / 0.35);
+}
+.h-ref-APPROVE {
+  background: var(--h-in-dot);
+}
+.h-ref-ESCALATE {
+  background: var(--h-amber);
+}
+.h-ref-BLOCK {
+  background: var(--h-out-dot);
+}
+.h-slip-in {
+  animation: h-slip 520ms var(--h-ease) both;
+}
+.h-slip-in .h-ref {
+  animation: h-ref-raise 600ms var(--h-ease) both;
+}
+@keyframes h-slip {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes h-ref-raise {
+  from {
+    transform: translateY(22px) rotate(20deg);
+  }
+  to {
+    transform: none;
+  }
+}
+.h-stamp {
+  animation: h-stamp 460ms var(--h-ease) both;
+}
+@keyframes h-stamp {
+  0% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Money comes back: the reminder, the UPI pay button, the ready bar. */
+.h-message {
+  border-radius: 22px;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px var(--h-line),
+    0 20px 50px -18px rgb(0 20 53 / 0.3);
+  transition: transform 400ms var(--h-ease);
+}
+.h-message[data-paid] {
+  transform: rotate(-1deg);
+}
+.h-upi-btn {
+  background: #0070e0;
+  color: #fff;
+  box-shadow: 0 5px 0 var(--h-blue-deep);
+}
+.h-upi-btn:hover {
+  background: #005bb8;
+}
+.h-paid {
+  animation: h-stamp 460ms var(--h-ease) both;
+}
+.h-bar {
+  position: relative;
+  height: 14px;
+  border-radius: 999px;
+  background: #eef2f6;
+  overflow: hidden;
+}
+.h-bar > span {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.h-bar-ready {
+  left: 0;
+  border-radius: 999px 0 0 999px;
+  background: var(--h-in);
+}
+.h-bar-new {
+  background: var(--h-in-dot);
+  transition: width 900ms var(--h-ease) 700ms;
+}
+
+/* The guard's signs: the chosen one glows. */
+.h-glow {
+  position: absolute;
+  width: 9%;
+  aspect-ratio: 1;
+  border-radius: 999px;
+  translate: -50% -50%;
+  pointer-events: none;
+  animation: h-glow 1.6s ease-out infinite;
+}
+@keyframes h-glow {
+  0% {
+    box-shadow: 0 0 0 0 var(--glow);
+    opacity: 1;
+  }
+  100% {
+    box-shadow: 0 0 0 26px transparent;
+    opacity: 0.4;
+  }
+}
+.h-receipt-swap {
+  animation: h-print 700ms cubic-bezier(0.3, 0.7, 0.3, 1) both;
+}
+@keyframes h-print {
+  from {
+    clip-path: inset(0 0 100% 0);
+    transform: translateY(-24px);
+  }
+  to {
+    clip-path: inset(0 -40px -40px -40px);
+    transform: none;
+  }
+}
+
+/* --- Tech, Next up, GitHub --------------------------------------------------------------------------- */
+.h-step-n {
+  font-weight: 900;
+  font-size: 15px;
+  color: var(--h-blue);
+}
+.h-flow-step {
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 0 0 1px var(--h-line);
+}
+.h-flow-ai {
+  background: #f8fafc;
+  box-shadow: inset 0 0 0 1.5px #cbd5e1;
+}
+.h-flow-guard {
+  background: var(--h-ink);
+  color: #fff;
+}
+.h-board {
+  border-radius: 24px;
+  background: var(--h-ink);
+  color: #f2f2f2;
+  box-shadow: 0 24px 60px -24px rgb(0 20 53 / 0.6);
+}
+.h-board-head {
+  color: rgb(255 255 255 / 0.55);
+}
+.h-board-row + .h-board-row {
+  border-top: 1px solid rgb(255 255 255 / 0.1);
+}
+.h-board-flap {
+  display: inline-block;
+  min-width: 2.4em;
+  padding: 3px 6px;
+  border-radius: 6px;
+  background: #0b2550;
+  box-shadow:
+    inset 0 -1px 0 rgb(0 0 0 / 0.6),
+    inset 0 1px 0 rgb(255 255 255 / 0.08);
+  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
+  font-weight: 700;
+  text-align: center;
+}
+.h-board-status {
+  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.h-board-next {
+  color: #7cc4ff;
+}
+.h-board-later {
+  color: rgb(255 255 255 / 0.6);
+}
+.h-board-row {
+  opacity: 0;
+}
+[data-inview] .h-board-row {
+  animation: h-flap 600ms var(--h-ease) both;
+}
+@keyframes h-flap {
+  from {
+    opacity: 0;
+    transform: perspective(700px) rotateX(-70deg);
+    transform-origin: 50% 0;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.h-code {
+  font-family: var(--font-jetbrains-mono), ui-monospace, monospace;
+  font-size: 0.92em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home *,
+  .home *::before,
+  .home *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+  .h-reveal,
+  .h-board-row,
+  .h-bill {
+    opacity: 1;
+    transform: none;
+  }
+  .h-word {
+    filter: none;
+  }
+  .h-marker {
+    background-size: 100% 100%;
+  }
+  .h-steer-wait {
+    display: none;
+  }
+  .h-steer-card {
+    background: #fff;
+  }
+  .h-glow {
+    animation: none !important;
+  }
+}

@@ -3,7 +3,7 @@
 Rules for every AI coding agent working in this repo (Claude Code, Codex, Cursor, Gemini, Copilot or any other).
 Read the whole file before your first change. If a request conflicts with this file, stop and ask before acting.
 
-The code and package still say "NeverShort" in places; the product is now **tmrw**. Rename as you touch things.
+The product is **tmrw**.
 
 **Hackathon:** Infer-a-thon, the agentic AI hackathon by Geek Room and Superlinked. We enter **Track 1: Agentic
 Businesses in India**. Repo: `github.com/DiwakarMishra-CODER/inferathon` (MIT). **Goal: win the track, not just
@@ -22,8 +22,8 @@ take part.**
   on it.
 - **Mocks are allowed.** "This is an AI hackathon, not an integration sprint." Use mock UPI payments and sample
   data; no live business systems.
-- **The PayPal hackathon is over.** Money now moves through a simulated UPI gateway (`lib/upi`) in rupees.
-  Some screens and routes from the PayPal version are still being moved over; never build anything new on PayPal.
+- **The PayPal hackathon is over.** Money now moves through a simulated UPI gateway (`lib/upi`) in rupees. Nothing in
+  the app uses PayPal any more; never build anything new on it.
 
 ---
 
@@ -306,7 +306,7 @@ away. These rules stay:
   past-only charts. Show one clear next action, not a list of metrics. Presenting information well is the product.
 - **Colour carries meaning, and never alone.** Short is red, tight is amber, covered is green, everywhere. Every
   coloured mark also has a word (Covered, Tight, Short, Approved, Needs your OK, Blocked). Text meets WCAG AA.
-- **Voice.** A calm, sharp shop manager: short sentences, real amounts, real dates ("Thu 12 Nov"). No exclamation
+- **Voice.** A calm, sharp shop manager: short sentences, real amounts, real dates ("Thu 10 Dec"). No exclamation
   marks. Never "unlock", "seamless", "supercharge" or "AI-powered". Money is in rupees with Indian grouping (₹1,50,000).
   Sentences use whole rupees, shortfalls rounded up; receipts and tables show paise (₹1,234.50).
 - **Simulated means labelled.** Anything simulated says "Simulated".

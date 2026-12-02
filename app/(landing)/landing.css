@@ -1,0 +1,1521 @@
+/*
+ * The landing page. A warm paper page with ink text; colour only where it means something;
+ * the green felt once, for the "Save Thursday" game. Motion always shows something happening (tickets dealt, a stamp
+ * landing, money arriving, a rule ticking) and prefers-reduced-motion shows the final state instead.
+ */
+
+/* --- Shared motion: rise, the deal of the tickets, the slider, referee cards, receipts printing ---------------------- */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* The 14 tickets are dealt onto the note like cards; the short day lands last and its stamp thumps on. */
+@keyframes deal {
+  from {
+    opacity: 0;
+    transform: translate(-36px, -70px) rotate(-16deg) scale(1.08);
+  }
+  55% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.deal {
+  animation: deal 560ms var(--ease-land) both;
+}
+.hero-ticket {
+  --tear: 12px;
+}
+.hero-ticket .ticket-stamp {
+  top: 15px;
+  right: 2px;
+  font-size: 9px;
+}
+.deal-last .ticket-stamp {
+  animation: ticket-stamp-land 460ms var(--ease-land) 1.95s both;
+}
+
+
+/* --- Fix it ------------------------------------------------------------------------------------- */
+.fix-range {
+  appearance: none;
+  height: 34px;
+  background: transparent;
+  cursor: pointer;
+}
+.fix-range::-webkit-slider-runnable-track {
+  height: 12px;
+  border-radius: 999px;
+  background: #111a16;
+  box-shadow:
+    inset 0 2px 4px rgb(0 0 0 / 0.7),
+    0 1px 0 rgb(255 255 255 / 0.08);
+}
+.fix-range::-moz-range-track {
+  height: 12px;
+  border-radius: 999px;
+  background: #111a16;
+}
+.fix-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 34px;
+  height: 34px;
+  margin-top: -11px;
+  border-radius: 9px;
+  background: #f5f7f3;
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 3px 0 #87918a,
+    0 4px 0 #040706,
+    0 8px 12px -4px rgb(0 0 0 / 0.8);
+}
+.fix-range::-moz-range-thumb {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 9px;
+  background: #f5f7f3;
+  box-shadow:
+    0 3px 0 #87918a,
+    0 4px 0 #040706;
+}
+.fix-range:focus-visible {
+  outline: 2px solid #eef1ec;
+  outline-offset: 6px;
+  border-radius: 8px;
+}
+
+@keyframes card-flip {
+  from {
+    opacity: 0;
+    transform: perspective(900px) rotateY(-70deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.ref-card {
+  display: block;
+  flex-shrink: 0;
+  width: 42px;
+  height: 58px;
+  border-radius: 4px;
+  transform: rotate(-11deg);
+  box-shadow:
+    2px 3px 0 rgb(20 32 27 / 0.25),
+    0 8px 14px -6px rgb(0 0 0 / 0.5);
+  animation: card-raise 600ms var(--ease-land) both;
+}
+@keyframes card-raise {
+  from {
+    transform: translateY(26px) rotate(8deg);
+  }
+  to {
+    transform: rotate(-11deg);
+  }
+}
+
+
+/* --- The Guard's receipts drop in, one after another ------------------------------------------- */
+.receipt-drop {
+  position: relative;
+  opacity: 0;
+  transform: translateY(-60px) rotate(-3deg);
+}
+[data-inview] .receipt-drop {
+  animation: receipt-drop 700ms var(--ease-land) both;
+}
+.receipt-drop:nth-of-type(2) {
+  rotate: 1.5deg;
+}
+.receipt-drop:nth-of-type(3) {
+  rotate: -1deg;
+}
+@keyframes receipt-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-60px) rotate(-3deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.receipt-drop .stamp-animate {
+  animation-play-state: paused;
+}
+[data-inview] .receipt-drop .stamp-animate {
+  animation-play-state: running;
+  animation-delay: 2.9s;
+}
+
+/* On a laptop the receipts print out of the Guard's printer, one after another. */
+.printer {
+  position: relative;
+  height: 30px;
+  margin-bottom: -14px;
+  z-index: 3;
+  border-radius: 12px 12px 6px 6px;
+  background: #16231e;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.1),
+    inset 0 -6px 0 #0b1410,
+    0 8px 14px rgb(0 0 0 / 0.45);
+}
+.printer::after {
+  content: "";
+  position: absolute;
+  left: 2%;
+  right: 2%;
+  bottom: 5px;
+  height: 3px;
+  border-radius: 2px;
+  background: #050907;
+}
+.printer-light {
+  position: absolute;
+  top: 9px;
+  right: 18px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgb(30 158 94 / 0.35);
+}
+[data-inview] .printer-light {
+  animation: printing 260ms steps(1) 300ms 10 both;
+}
+@keyframes printing {
+  50% {
+    background: #1e9e5e;
+    box-shadow: 0 0 8px #1e9e5e;
+  }
+}
+@media (min-width: 768px) {
+  [data-inview] .receipt-drop {
+    animation: receipt-print 1100ms cubic-bezier(0.3, 0.7, 0.3, 1) both;
+  }
+  @keyframes receipt-print {
+    from {
+      opacity: 1;
+      clip-path: inset(0 0 100% 0);
+      transform: translateY(-80px);
+    }
+    to {
+      opacity: 1;
+      clip-path: inset(0 -40px -40px -40px);
+      transform: none;
+    }
+  }
+}
+
+
+/* Now you fix it: a day that changes flips over; a hint rides the slider until the visitor takes over. */
+.fix-flip {
+  animation: ticket-flip 520ms var(--ease-land) both;
+  transform-origin: 50% 60%;
+}
+@keyframes ticket-flip {
+  from {
+    transform: perspective(500px) rotateX(85deg);
+    opacity: 0.3;
+  }
+}
+.drag-hint {
+  position: absolute;
+  top: 37px;
+  z-index: 2;
+  margin-left: 30px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: #0e3b2c;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  translate: 0 -50%;
+  pointer-events: none;
+  animation: hint-nudge 1.4s ease-in-out infinite;
+}
+@keyframes hint-nudge {
+  50% {
+    transform: translateX(6px);
+  }
+}
+.drag-hint::after {
+  content: "";
+  position: absolute;
+  right: 100%;
+  top: 50%;
+  border: 6px solid transparent;
+  border-right-color: #0e3b2c;
+  translate: 0 -50%;
+}
+
+/* Section entrances: a heading block's lines rise in, one after another. */
+.reveal > * {
+  opacity: 0;
+}
+[data-inview].reveal > *,
+[data-inview] .reveal > * {
+  animation: rise 700ms var(--ease-land) both;
+}
+.reveal > :nth-child(2) {
+  animation-delay: 90ms;
+}
+.reveal > :nth-child(3) {
+  animation-delay: 180ms;
+}
+.reveal > :nth-child(4) {
+  animation-delay: 270ms;
+}
+
+
+.tools-receipt {
+  clip-path: inset(0 0 100% 0);
+}
+[data-inview] .tools-receipt {
+  animation: tools-print 1400ms cubic-bezier(0.3, 0.7, 0.3, 1) 200ms both;
+}
+@keyframes tools-print {
+  from {
+    clip-path: inset(0 0 100% 0);
+    translate: 0 -40px;
+  }
+  to {
+    clip-path: inset(-40px);
+    translate: 0 0;
+  }
+}
+
+/* --- Built with: the receipt prints line by line ------------------------------------------------- */
+.tools-receipt {
+  box-shadow: 0 24px 40px -20px rgb(0 0 0 / 0.8);
+  transform: rotate(1.5deg);
+}
+.tools-line {
+  opacity: 0;
+}
+[data-inview] .tools-line {
+  animation: rise 360ms var(--ease-land) both;
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .deal,
+  .deal-last .ticket-stamp,
+  .ref-card,
+  .fix-flip,
+  .drag-hint,
+  [data-inview] .receipt-drop,
+  [data-inview] .tools-line,
+  [data-inview] .tools-receipt,
+  [data-inview] .printer-light,
+  [data-inview].reveal > *,
+  [data-inview] .reveal > * {
+    animation: none !important;
+  }
+  .receipt-drop,
+  .tools-line,
+  .reveal > * {
+    opacity: 1;
+    transform: none;
+  }
+  .tools-receipt {
+    clip-path: none;
+  }
+}
+
+/* --- The page --------------------------------------------------------------------------------------------------- */
+
+.landing-page {
+  --landing-paper: #f4f1ea;
+  --landing-sun: #e8e1d2;
+  min-height: 100vh;
+  background: var(--landing-paper);
+  color: #14201b;
+  overflow-x: clip;
+}
+
+/* Fraunces at its heaviest, fully soft and "wonky": a chunky, friendly display face from the font we already use. */
+.display {
+  font-family: var(--font-serif);
+  font-weight: 900;
+  font-variation-settings:
+    "SOFT" 100,
+    "WONK" 1;
+  letter-spacing: -0.035em;
+}
+
+.pill {
+  display: inline-block;
+  padding: 7px 14px;
+  border: 1.5px solid #14201b;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #14201b;
+  background: #fff;
+}
+.pill-dark {
+  color: #fff;
+  border-color: rgb(255 255 255 / 0.7);
+  background: transparent;
+}
+
+/* A highlighter stroke that is drawn across the words as the page opens. */
+.marker {
+  background-image: linear-gradient(transparent 58%, rgb(229 72 77 / 0.42) 58%, rgb(229 72 77 / 0.42) 92%, transparent 92%);
+  background-repeat: no-repeat;
+  background-size: 0% 100%;
+  animation: marker-draw 700ms var(--ease-land) 2.3s forwards;
+  box-decoration-break: clone;
+}
+@keyframes marker-draw {
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+/* Chunky press-down button: the till's keys, in ink. */
+.btn-chunky {
+  display: inline-flex;
+  min-height: 56px;
+  align-items: center;
+  padding: 0 26px;
+  border-radius: 14px;
+  background: #14201b;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 600;
+  box-shadow:
+    0 4px 0 #000,
+    0 10px 18px -8px rgb(0 0 0 / 0.5);
+  transition: transform 110ms var(--ease-land), box-shadow 110ms var(--ease-land);
+}
+.btn-chunky:hover {
+  transform: translateY(-1px);
+}
+.btn-chunky:active {
+  transform: translateY(4px);
+  box-shadow: 0 0 0 #000;
+}
+.btn-sm {
+  min-height: 44px;
+  padding: 0 18px;
+  font-size: 15px;
+  border-radius: 11px;
+}
+
+/* --- Hero scene: the owner behind the counter, a pale sun behind her ------------------------------------------ */
+.hero-scene {
+  padding-top: 70px;
+}
+.scene-sun {
+  position: absolute;
+  left: 50%;
+  bottom: 40px;
+  width: 92%;
+  aspect-ratio: 1;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: var(--landing-sun);
+}
+/* The owner is drawn down to the waist; the window ends behind the counter so nothing pokes out below it. */
+.scene-window {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  padding-top: 40px;
+  margin-top: -40px;
+  border-radius: 0 0 10px 10px;
+}
+.save-owner {
+  position: relative;
+}
+.save-owner-figure {
+  overflow: hidden;
+  padding-top: 30px;
+  border-radius: 0 0 10px 10px;
+}
+.save-owner .bubble {
+  top: -24px;
+}
+/* Phone: a small owner beside her words, so the slider and the tickets fit on one screen. */
+@media (max-width: 1023px) {
+  .save-owner {
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+  }
+  .save-owner .bubble {
+    position: static;
+    order: 2;
+    flex: 1;
+    max-width: none;
+    margin-bottom: 30px;
+    font-size: 15px;
+  }
+  .save-owner-figure {
+    width: 112px;
+    flex-shrink: 0;
+  }
+  .save-owner-figure .counter {
+    height: 22px;
+    margin-top: -20px;
+    border-radius: 6px;
+  }
+}
+.counter {
+  position: relative;
+  z-index: 2;
+  height: 46px;
+  margin-top: -40px;
+  border-radius: 10px;
+  background: #14201b;
+  box-shadow: 0 14px 22px -12px rgb(0 0 0 / 0.55);
+}
+.counter::before {
+  content: "";
+  position: absolute;
+  inset: 8px 10px auto;
+  height: 3px;
+  border-radius: 2px;
+  background: rgb(255 255 255 / 0.12);
+}
+.counter-dark {
+  background: #10261d;
+}
+
+.bubble {
+  position: absolute;
+  z-index: 3;
+  top: 0;
+  left: 0;
+  max-width: 260px;
+  padding: 12px 16px;
+  border: 2px solid #14201b;
+  border-radius: 18px 18px 18px 4px;
+  background: #fff;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #14201b;
+  opacity: 0;
+  transform-origin: bottom left;
+}
+.bubble-in {
+  animation: bubble-pop 420ms var(--ease-land) both;
+}
+@keyframes bubble-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.bubble-light {
+  top: -20px;
+}
+
+/* The owner hops a little when her mood changes. */
+.peep {
+  display: block;
+  height: auto;
+}
+.peep-hop {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: peep-hop 460ms var(--ease-land);
+}
+@keyframes peep-hop {
+  0% {
+    transform: translateY(0) scale(1);
+  }
+  35% {
+    transform: translateY(-5%) scale(1.02, 0.99);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/* The till board: where the days are dealt. */
+.till-board {
+  border-radius: 18px;
+  padding: 22px 20px 24px;
+  background: #14201b;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.06),
+    0 18px 30px -18px rgb(0 0 0 / 0.6);
+}
+@media (min-width: 1024px) {
+  .till-board {
+    padding: 26px 28px 30px;
+  }
+}
+
+/* --- How it works: three blocks, each colour is its meaning ---------------------------------------------------- */
+.how-block {
+  display: flex;
+  min-height: 420px;
+  flex-direction: column;
+  border-radius: 22px;
+  padding: 28px;
+  box-shadow: 0 18px 30px -22px rgb(0 0 0 / 0.55);
+}
+.how-ink {
+  background: #14201b;
+  color: #fff;
+}
+.how-red {
+  background: #e5484d;
+  color: #14201b;
+}
+.how-green {
+  background: #1e9e5e;
+  color: #14201b;
+}
+.how-num {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  font-family: var(--font-serif);
+  font-size: 22px;
+  font-weight: 800;
+}
+.how-tick {
+  height: 34px;
+  flex: 1;
+  border-radius: 4px;
+}
+.how-card {
+  display: block;
+  width: 34px;
+  height: 46px;
+  border-radius: 4px;
+  background: #fff;
+  border: 2px solid #14201b;
+  transform: rotate(-11deg);
+}
+
+/* --- Save Thursday: the one felt table on the page --------------------------------------------------------------- */
+.save-stage {
+  background-color: #2a5a46;
+  background-image: url("/felt.png");
+  box-shadow:
+    inset 0 18px 30px -20px rgb(0 0 0 / 0.6),
+    inset 0 -18px 30px -20px rgb(0 0 0 / 0.6);
+}
+.chip {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1.5px solid rgb(255 255 255 / 0.6);
+  border-radius: 999px;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+}
+.chip:hover {
+  border-color: #fff;
+}
+.chip-on {
+  background: #fff;
+  color: #14201b;
+}
+.save-hint {
+  top: 17px;
+  margin-left: 44px;
+  background: #fff;
+  color: #14201b;
+}
+.save-hint::after {
+  border-right-color: #fff;
+}
+.guard-slip {
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: #f4f1ea;
+  box-shadow: 0 12px 22px -14px rgb(0 0 0 / 0.7);
+}
+
+/* --- How it works, in motion: each block acts out its step when it comes into view --------------------------------- */
+.how-row .how-block {
+  opacity: 0;
+}
+[data-inview].how-row .how-block {
+  animation: how-rise 750ms var(--ease-land) both;
+}
+[data-inview].how-row li.how-block:nth-child(2) {
+  animation-delay: 160ms;
+}
+[data-inview].how-row li.how-block:nth-child(3) {
+  animation-delay: 320ms;
+}
+@keyframes how-rise {
+  from {
+    opacity: 0;
+    transform: translateY(48px) rotate(-1.2deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* 1: the 14 days are worked out one by one; the short one lands last, with a thump. */
+.how-tick {
+  transform: scaleY(0);
+  transform-origin: 50% 100%;
+}
+[data-inview] .how-tick {
+  animation: tick-grow 420ms var(--ease-land) both;
+}
+[data-inview] .how-tick-short {
+  animation: tick-thump 620ms var(--ease-land) both;
+}
+@keyframes tick-grow {
+  from {
+    transform: scaleY(0);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+@keyframes tick-thump {
+  0% {
+    transform: translateY(-40px) scale(1.3, 0);
+  }
+  55% {
+    transform: translateY(0) scale(1.15, 1.25);
+  }
+  75% {
+    transform: scale(0.95, 0.9);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/* 2: the date flips in, the amount counts up (CountUp), the stamp slams on. */
+.how-flip {
+  transform-origin: 50% 100%;
+}
+[data-inview] .how-flip {
+  animation: date-flip 620ms var(--ease-land) 800ms both;
+}
+@keyframes date-flip {
+  from {
+    opacity: 0;
+    transform: perspective(600px) rotateX(-90deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.how-stamp {
+  position: absolute;
+  top: 28px;
+  right: 26px;
+  padding: 4px 12px;
+  border: 3px solid #14201b;
+  border-radius: 6px;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #14201b;
+  opacity: 0;
+  transform: rotate(-12deg);
+}
+[data-inview] .how-stamp {
+  animation: stamp-slam 480ms var(--ease-land) 2.1s both;
+}
+@keyframes stamp-slam {
+  0% {
+    opacity: 0;
+    transform: rotate(-12deg) scale(2.4);
+  }
+  60% {
+    opacity: 1;
+    transform: rotate(-12deg) scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-12deg) scale(1);
+  }
+}
+
+/* 3: nine rules tick one by one, then the referee card turns over. */
+.rule-box {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  place-items: center;
+  border: 2px solid #14201b;
+  border-radius: 6px;
+  font-size: 15px;
+  font-weight: 800;
+  color: transparent;
+}
+[data-inview] .rule-box {
+  animation: rule-tick 260ms var(--ease-land) both;
+}
+@keyframes rule-tick {
+  from {
+    background: transparent;
+    color: transparent;
+    transform: scale(0.8);
+  }
+  to {
+    background: #14201b;
+    color: #fff;
+    transform: none;
+  }
+}
+.how-card,
+.how-approved {
+  opacity: 0;
+}
+[data-inview] .how-card {
+  animation: card-turn 560ms var(--ease-land) 2.4s both;
+}
+[data-inview] .how-approved {
+  animation: rise 500ms var(--ease-land) 2.7s both;
+}
+@keyframes card-turn {
+  from {
+    opacity: 0;
+    transform: perspective(500px) rotateY(-100deg) rotate(-11deg);
+  }
+  to {
+    opacity: 1;
+    transform: rotate(-11deg);
+  }
+}
+
+/* --- Save Thursday, in motion ------------------------------------------------------------------------------------ */
+/* The owner pops up from behind the counter. */
+.save-owner-figure .peep {
+  transform: translateY(105%);
+}
+[data-inview] .save-owner-figure .peep {
+  animation: pop-up 700ms var(--ease-land) 350ms both;
+}
+@keyframes pop-up {
+  from {
+    transform: translateY(105%);
+  }
+  to {
+    transform: none;
+  }
+}
+.bubble-late {
+  animation-delay: 1s;
+}
+/* Thursday saved: three notes drop into its ticket. */
+.note-drop {
+  position: absolute;
+  z-index: 3;
+  top: 22px;
+  width: 30%;
+  height: 22px;
+  border-radius: 3px;
+  background: #e9efe6;
+  border: 1.5px solid #0e3b2c;
+  box-shadow: 0 4px 8px -3px rgb(0 0 0 / 0.6);
+  pointer-events: none;
+  animation: note-drop 900ms var(--ease-land) both;
+}
+@keyframes note-drop {
+  0% {
+    opacity: 0;
+    transform: translateY(-120px) rotate(-25deg);
+  }
+  25% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(14px) rotate(6deg) scale(0.9);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(26px) rotate(0) scale(0.6);
+  }
+}
+.slip-in {
+  transform-origin: left center;
+  animation: card-flip 480ms var(--ease-land) both;
+}
+.slip-shake {
+  animation: slip-shake 520ms ease-in-out both;
+}
+@keyframes slip-shake {
+  0%,
+  100% {
+    transform: none;
+  }
+  20% {
+    transform: translateX(-10px) rotate(-0.6deg);
+  }
+  40% {
+    transform: translateX(9px) rotate(0.5deg);
+  }
+  60% {
+    transform: translateX(-6px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+/* --- Money comes back -------------------------------------------------------------------------------------------- */
+.scene-sun-small {
+  width: 78%;
+  bottom: 30px;
+}
+.reminder {
+  position: relative;
+  z-index: 3;
+  width: min(330px, 92%);
+  margin: 0 auto -18px;
+  padding: 16px 16px 12px;
+  border: 2px solid #14201b;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 16px 28px -16px rgb(0 0 0 / 0.45);
+  rotate: -2deg;
+  opacity: 0;
+}
+[data-inview] .reminder {
+  animation: notify-pop 620ms var(--ease-land) 500ms both;
+}
+@keyframes notify-pop {
+  from {
+    opacity: 0;
+    transform: translateY(40px) scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.reminder-tapped {
+  animation: none !important;
+  opacity: 1;
+  transform: scale(0.98);
+  transition: transform 160ms var(--ease-land);
+}
+.reminder-paid {
+  transform: none;
+}
+.paid-tag {
+  animation: rise 420ms var(--ease-land) both;
+}
+.tap-tag {
+  position: absolute;
+  z-index: 2;
+  right: 10px;
+  top: -34px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #14201b;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 700;
+  pointer-events: none;
+  animation: tap-bob 1.2s ease-in-out infinite;
+}
+@keyframes tap-bob {
+  50% {
+    transform: translateY(-5px);
+  }
+}
+/* Three notes fly from the customer's payment to the shop (right on a laptop, down on a phone). */
+.fly-note {
+  position: absolute;
+  z-index: 4;
+  top: 150px;
+  left: 45%;
+  width: 54px;
+  height: 30px;
+  border-radius: 4px;
+  background: #e9efe6;
+  border: 2px solid #0e3b2c;
+  box-shadow: 0 6px 10px -4px rgb(0 0 0 / 0.5);
+  pointer-events: none;
+  animation: fly-down 1000ms cubic-bezier(0.45, 0, 0.3, 1) both;
+}
+@keyframes fly-down {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) rotate(0);
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(10px, 560px) rotate(200deg) scale(0.7);
+  }
+}
+@media (min-width: 1024px) {
+  /* Laptop: the reminder pops up beside the customer's head, not above it, so the whole scene fits in one screen. */
+  .back-scene {
+    padding-top: 30px;
+  }
+  .back-scene .scene-sun-small {
+    left: 36%;
+  }
+  .reminder {
+    position: absolute;
+    top: -14px;
+    right: -34px;
+    width: 268px;
+    margin: 0;
+  }
+  .fly-note {
+    top: 200px;
+    left: 70%;
+    animation-name: fly-left;
+  }
+  @keyframes fly-left {
+    0% {
+      opacity: 0;
+      transform: translate(0, 0) rotate(0);
+    }
+    15% {
+      opacity: 1;
+    }
+    85% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      transform: translate(-640px, 230px) rotate(-220deg) scale(0.7);
+    }
+  }
+}
+/* Thursday's payment as a bar: what's ready, the new money sliding in, and the red gap that's left. */
+.gap-card {
+  padding: 22px 22px 20px;
+  border-radius: 18px;
+  background: #14201b;
+  box-shadow: 0 18px 30px -18px rgb(0 0 0 / 0.6);
+}
+.gap-bar {
+  position: relative;
+  height: 34px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: repeating-linear-gradient(-45deg, #e5484d 0 10px, #c93a3f 10px 20px);
+}
+.gap-ready,
+.gap-new {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+}
+.gap-ready {
+  background: #1e9e5e;
+}
+.gap-new {
+  background: #6fd39f;
+  border-left: 2px solid #14201b;
+  transition: width 900ms var(--ease-land) 900ms;
+}
+.gap-short {
+  animation: rise 420ms var(--ease-land) both;
+}
+
+/* --- The safety check: a sand surface so the white receipts stand out ------------------------------------------- */
+.safety-stage {
+  background: #e7e1d3;
+}
+
+/* --- Ending: one dark block -------------------------------------------------------------------------------------- */
+.finale {
+  background: #14201b;
+  color: #fff;
+}
+.btn-light {
+  background: #f4f1ea;
+  color: #14201b;
+  box-shadow:
+    0 4px 0 #9a9585,
+    0 10px 18px -8px rgb(0 0 0 / 0.6);
+}
+.btn-light:active {
+  box-shadow: 0 0 0 #9a9585;
+}
+.btn-ghost {
+  background: transparent;
+  border: 2px solid rgb(255 255 255 / 0.55);
+  box-shadow: none;
+}
+.btn-ghost:hover {
+  border-color: #fff;
+}
+
+/* Money comes back, in motion: the customer pops up, then her phone buzzes with the reminder; the shop's side slides in. */
+.pop-figure .peep {
+  transform: translateY(105%);
+}
+[data-inview] .pop-figure .peep {
+  animation: pop-up 700ms var(--ease-land) 250ms both;
+}
+[data-inview] .reminder:not(.reminder-tapped) {
+  animation:
+    notify-pop 620ms var(--ease-land) 1s both,
+    buzz 420ms ease-in-out 1.75s 2;
+}
+@keyframes buzz {
+  0%,
+  100% {
+    transform: none;
+  }
+  25% {
+    transform: translateX(-4px) rotate(-1deg);
+  }
+  75% {
+    transform: translateX(4px) rotate(1deg);
+  }
+}
+.back-side > :nth-child(1),
+.back-side > .gap-card {
+  opacity: 0;
+}
+[data-inview] .back-side > :nth-child(1) {
+  animation: slide-left 700ms var(--ease-land) 500ms both;
+}
+[data-inview] .back-side > .gap-card {
+  animation: slide-left 700ms var(--ease-land) 800ms both;
+}
+[data-inview] .back-side > .gap-card.gap-hit {
+  opacity: 1;
+  animation: gap-hit 700ms var(--ease-land) 850ms both;
+}
+@keyframes slide-left {
+  from {
+    opacity: 0;
+    transform: translateX(60px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* The notes land on Thursday's bar: it takes the hit and glows. */
+.gap-hit {
+  animation: gap-hit 700ms var(--ease-land) 850ms both;
+}
+@keyframes gap-hit {
+  0% {
+    transform: none;
+  }
+  30% {
+    transform: translateY(6px) scale(0.99);
+    box-shadow:
+      0 0 0 3px #6fd39f,
+      0 18px 30px -18px rgb(0 0 0 / 0.6);
+  }
+  100% {
+    transform: none;
+    box-shadow:
+      0 0 0 0 #6fd39f,
+      0 18px 30px -18px rgb(0 0 0 / 0.6);
+  }
+}
+.amount-land {
+  animation: amount-land 420ms var(--ease-land) both;
+}
+@keyframes amount-land {
+  40% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: none;
+  }
+}
+
+/* The safety check, in motion: after each receipt prints, the referee's card slams onto it, then its caption. */
+.ref-chip {
+  position: absolute;
+  z-index: 4;
+  top: 12px;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px 6px 8px;
+  border: 2px solid #14201b;
+  border-radius: 999px;
+  background: #fff;
+  font-size: 14px;
+  font-weight: 700;
+  color: #14201b;
+  box-shadow: 0 8px 14px -8px rgb(0 0 0 / 0.5);
+  opacity: 0;
+  rotate: 4deg;
+}
+.ref-chip-card {
+  display: block;
+  width: 14px;
+  height: 19px;
+  border-radius: 2px;
+  rotate: -11deg;
+  border: 1.5px solid #14201b;
+}
+[data-inview] .ref-chip {
+  animation: stamp-slam-flat 460ms var(--ease-land) both;
+}
+@keyframes stamp-slam-flat {
+  0% {
+    opacity: 0;
+    transform: scale(2.2) translateY(-20px);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(0.92);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.receipt-caption {
+  opacity: 0;
+}
+[data-inview] .receipt-caption {
+  animation: rise 500ms var(--ease-land) both;
+}
+
+/* The ending, in motion: the three keys pop up one after another, then the main one presses itself once. */
+.finale-keys > * {
+  opacity: 0;
+}
+[data-inview] .finale-keys > * {
+  animation: key-pop 520ms var(--ease-land) both;
+}
+[data-inview] .finale-keys > :nth-child(1) {
+  animation:
+    key-pop 520ms var(--ease-land) 700ms both,
+    key-press 360ms var(--ease-land) 2s;
+}
+[data-inview] .finale-keys > :nth-child(2) {
+  animation-delay: 850ms;
+}
+[data-inview] .finale-keys > :nth-child(3) {
+  animation-delay: 1000ms;
+}
+[data-inview] .finale-keys > :nth-child(4) {
+  animation-delay: 1150ms;
+}
+@keyframes key-pop {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes key-press {
+  40% {
+    transform: translateY(4px);
+    box-shadow: 0 0 0 #9a9585;
+  }
+  100% {
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pop-figure .peep,
+  .back-side > *,
+  .gap-hit,
+  .amount-land,
+  .ref-chip,
+  .receipt-caption,
+  .finale-keys > * {
+    animation: none !important;
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reminder,
+  .paid-tag,
+  .tap-tag,
+  .gap-short {
+    animation: none !important;
+    opacity: 1;
+  }
+  .gap-new {
+    transition: none;
+  }
+  .fly-note {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marker {
+    animation: none;
+    background-size: 100% 100%;
+  }
+  .bubble-in,
+  .peep-hop,
+  .how-row .how-block,
+  .how-tick,
+  .how-flip,
+  .how-stamp,
+  .rule-box,
+  .how-card,
+  .how-approved,
+  .save-owner-figure .peep,
+  .slip-in,
+  .slip-shake {
+    animation: none !important;
+    opacity: 1;
+    transform: none;
+  }
+  .how-stamp,
+  .how-card {
+    transform: rotate(-12deg);
+  }
+  .rule-box {
+    background: #14201b;
+    color: #fff;
+  }
+  .note-drop {
+    display: none;
+  }
+}
+
+/* --- /try: the form is made of the product's own objects ---------------------------------------------------------- */
+/* The shop's three numbers: dials, big serif rupees typed straight in. */
+.try-dial {
+  padding: 10px 14px 8px;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow:
+    inset 0 0 0 1.5px rgb(20 32 27 / 0.12),
+    0 10px 18px -14px rgb(0 0 0 / 0.45);
+  transition: box-shadow 160ms ease;
+}
+.try-dial:focus-within {
+  box-shadow:
+    inset 0 0 0 2px #0e3b2c,
+    0 10px 18px -14px rgb(0 0 0 / 0.45);
+}
+.try-dial-error {
+  box-shadow: inset 0 0 0 2px #e5484d;
+}
+@media (min-width: 640px) {
+  .try-dial {
+    padding: 14px 16px 12px;
+  }
+}
+
+/* One payment: a bill slip with a perforated top edge, lying on the page. */
+.try-slip {
+  position: relative;
+  padding: 18px 16px 14px;
+  border-radius: 6px 6px 14px 14px;
+  background: #fff;
+  box-shadow:
+    inset 0 0 0 1.5px rgb(20 32 27 / 0.1),
+    0 12px 20px -16px rgb(0 0 0 / 0.5);
+}
+.try-slip::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 14px;
+  right: 14px;
+  border-top: 2px dotted rgb(20 32 27 / 0.22);
+}
+.try-slip:focus-within {
+  box-shadow:
+    inset 0 0 0 2px #0e3b2c,
+    0 12px 20px -16px rgb(0 0 0 / 0.5);
+}
+.try-slip-error {
+  box-shadow: inset 0 0 0 2px #e5484d;
+}
+.try-slip li,
+.try-slip + .try-slip {
+  margin: 0;
+}
+li:nth-child(even) > .try-slip {
+  rotate: 0.35deg;
+}
+li:nth-child(odd) > .try-slip {
+  rotate: -0.3deg;
+}
+
+/* Type: three chips, one picked. */
+.try-chip {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  padding: 0 13px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #14201b;
+  background: #f1f4ee;
+  box-shadow: inset 0 0 0 1.5px rgb(20 32 27 / 0.12);
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;
+}
+.try-chip:hover {
+  box-shadow: inset 0 0 0 1.5px rgb(20 32 27 / 0.35);
+}
+.try-chip:has(:checked) {
+  background: #14201b;
+  color: #fff;
+  box-shadow: none;
+}
+.try-chip:has(:focus-visible),
+.try-day:has(:focus-visible),
+.try-switch:has(:focus-visible) {
+  outline: 2px solid #0e3b2c;
+  outline-offset: 2px;
+}
+
+/* Day: a two-week calendar, like the tickets; the picked day is inked in. */
+.try-day {
+  display: flex;
+  min-height: 44px;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  color: #14201b;
+  background: #f1f4ee;
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease,
+    transform 140ms var(--ease-land);
+}
+.try-day:hover {
+  background: #e3e9df;
+}
+.try-day:has(:checked) {
+  background: #14201b;
+  color: #fff;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 10px -6px rgb(0 0 0 / 0.6);
+}
+
+/* Every week: a switch. */
+.try-switch {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  gap: 10px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #14201b;
+  cursor: pointer;
+}
+.try-switch-track {
+  position: relative;
+  width: 38px;
+  height: 22px;
+  border-radius: 999px;
+  background: rgb(20 32 27 / 0.18);
+  transition: background 160ms ease;
+}
+.try-switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+  transition: transform 180ms var(--ease-land);
+}
+.try-switch:has(:checked) .try-switch-track {
+  background: #0e3b2c;
+}
+.try-switch:has(:checked) .try-switch-thumb {
+  transform: translateX(16px);
+}
+
+.try-add {
+  border: 2px dashed rgb(20 32 27 / 0.25);
+  background: transparent;
+}
+.try-add:hover {
+  border-color: rgb(20 32 27 / 0.5);
+  background: rgb(255 255 255 / 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .try-day,
+  .try-switch-thumb,
+  .try-chip {
+    transition: none;
+  }
+}
+
+/* A fill-in field on a slip or dial: a light fill and a writing line that darkens on hover and turns green while typing. */
+.try-field {
+  display: block;
+  padding: 4px 8px 3px;
+  border-radius: 6px 6px 0 0;
+  background: #f4f6f1;
+  border-bottom: 2px solid rgb(20 32 27 / 0.28);
+  outline: none;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease;
+}
+.try-field:is(div, span) {
+  display: flex;
+}
+.try-field:hover {
+  border-bottom-color: rgb(20 32 27 / 0.55);
+}
+.try-field:focus,
+.try-field:focus-within {
+  background: #eef3ec;
+  border-bottom-color: #0e3b2c;
+}
+.try-field input {
+  outline: none;
+}
