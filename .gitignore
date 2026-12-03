@@ -34,3 +34,7 @@ next-env.d.ts
 # Claude Code: shared project settings are committed, personal ones are not
 .claude/settings.local.json
 
+
+# The inbox agent's hidden test set: kept out until it has been scored once (evals/inbox/README.md)
+evals/inbox/hidden.json
+evals/inbox/hidden-files/

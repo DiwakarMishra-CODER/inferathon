@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchContact, type Contact } from "./people";
+import { findNamedContact, matchContact, type Contact } from "./people";
 
 const CONTACTS: Contact[] = [
   { kind: "SUPPLIER", id: "p_milk", name: "Doodhwala Dairy", role: null },
@@ -24,5 +24,11 @@ describe("who sent it", () => {
     expect(matchContact("Kavita Joshi", CONTACTS).id).toBe("c_kavita");
     expect(matchContact("Traders", CONTACTS).kind).toBe("UNKNOWN");
     expect(matchContact("Rohan Mehta", CONTACTS)).toEqual({ kind: "UNKNOWN", id: null, name: "Rohan Mehta" });
+  });
+
+  it("finds the supplier a message talks about, when staff pass it on", () => {
+    expect(findNamedContact("Didi dairy wale bhaiya bol rahe the bill 63,000 hoga", CONTACTS, "SUPPLIER")?.id).toBe("p_milk");
+    expect(findNamedContact("gas wale aaye the", CONTACTS, "SUPPLIER")?.id).toBe("p_gas");
+    expect(findNamedContact("traders wale bol rahe the", CONTACTS, "SUPPLIER")).toBeNull();
   });
 });

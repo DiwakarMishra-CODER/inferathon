@@ -69,6 +69,19 @@ function nextDayOfMonth(today: IsoDate, day: number, month?: number): IsoDate | 
   return null;
 }
 
+/**
+ * Whether the message itself names this day: code reads the same day from it, or the day's number is in it ("18 ki
+ * jagah 22 tareek" names both the 18th and the 22nd). A day read from the English is used only if the message
+ * names it too: the English step has turned "20 tareek" into "the 18th".
+ */
+export function dayNamedIn(text: string, date: IsoDate, today: IsoDate): boolean {
+  if (resolveDay(text, today).date === date) return true;
+  const day = Number(date.slice(8, 10));
+  return normalizeDigits(text)
+    .split(/\D+/)
+    .some((t) => t.length > 0 && t.length <= 2 && Number(t) === day);
+}
+
 export function resolveDay(span: string, today: IsoDate): ResolvedDay {
   const text = normalizeDigits(span).trim();
   if (!text) return { date: null, vague: false, note: null };

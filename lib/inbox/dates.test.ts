@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveDay } from "./dates";
+import { dayNamedIn, resolveDay } from "./dates";
 
 /** Today in the demo is Thu 3 Dec 2026. */
 const TODAY = "2026-12-03";
@@ -32,5 +32,12 @@ describe("days the way people write them", () => {
   it("never turns vague words into a date", () => {
     for (const span of ["next week", "agle hafte", "jaldi", "end of the month"]) expect(resolveDay(span, TODAY)).toMatchObject({ date: null, vague: true });
     expect(resolveDay("20 kg kaju katli", TODAY)).toEqual({ date: null, vague: false, note: null });
+  });
+
+  it("knows whether the message itself names a day", () => {
+    const msg = "Namaste ji, 11 se 20 tareek ka hisaab 58,500 bana hai. 20 ko payment kar dena.";
+    expect(dayNamedIn(msg, "2026-12-20", TODAY)).toBe(true);
+    expect(dayNamedIn(msg, "2026-12-18", TODAY)).toBe(false);
+    expect(dayNamedIn("guruvar tak bhej dena", "2026-12-10", TODAY)).toBe(true);
   });
 });

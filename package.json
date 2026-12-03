@@ -20,7 +20,8 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "db:migrate:dev": "prisma migrate dev",
-    "db:reset": "tsx prisma/seed.ts"
+    "db:reset": "tsx prisma/seed.ts",
+    "accuracy": "tsx evals/inbox/run.ts"
   },
   "dependencies": {
     "@ai-sdk/google": "4.0.109",

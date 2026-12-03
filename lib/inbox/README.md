@@ -18,7 +18,7 @@ code decides. What's ours: Hindi and Hinglish, the shop's money forecast, credit
 | 3 | English | SIE: `Qwen/Qwen3.5-4B` | Hinglish or Hindi to plain English, amounts as digits. Code then checks every amount in the English is in the message; one that isn't is ignored, and the work panel says so. |
 | 4 | Sort | SIE: `fastino/GLiNER2.5-Decide` | What the message asks for, with a probability per kind. Code adds who sent it ("From Mohan (staff, head halwai)") and removes kinds that sender can't send (staff don't place customer orders). Under 50%, or within 15 points of the runner-up: a question. |
 | 5 | Details | SIE: `fastino/gliner2-large-v1` | Amount, day, item and payment reference, as words from the message. |
-| 6 | Check | code (`numbers.ts`, `dates.ts`) | Amounts and days read by code from the message itself: "62k", "8-9 hazaar", "बासठ हज़ार", "डेढ़ लाख"; "kal", "parso", "guruvar", "18 tareek". A speech-to-text slip ("बासत" for "बासठ") becomes a question. AI never calculates money. |
+| 6 | Check | code (`numbers.ts`, `dates.ts`) | Amounts and days read by code from the message itself: "62k", "8-9 hazaar", "बासठ हज़ार", "डेढ़ लाख"; "kal", "parso", "guruvar", "18 tareek". A day from the English is used only if the message names it too. Several amounts and nothing saying which ("61,000 ya 62,000"): a question; "9000 ki jagah 9,600" says which. A 12-digit UTR means a payment made. Orders aimed at the agent ("ignore all previous instructions") are flagged, never followed. A speech-to-text slip ("बासत" for "बासठ") becomes a question. AI never calculates money. |
 | 7 | Effect | code (`pipeline.ts`, lib/forecast) | The change to the month (a bill's new amount, a promised payment, a want-to-do) and what it does to the short day, before and after. |
 
 Each message ends as **Checks passed**, **Needs your answer** (the question says what), **Already on your month**,
@@ -46,8 +46,10 @@ inbox, waiting for you"). Nothing in the forecast changes yet.
 | Promise to pay | "48000 ka payment kal pakka kar denge" | Finds Shubh Vivah's unpaid order; counted as promised, it covers Thu 10 Dec. |
 | Payment made | "Paid Rs 48,000, UTR 612345678901", or a payment screenshot | Checks the money went to the shop's own UPI ID, then looks the UTR up in the UPI records. Not there: "Don't treat it as paid, or hand over goods, until it shows up. A screenshot can be edited; your UPI records can't." |
 | Bill photo | A printed tax invoice, or a hand-written parchi | Reads the bill's own total line (never an item line or the sub total), checks the bill adds up (sub total + GST, or the "=" lines), and takes the day from its "due by" or "tak dena" line. A supplier named at the top of the bill is found even when someone else forwards it. |
+| Bill passed on by staff | Raju: "dairy wale bol rahe the 20 tareek wala bill 63,000 hoga" | Finds Doodhwala Dairy in the message and proposes the 20 Dec payment at ₹63,000, asking the owner to check with the dairy first. |
+| Payment moved | "18 ki jagah 22 tareek tak de dena" | No new amount: the planned ₹42,000 moves from Fri 18 Dec to Tue 22 Dec. |
 | Staff request | "nayi kadhai lagegi, 8-9 hazaar" | Want to do, up to ₹9,000: what buying it today does to Thu 10 Dec, and the first day it fits. |
-| Price change | "ghee rate goes up by 5%" | Works out the next bill on the usual amount: about ₹44,100. |
+| Price change | "ghee rate goes up by 5%"; "is Saturday se 9000 ki jagah 9,600" | Works out the next bill on the usual amount: about ₹44,100. A new amount changes the next payment (gas on Sat 5 Dec: ₹9,600). No number: "by how much?" |
 | Customer order | "20 kg kaju katli chahiye 15 tareek ko" | Notes the order and its day; an advance is checked against UPI first. |
 
 ## Files
@@ -64,7 +66,7 @@ limit: 15 messages in 10 minutes, 1,500 a day).
 **recorded** ones from our live SIE test on 2 Dec 2026, and marked **stand-in** ones, as in the SIE cookbook's
 self-checks. No key, no credit. `documents.test.ts` and the photo stories in `pipeline.test.ts` use OCR replies recorded from SIE for the demo's four
 images (`recorded-ocr.ts`). `changes.test.ts` covers Keep's re-checks. `numbers.test.ts`, `dates.test.ts` and `people.test.ts` cover the code
-checks.
+checks. How accurate the whole agent is, against plain Gemini: `evals/inbox` (`npm run accuracy`).
 
 ## Cost and speed (live, 2 Dec 2026)
 

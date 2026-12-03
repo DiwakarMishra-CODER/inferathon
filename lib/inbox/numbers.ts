@@ -53,7 +53,8 @@ const FRACTION: Record<string, number> = { डेढ़: 1.5, डेढ: 1.5, �
 const PLUS_QUARTER = new Set(["सवा", "sawa", "sava"]);
 const LESS_QUARTER = new Set(["पौने", "paune", "pone"]);
 
-const REFERENCE_BEFORE = /^(?:order|orders|bill|invoice|inv|no|number|id|ref|token|table|room|flat|house|plot|sector|#)$/i;
+/** A number after these is a reference, not money: "Order 1648", "no. 1184", "#1650". Not "bill": "bill 63,000 hoga" is money. */
+const REFERENCE_BEFORE = /^(?:order|orders|invoice|inv|no|number|id|ref|token|table|room|flat|house|plot|sector|#)$/i;
 const CURRENCY_WORD = /^(?:₹|rs\.?|inr|rupees?|rupaye|rupaiye|rupay|रुपये|रुपए|रुपया|रूपये|रूपए|\/-)$/i;
 const UNIT_AFTER = /^(?:kg|kgs|kilo|kilos|g|gm|gms|gram|grams|ltr|litre|liter|l|ml|pcs|pc|piece|pieces|box|boxes|dabba|dabbe|packet|packets|tareek|tarikh|tarik|tareekh|तारीख|date|th|st|nd|rd|%|percent|din|days|day|hafte|hafta|mahine|mahina|baje|am|pm|log|people|plate|plates|kilometre|km)$/i;
 
@@ -208,6 +209,27 @@ export function amountsIn(text: string, options: { loose?: boolean } = {}): Foun
     }
   }
   return found;
+}
+
+/** "9000 ki jagah 9,600", "9,600 instead of 9,000": the new amount comes after "ki jagah", before "instead of". */
+const INSTEAD: { words: RegExp; newAfter: boolean }[] = [
+  { words: /\s(?:ki|ke|की|के)\s+(?:jagah|jagha|jgh|जगह)\s/i, newAfter: true },
+  { words: /\s(?:ke\s+bajaye|ke\s+bajay|के\s+बजाय)\s/i, newAfter: true },
+  { words: /\sinstead\s+of\s/i, newAfter: false },
+];
+
+/** The new amount and the one it replaces, when the message says so in words. Null otherwise. */
+export function replacedAmount(text: string): { from: FoundAmount; to: FoundAmount; words: string } | null {
+  const padded = ` ${text} `;
+  for (const { words, newAfter } of INSTEAD) {
+    const m = words.exec(padded);
+    if (!m) continue;
+    const before = amountsIn(padded.slice(0, m.index)).at(-1);
+    const after = amountsIn(padded.slice(m.index + m[0].length))[0];
+    if (!before || !after || before.cents === after.cents) continue;
+    return { ...(newAfter ? { from: before, to: after } : { from: after, to: before }), words: m[0].trim() };
+  }
+  return null;
 }
 
 /** The single amount a model's span stands for, or null. A range ("8,000 to 9,000") gives its upper end. */

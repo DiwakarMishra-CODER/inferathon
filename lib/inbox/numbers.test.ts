@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountOf, amountsIn } from "./numbers";
+import { amountOf, amountsIn, replacedAmount } from "./numbers";
 
 const cents = (text: string) => amountsIn(text).map((a) => a.cents);
 
@@ -54,5 +54,12 @@ describe("amounts the way they arrive on an Indian shop's phone", () => {
     expect(amountOf("8,000 to 9,000")?.cents).toBe(9_000_00);
     expect(amountOf("12")?.cents).toBe(12_00);
     expect(amountOf("basat thousand rupees")).toBeNull();
+  });
+
+  it("reads \"bill 63,000\" as money, and says which amount is new when the message does", () => {
+    expect(cents("dairy wale bol rahe the 20 tareek wala bill 63,000 hoga")).toEqual([63_000_00]);
+    expect(replacedAmount("is Saturday se 9000 ki jagah 9,600 lagega")).toMatchObject({ from: { cents: 9_000_00 }, to: { cents: 9_600_00 }, words: "ki jagah" });
+    expect(replacedAmount("it will be Rs 9,600 instead of Rs 9,000")).toMatchObject({ from: { cents: 9_000_00 }, to: { cents: 9_600_00 } });
+    expect(replacedAmount("Bill 61,000 ya 62,000 ke beech aayega")).toBeNull();
   });
 });

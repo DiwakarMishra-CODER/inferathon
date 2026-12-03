@@ -46,13 +46,29 @@ export function matchContact(sender: string, contacts: readonly Contact[]): Inbo
   return hits.length === 1 ? pick(hits[0]!) : unknown;
 }
 
+/** "Dairy" is generic in a sender's name (another dairy may write), but in a message it means the shop's own dairy. */
+const NOT_A_NAME = new Set([...GENERIC].filter((w) => w !== "dairy"));
+
+/**
+ * A contact a message talks about ("dairy wale bhaiya bol rahe the": Doodhwala Dairy), when staff pass something on.
+ * A word picks a contact only when exactly one contact of that kind has it; otherwise null, and the agent asks.
+ */
+export function findNamedContact(text: string, contacts: readonly Contact[], kind: Contact["kind"]): InboxContact | null {
+  const words = new Set(tokens(text));
+  const hits = contacts.filter((c) => c.kind === kind && tokens(c.name).some((t) => t.length >= 3 && !NOT_A_NAME.has(t) && words.has(t)));
+  return hits.length === 1 ? pick(hits[0]!) : null;
+}
+
 function pick(c: Contact): InboxContact {
   return { kind: c.kind, id: c.id, name: c.name };
 }
 
-/** "Mohan (staff, head halwai)": what code adds before the message for the sorting model. */
-export function describeSender(contact: InboxContact, contacts: readonly Contact[]): string {
+/**
+ * "Mohan (staff, head halwai)", "Pooja Sharma (a customer, owes ₹360)": what code adds before the message for the
+ * sorting model. `extra` is a fact from the shop's records.
+ */
+export function describeSender(contact: InboxContact, contacts: readonly Contact[], extra?: string | null): string {
   const role = contacts.find((c) => c.id === contact.id)?.role;
   const kind = { SUPPLIER: "a supplier", CUSTOMER: "a customer", STAFF: "staff", UNKNOWN: "someone not in the shop's lists" }[contact.kind];
-  return `${contact.name} (${kind}${role ? `, ${role.toLowerCase()}` : ""})`;
+  return `${contact.name} (${kind}${role ? `, ${role.toLowerCase()}` : ""}${extra ? `, ${extra}` : ""})`;
 }

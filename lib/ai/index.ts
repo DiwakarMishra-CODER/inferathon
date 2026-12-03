@@ -13,7 +13,8 @@ import { allowAiAnswer } from "./limit";
 import { getLanguageModel } from "./model";
 import { draftReminder as draft, type DraftInput } from "./reminder";
 
-export { getModelId, isAiConfigured } from "./model";
+/** The budgeted model itself: for the inbox accuracy test's plain-Gemini baseline (evals/inbox). */
+export { getLanguageModel, getModelId, isAiConfigured } from "./model";
 export { SUGGESTED_QUESTIONS, type AskData } from "./ask";
 export { reminderTemplate, type DraftInput } from "./reminder";
 export { regularPaymentTemplate, riskTemplate, shortfallTemplate, type RiskFacts } from "./explain";

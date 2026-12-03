@@ -124,7 +124,9 @@ big plan this month. Everything else comes from history.
    Discard. A kept change records a fact and moves no money, so it doesn't go to the Guard; anything that moves
    money still does. Bill photos: the bill's own total line, checked to add up, the "due by" line for the day.
    Payment screenshots: paid to the shop's own UPI ID, and the UTR found in the UPI records, or a warning not to hand
-   over goods. A kept promise is named on Overview ("Counting on a promise"). Next: the accuracy test set.
+   over goods. A kept promise is named on Overview ("Counting on a promise"). Accuracy: `npm run accuracy` runs the agent and
+   plain Gemini on messages with known right answers and scores both (`evals/inbox`, README there): 40 practice
+   messages, and a hidden set written by someone who didn't build the agent, scored once.
 4. **Requests inbox.** Staff and suppliers' requests (in their own words) are grouped ("3 requests about the
    kadhai"), then code checks money and timing. The owner taps Add and it goes into Want to do.
 5. **Bring money back** (part of Steer). tmrw finds money the shop is owed but hasn't received: overdue invoices
@@ -430,6 +432,7 @@ SIE_BASE_URL=                   # only for your own SIE server; empty = SIE Serv
 | `npm run db:migrate` | Apply migrations (`prisma migrate deploy`, uses `DIRECT_URL`) |
 | `npm run db:reset` | Delete every demo copy and recreate the local one from the seed |
 | `npm run db:generate` | Regenerate the Prisma client after a schema change |
+| `npm run accuracy` | The inbox agent's accuracy test, against plain Gemini (live SIE and Gemini: once per change, `evals/inbox`) |
 
 <!-- BEGIN:nextjs-agent-rules -->
 
