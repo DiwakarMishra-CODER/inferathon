@@ -5,6 +5,8 @@ Read the whole file before your first change. If a request conflicts with this f
 
 The product is **tmrw**.
 
+**What's left to build: section 11.** Anyone on the team can pick up any item there.
+
 **Hackathon:** Infer-a-thon, the agentic AI hackathon by Geek Room and Superlinked. We enter **Track 1: Agentic
 Businesses in India**. Repo: `github.com/DiwakarMishra-CODER/inferathon` (MIT). **Goal: win the track, not just
 take part.**
@@ -433,6 +435,107 @@ SIE_BASE_URL=                   # only for your own SIE server; empty = SIE Serv
 | `npm run db:reset` | Delete every demo copy and recreate the local one from the seed |
 | `npm run db:generate` | Regenerate the Prisma client after a schema change |
 | `npm run accuracy` | The inbox agent's accuracy test, against plain Gemini (live SIE and Gemini: once per change, `evals/inbox`) |
+
+---
+
+## 11. What's left to build
+
+Anyone can pick up any item. Say in the team's WhatsApp group which one you're taking, so two people don't build
+the same thing. When it's done, tick it here (`[x]`) in the same commit.
+
+### A. Needed to submit
+
+- [ ] **Docker.** A `Dockerfile` and `compose.yaml`: `docker compose up` starts the app and a Postgres database with
+  the demo shop loaded (migrations and seed run on start). Keys come from `.env`, never baked into the image. Done
+  when, on a clean machine, `docker compose up` and then http://localhost:3000 shows Chashni Sweets.
+- [ ] **CI: the missing checks.** `.github/workflows/check.yml` already runs `npm run check` and the build on every
+  push. Add the end-to-end test (`npm run e2e`), a Docker build and a secret scan (for example gitleaks).
+- [ ] **Hosting.** A new Supabase project (Paris) and a Render web service (Frankfurt), section 8. Keys go into
+  Render's settings, never the repo. Run `npm run db:migrate`, load the demo shop, set `APP_URL`. Done when anyone
+  can open the link and try their own message or bill photo on `/inbox`.
+- [ ] **README.** Setup steps; how SIE is used (each model and its job, from `lib/inbox/README.md`); the "New for
+  Infer-a-thon" list; the accuracy numbers from `evals/inbox/results/practice.md`, including the before-the-fixes
+  numbers, and the hidden-set number once it exists.
+- [ ] **Hidden test set.** 20 messages written by someone who hasn't read the agent's code, in
+  `evals/inbox/hidden.json` (format and rules in `evals/inbox/README.md`). Run `npm run accuracy -- --set hidden`
+  once, then commit the set and its results.
+- [ ] **Real samples.** A voice note recorded by a person, with shop noise; one real WhatsApp voice note (`.opus`), to
+  check SIE's Whisper reads that format; more bill photos and payment screenshots (made up: no real people's data).
+- [ ] **Demo video (2 to 3 minutes) and slides.**
+- [ ] **Ask the organisers** for the submission deadline (event WhatsApp group).
+- [ ] **Sat 5 Dec:** read the official briefs and scoring, then update section 0 and this list.
+- [ ] **Check every fact in the pitch.** A report we quote (for example a KPMG FMCG report) must be found and linked,
+  or dropped.
+- [ ] **Before judging:** wake the SIE models (send one message of each kind) so the first judge doesn't wait about
+  20 seconds.
+
+### B. Agent features (suggested order)
+
+Rules for every feature: sections 3 and 5. AI reads and drafts; code works out every amount and day; nothing changes
+until the owner taps Keep; anything that moves money or contacts a customer goes through the Guard; anything
+simulated says "Simulated". Each feature gets unit tests (recorded SIE replies, no live calls in tests), a line in the
+README's "New for Infer-a-thon" list and, if the inbox agent handles it, a few cases in `evals/inbox/practice.json`.
+
+1. [ ] **WhatsApp order becomes a real order.** Today a customer order from the inbox is only a note (`customer_order`
+   in `lib/inbox/pipeline.ts`). On Keep (`lib/inbox/changes.ts`), create a real unpaid `Order` with `OrderItem`s:
+   the customer (or a new one), each item priced by code from `Product.priceCents`, and `dueOn` from the message. An
+   unknown item, no price or no day: ask. Ask the owner whether the customer agreed to reminders (Guard rule 2). The
+   risk check still applies (a new buyer's big first order is held, not counted). Then the Recovery agent
+   (`lib/recovery`) reminds them when it's due and unpaid, and the payment marks it paid. Demo: order, not paid,
+   reminder, paid.
+2. [ ] **Udhaar check.** When an order comes from a customer who still owes money or has paid late before, say so
+   with numbers from code: "Shubh Vivah still owes ₹48,000, due Tue 1 Dec. Ask for half in advance before you
+   start." What a customer owes is already in the inbox agent's context (`owes` in `pipeline.ts`); add how late
+   their past orders were paid.
+3. [ ] **Short payment.** A payment less than the order (₹27,000 against ₹30,000): code works out the ₹3,000 gap; the
+   agent reads why from the message ("kata hua", "damage", "discount", "TDS") and asks the owner whether to accept the
+   gap or ask for the rest. It never decides by itself. Today a wrong amount only becomes a question (`payment_made`
+   in `pipeline.ts`).
+4. [ ] **What-if in Ask.** "Sharma ko 10 din aur de dun?", "What if Shubh Vivah pays on the 15th?": a new read-only
+   tool in `lib/ai/ask.ts` that moves that money and returns the new forecast from `previewAdjustments`
+   (`lib/forecast`): the first short day and by how much. Moving money coming in may need a new `Adjustment` kind in
+   `lib/forecast/engine.ts`. Code answers; the AI only explains.
+5. [ ] **Ask the supplier for more days.** When a short day is coming, draft a polite WhatsApp message, in the
+   supplier's language, asking to pay one bill a few days later: sized to the gap, mentioning how reliably the shop
+   has paid them (counted by code from history). Draft it in `lib/ai` like `reminder.ts`, checked by `checks.ts`,
+   with a template fallback; it goes to the simulated outbox. When the supplier's reply is forwarded ("theek hai, 12
+   ko de dena"), the inbox agent already proposes moving the payment, and the short day turns green.
+6. [ ] **Supplier owes you: damaged goods and adjustments.** "10 litre doodh kharab tha", "next bill mein adjust kar
+   denge": record what the supplier owes (₹4,000). When that supplier's next bill (photo or text) arrives, code checks
+   the adjustment is on it (a minus line, or a total ₹4,000 lower than expected). If not: warn the owner and draft a
+   reminder to the supplier. Needs a new table (a `prisma/` change: say so, section 10) and probably a new kind in
+   the sorting step (`lib/inbox/rules.ts`).
+7. [ ] **Supplier owes you: cashback and schemes.** "December scheme: 100 kg ghee before 15 Dec, 5% cashback": save
+   the scheme's terms; code adds up that supplier's bills; once the shop qualifies, work out what's owed (₹2,100 on a
+   ₹42,000 bill) and check it arrives (a credit note, or a lower bill). Same table as item 6.
+8. [ ] **Bolo: a voice button.** The owner holds a mic button and speaks in Hindi or Hinglish. SIE Whisper writes it
+   down; SIE's sorting model decides whether it's a question (to Ask), news (to the inbox agent) or a request (a
+   reminder or a moved payment: a proposal to the Guard). The answer shows on screen and is read out loud with the
+   browser's own voice (`speechSynthesis`, `hi-IN`). Recording uses the browser's `MediaRecorder`: no new library.
+   Speaking never moves money.
+9. [ ] **Privacy shield.** Before a message or question goes to Gemini, SIE's PII model (`superlinked/pii-redact`:
+   test it on Hindi names first) hides phone numbers, UPI IDs and names; the answer puts them back. Show it in the
+   work panel.
+10. [ ] **Read a whole chat.** Upload a WhatsApp "Export chat" `.txt`. Code splits it into messages (Android and iPhone
+    write different formats), skips small talk, runs the rest through the inbox agent, and lists what's still open:
+    promises not kept, orders not paid, adjustments not made. Keep SIE calls few (credits).
+11. [ ] **Search old messages.** "Ghee wale ne rate ke baare mein kya bola tha?" finds the forwarded message, in any
+    language, with SIE's embeddings (`multilingual-e5`) and reranker (`Qwen3-Reranker`). Ask the team before adding a
+    database extension or a library.
+12. [ ] **Share from WhatsApp.** A share target in `app/manifest.ts`, so on Android WhatsApp's Share menu sends a
+    message, photo or voice note straight to `/inbox`. Needs the app installed; iPhone doesn't support it.
+13. [ ] **Real WhatsApp, receive only.** After hosting: Meta's WhatsApp Cloud API sends messages that reach the shop's
+    number to a webhook route, which runs the inbox agent. Reminders stay simulated, so a real customer is never
+    messaged by mistake. Forward-and-paste stays as the backup. Keys only in `.env`.
+14. [ ] **Small extras.** Vague dates: when the agent asks about "mahine ke end tak", suggest the date ("Thu 31
+    Dec?"). Screenshots: catch a UTR that was already used for another order.
+
+### C. Not now (ask the team first)
+
+- **Razorpay.** Its test mode is fake money too, judges score the agent and SIE, and section 6 says simulated UPI
+  only. If tmrw goes live later, only `lib/upi/gateway.ts` and `lib/upi/callback.ts` change.
+- **Discount negotiator.** An agent that offers discounts by itself makes promises with the owner's money. If it's
+  ever built: the owner sets the limits, every offer is a proposal, and the Guard checks it.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
