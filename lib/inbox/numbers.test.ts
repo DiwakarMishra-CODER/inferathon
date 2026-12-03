@@ -22,7 +22,9 @@ describe("amounts the way they arrive on an Indian shop's phone", () => {
     expect(cents("20 kg kaju katli 15 tareek ko")).toEqual([]);
     expect(cents("500 g kaju, 2 box")).toEqual([]);
     expect(cents("UTR 612345678901, call 9876543210")).toEqual([]);
+    expect(cents("UTR 4000 0000 1648, call 98765 43210")).toEqual([]);
     expect(cents("from January 2027")).toEqual([]);
+    expect(cents("Order 1648, bill no. 1184, #1650 ka ₹1,760")).toEqual([1_760_00]);
   });
 
   it("reads Hindi number words before हज़ार, लाख or a currency word", () => {

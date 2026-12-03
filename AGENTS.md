@@ -122,7 +122,9 @@ big plan this month. Everything else comes from history.
    becomes ₹9,000 short"). Every step is shown with its model, time and cost. Doubt becomes a question, never a
    guess. The proposal waits, dashed on Overview, until the owner taps Keep (re-checked, applied, audited) or
    Discard. A kept change records a fact and moves no money, so it doesn't go to the Guard; anything that moves
-   money still does. Next: bill photos and payment screenshots, and the accuracy test set.
+   money still does. Bill photos: the bill's own total line, checked to add up, the "due by" line for the day.
+   Payment screenshots: paid to the shop's own UPI ID, and the UTR found in the UPI records, or a warning not to hand
+   over goods. A kept promise is named on Overview ("Counting on a promise"). Next: the accuracy test set.
 4. **Requests inbox.** Staff and suppliers' requests (in their own words) are grouped ("3 requests about the
    kadhai"), then code checks money and timing. The owner taps Add and it goes into Want to do.
 5. **Bring money back** (part of Steer). tmrw finds money the shop is owed but hasn't received: overdue invoices

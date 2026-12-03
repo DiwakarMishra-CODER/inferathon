@@ -5,6 +5,7 @@ import { addDays, daysBetween, formatDay } from "@/lib/shared/dates";
 import { formatRupees, formatShortfall } from "@/lib/shared/money";
 import type { InboxContext, OpenOrder } from "./context";
 import { resolveDay } from "./dates";
+import { billAddsUp, billTotal, dueLine, plainLines, upiIdsIn, utrIn, withoutItemRows } from "./documents";
 import { amountOf, amountsIn, normalizeDigits, type FoundAmount } from "./numbers";
 import { describeSender, matchContact } from "./people";
 import { FIELDS, HINGLISH, KIND_WORDS, KINDS, KINDS_BY_SENDER, MODELS, SORT_QUESTION, THRESHOLDS, TIDY_SYSTEM } from "./rules";
@@ -30,8 +31,6 @@ export interface InboxInput {
   audio?: { data: Uint8Array; format: string };
   image?: Uint8Array;
 }
-
-const UTR = /(?<!\d)(\d{12})(?!\d)/;
 
 function capital(text: string): string {
   const t = text.trim().replace(/^(?:a|an|the)\s+/i, "");
@@ -109,8 +108,10 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
     }
     if (input.image) {
       const r = await sie.readImage(MODELS.ocr, input.image);
-      fromSie("read", "Read the photo", r.info, `"${clip(r.text)}"`, r.text.length >= THRESHOLDS.minTextChars);
-      original = [original, r.text].filter(Boolean).join("\n");
+      // OCR answers in Markdown, bills sometimes as an HTML table: code turns it into plain lines first.
+      const lines = plainLines(r.text);
+      fromSie("read", "Read the photo", r.info, `"${clip(lines.replace(/\n/g, " / "), 320)}"`, lines.length >= THRESHOLDS.minTextChars);
+      original = [original, lines].filter(Boolean).join("\n");
     }
   } catch (error) {
     if (error instanceof SieUnsure) return unsure(source === "VOICE" ? "listen to the voice note" : "read the photo", error);
@@ -125,11 +126,31 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
   // 2. Who sent it.
   let started = Date.now();
   from = matchContact(input.sender, ctx.contacts);
-  byCode("match", "Found who sent it", started, from.kind === "UNKNOWN" ? `${from.name} isn't in your suppliers, customers or staff.` : describeSender(from, ctx.contacts));
+  let foundOnPhoto = false;
+  if (from.kind === "UNKNOWN" && source === "PHOTO") {
+    // A bill names its supplier at the top: try its first lines, one at a time.
+    for (const line of original.split("\n").slice(0, 4)) {
+      const named = matchContact(line, ctx.contacts);
+      if (named.kind !== "UNKNOWN") {
+        from = named;
+        foundOnPhoto = true;
+        break;
+      }
+    }
+  }
+  byCode(
+    "match",
+    "Found who sent it",
+    started,
+    from.kind === "UNKNOWN" ? `${from.name} isn't in your suppliers, customers or staff.` : `${describeSender(from, ctx.contacts)}${foundOnPhoto ? ", named at the top of the bill" : ""}`,
+  );
 
   // 3. Hinglish or Hindi to plain English, then check its amounts against the message.
   const originalAmounts = amountsIn(original);
-  if (/[ऀ-ॿ]/.test(original) || HINGLISH.test(original)) {
+  // A photo is tidied only when it's in Hindi script: a bill or screenshot in English letters reads as it is, and
+  // rewriting a whole bill invites the model to add things (seen live: it added a line that wasn't on the bill).
+  const hindiScript = /[ऀ-ॿ]/.test(original);
+  if (hindiScript || (source !== "PHOTO" && HINGLISH.test(original))) {
     try {
       const r = await sie.chat(MODELS.tidy, TIDY_SYSTEM, original, THRESHOLDS.tidyMaxTokens);
       english = r.text.trim().replace(/^["“]|["”]$/g, "");
@@ -173,15 +194,15 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
     throw error;
   }
 
-  // 5. The details, as words from the message.
+  // 5. The details, as words from the message. If this step fails, code still reads amounts and days itself.
   try {
-    const r = await sie.fields(MODELS.fields, readable, FIELDS);
+    const r = await sie.fields(MODELS.fields, source === "PHOTO" ? withoutItemRows(readable) : readable, FIELDS);
     fields = r.values;
     const shown = Object.entries(r.values).map(([k, v]) => `${k} "${v}"`).join(", ");
     fromSie("fields", "Picked out the details", r.info, shown || "No details found.");
   } catch (error) {
-    if (error instanceof SieUnsure) return unsure("pick out the details", error);
-    throw error;
+    if (!(error instanceof SieUnsure)) throw error;
+    trace.push({ step: "fields", title: "Couldn't pick out the details", model: MODELS.fields, ms: 0, credits: null, detail: `${error.message} Code reads the amount and day from the message itself.`, ok: false });
   }
 
   // 6. Amount, day and payment reference, read by code from the message itself.
@@ -192,7 +213,15 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
   const spanAmount = fields.amount ? amountOf(fields.amount) : null;
   const sameIn = (cents: number) => originalAmounts.find((a) => a.cents === cents) ?? null;
   const distinct = [...new Map(originalAmounts.map((a) => [a.cents, a])).values()];
-  if (spanAmount && sameIn(spanAmount.cents)) {
+  // A bill: its own total line, never an item line; and its lines must add up.
+  const total = kind === "supplier_bill" && distinct.length > 1 ? billTotal(original) : null;
+  if (total) {
+    amount = { cents: total.cents, text: total.line, approximate: false };
+    notes.push(`Total ${formatRupees(total.cents)}, from the bill's line "${clip(total.line, 80)}".`);
+    const sums = billAddsUp(original, total.cents);
+    if (sums?.ok) notes.push(`The bill adds up: ${sums.words}.`);
+    if (sums && !sums.ok) questions.push(`The bill doesn't add up: ${sums.words}. Check it before you pay.`);
+  } else if (spanAmount && sameIn(spanAmount.cents)) {
     amount = sameIn(spanAmount.cents);
     notes.push(`Amount ${formatRupees(amount!.cents)}, from "${amount!.text}" in the message.`);
   } else if (distinct.length === 1) {
@@ -208,13 +237,16 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
   }
   if (amount?.approximate) questions.push(`I heard "${amount.text}". Is it ${formatRupees(amount.cents)}?`);
 
-  let day = resolveDay(fields.when ?? "", ctx.today);
+  // A bill's "due by" line comes before any other day on it (the bill's own date isn't when to pay).
+  const billDue = kind === "supplier_bill" ? dueLine(original) : null;
+  let day = resolveDay(billDue ?? fields.when ?? "", ctx.today);
+  if (!day.date && !day.vague && billDue) day = resolveDay(fields.when ?? "", ctx.today);
   if (!day.date && !day.vague) day = resolveDay(readable, ctx.today);
   if (!day.date && !day.vague && english) day = resolveDay(original, ctx.today);
   date = day.date;
   if (date) notes.push(`Day ${formatDay(date)}${day.note ? `: ${day.note}` : ""}.`);
   if (day.vague) notes.push(day.note ?? "The day is vague.");
-  const utr = UTR.exec(normalizeDigits(original))?.[1] ?? null;
+  const utr = utrIn(original);
   if (utr) notes.push(`UTR ${utr}.`);
   byCode("check", "Checked the numbers", started, notes.join(" ") || "Nothing to check.");
 
@@ -312,6 +344,15 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
     }
 
     case "payment_made": {
+      // A screenshot shows who was paid: it must be the shop's own UPI ID.
+      const ids = upiIdsIn(original);
+      const fromId = ids.find((id) => id !== ctx.shopUpiId);
+      if (ids.length > 0 && !ids.includes(ctx.shopUpiId)) {
+        questions.unshift(`This payment went to ${fromId}, not your UPI ID (${ctx.shopUpiId}). Don't treat it as paid.`);
+        proposal = { kind: "NOTE", title: "Paid to someone else", detail: `The screenshot shows ${fromId}; the shop's UPI ID is ${ctx.shopUpiId}.`, amountCents: amount?.cents ?? null, date: ctx.today, payeeId: null, dueId: null, orderId: null };
+        say(`Paid to ${fromId}, not ${ctx.shopUpiId}.`, false);
+        break;
+      }
       if (!utr) {
         questions.push("There's no 12-digit UTR in it. Ask for the payment's UTR before you hand over the order.");
         say("No UTR to check against your UPI records.", false);
@@ -320,7 +361,16 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
       const paid = await ctx.findPaidByUtr(utr);
       if (!paid) {
         questions.push(`UTR ${utr} isn't in your UPI records. Don't treat it as paid, or hand over goods, until it shows up.`);
-        proposal = { kind: "NOTE", title: "Not in your UPI records", detail: `No payment with UTR ${utr} has reached the shop's account.`, amountCents: amount?.cents ?? null, date: ctx.today, payeeId: null, dueId: null, orderId: null };
+        proposal = {
+          kind: "NOTE",
+          title: "Not in your UPI records",
+          detail: `No payment with UTR ${utr} has reached the shop's account${source === "PHOTO" ? ". A screenshot can be edited; your UPI records can't" : ""}.`,
+          amountCents: amount?.cents ?? null,
+          date: ctx.today,
+          payeeId: null,
+          dueId: null,
+          orderId: null,
+        };
         say(`Looked for UTR ${utr} in your UPI records: not found.`, false);
         break;
       }
@@ -330,8 +380,17 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
         break;
       }
       matchesExisting = true;
-      proposal = { kind: "NOTE", title: `Paid: order #${paid.orderNumber}, ${formatRupees(paid.amountCents)}`, detail: `UTR ${utr} is in your UPI records, from ${paid.customerName}.`, amountCents: paid.amountCents, date: paid.paidOn, payeeId: null, dueId: null, orderId: null };
-      say(`UTR ${utr} matches order #${paid.orderNumber} in your UPI records.`);
+      proposal = {
+        kind: "NOTE",
+        title: `Paid: order #${paid.orderNumber}, ${formatRupees(paid.amountCents)}`,
+        detail: `UTR ${utr} is in your UPI records, from ${paid.customerName}${ids.includes(ctx.shopUpiId) ? `, paid to ${ctx.shopUpiId}` : ""}.`,
+        amountCents: paid.amountCents,
+        date: paid.paidOn,
+        payeeId: null,
+        dueId: null,
+        orderId: null,
+      };
+      say(`UTR ${utr} matches order #${paid.orderNumber} in your UPI records${ids.includes(ctx.shopUpiId) ? `, and the money went to ${ctx.shopUpiId}` : ""}.`);
       break;
     }
 

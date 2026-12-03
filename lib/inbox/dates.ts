@@ -1,4 +1,5 @@
 import type { IsoDate } from "@/types";
+import { parseStatementDate } from "@/lib/finance";
 import { addDays, formatDay, isIsoDate, weekdayIndex } from "@/lib/shared/dates";
 import { normalizeDigits } from "./numbers";
 
@@ -81,8 +82,31 @@ export function resolveDay(span: string, today: IsoDate): ResolvedDay {
   }
   if (TODAY.test(text)) return { date: today, vague: false, note: null };
 
+  // Day first, as Indian bills write it: "18/12/2026", "18-12-26" (that exact day, past or not); "10/12" (the next one).
+  const withYear = /(?<![\d/.-])(\d{1,2}[/.-]\d{1,2}[/.-](?:\d{4}|\d{2}))(?![\d/.-])/.exec(text);
+  if (withYear) {
+    const date = parseStatementDate(withYear[1]!);
+    if (date) return { date, vague: false, note: `"${withYear[1]}" read day first, ${formatDay(date)}` };
+  }
+  const noYear = /(?<![\d/.-])(\d{1,2})\/(\d{1,2})(?![\d/.-])/.exec(text);
+  if (noYear) {
+    const day = Number(noYear[1]);
+    const month = Number(noYear[2]);
+    const date = month >= 1 && month <= 12 ? nextDayOfMonth(today, day, month - 1) : null;
+    if (date) return { date, vague: false, note: `"${noYear[0]}" read day first, ${formatDay(date)}` };
+  }
+
   const tokens = words(text);
-  // "18th", "18 tareek", "18 Dec", "Dec 18", "18/12"
+  // "2 Dec 2026": that exact day, past or not.
+  for (const [i, token] of tokens.entries()) {
+    const year = /^(\d{4})$/.exec(tokens[i + 2] ?? "")?.[1];
+    const mon = MONTHS.findIndex((m) => (tokens[i + 1] ?? "").startsWith(m));
+    if (/^\d{1,2}$/.test(token) && mon >= 0 && year) {
+      const date = `${year}-${String(mon + 1).padStart(2, "0")}-${token.padStart(2, "0")}`;
+      if (isIsoDate(date)) return { date, vague: false, note: null };
+    }
+  }
+  // "18th", "18 tareek", "18 Dec", "Dec 18"
   for (const [i, token] of tokens.entries()) {
     const m = /^(\d{1,2})(?:st|nd|rd|th)?$/.exec(token);
     if (!m) continue;

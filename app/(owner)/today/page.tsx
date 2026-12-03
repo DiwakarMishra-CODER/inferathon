@@ -7,7 +7,8 @@ import { ShortfallNote } from "@/components/app/ShortfallNote";
 import { duesInForecast } from "@/components/app/due-state";
 import { getVisitorStoreId } from "@/lib/demo";
 import { getDues, getFixOptions, getForecast } from "@/lib/forecast";
-import { listInboxChanges } from "@/lib/inbox";
+import { listCountedPromises, listInboxChanges } from "@/lib/inbox";
+import { today } from "@/lib/shared/clock";
 import { formatDay } from "@/lib/shared/dates";
 import { formatRupees, formatShortfall } from "@/lib/shared/money";
 
@@ -17,18 +18,21 @@ interface HomeData {
   fixes: FixOption[];
   /** Changes the inbox agent proposed that the owner hasn't kept or discarded yet. */
   waiting: InboxChange[];
+  /** Kept promises the forecast is counting: shown, so "covered" never hides a promise. */
+  promises: { sender: string; amountCents: number; date: string }[];
 }
 
 async function load(): Promise<HomeData | null> {
   const storeId = await getVisitorStoreId();
   try {
-    const [forecast, dues, fixes, waiting] = await Promise.all([
+    const [forecast, dues, fixes, waiting, promises] = await Promise.all([
       getForecast(storeId),
       getDues(storeId),
       getFixOptions(storeId),
       listInboxChanges(storeId, { onlyWaiting: true, limit: 5 }).catch(() => []),
+      listCountedPromises(storeId, today()).catch(() => []),
     ]);
-    return { forecast, dues, fixes, waiting };
+    return { forecast, dues, fixes, waiting, promises };
   } catch (error) {
     console.error("[home] could not load forecast:", error instanceof Error ? error.message : error);
     return null;
@@ -120,6 +124,14 @@ export default async function HomePage() {
             Every payment due is covered by the sales coming in.
           </p>
         </section>
+      )}
+
+      {/* ── Kept promises the forecast counts: said out loud, never hidden in "covered" ── */}
+      {data.promises.length > 0 && (
+        <p className="text-sm text-slate-700 bg-white rounded-xl border border-slate-200/80 px-4 py-3">
+          <span className="font-semibold">Counting on a promise: </span>
+          {data.promises.map((p) => `${formatRupees(p.amountCents)} from ${p.sender} on ${formatDay(p.date)}`).join("; ")}. Not paid yet: if it doesn&apos;t arrive, the forecast drops it after that day.
+        </p>
       )}
 
       {/* ── From the inbox: proposed changes, dashed until the owner keeps them ── */}

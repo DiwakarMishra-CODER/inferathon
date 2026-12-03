@@ -3,6 +3,7 @@ import { buildDemoSeed } from "@/lib/demo";
 import { getDues, getForecast, getRecurringPayees, previewAdjustments, previewDemoStore, type Adjustment } from "@/lib/forecast";
 import { today as clockToday } from "@/lib/shared/clock";
 import { getDb, isDatabaseConfigured } from "@/lib/shared/db";
+import { shopUpiIdFor } from "@/lib/shared/upi-id";
 import type { Contact } from "./people";
 
 /**
@@ -30,6 +31,9 @@ export interface PaidOrder {
 
 export interface InboxContext {
   today: IsoDate;
+  shopName: string;
+  /** Where customers pay the shop: a payment screenshot must show this as "paid to". */
+  shopUpiId: string;
   contacts: Contact[];
   payees: RecurringPayee[];
   /** Payments from today on, including the next one of each found payee. */
@@ -71,6 +75,8 @@ export function demoInboxContext(): InboxContext {
   const paid = seed.orders.filter((o) => o.status === "PAID" && o.utr);
   return {
     today: day,
+    shopName: seed.store.name,
+    shopUpiId: shopUpiIdFor(seed.store.name),
     contacts: [
       ...suppliersFrom(store.payees),
       ...seed.customers.map((c) => ({ kind: "CUSTOMER" as const, id: c.id, name: c.name, role: null })),
@@ -94,7 +100,8 @@ export function demoInboxContext(): InboxContext {
 export async function loadInboxContext(storeId: StoreId): Promise<InboxContext> {
   if (!isDatabaseConfigured()) return demoInboxContext();
   const db = getDb();
-  const [payees, dues, forecast, customers, orders, team, requests] = await Promise.all([
+  const [store, payees, dues, forecast, customers, orders, team, requests] = await Promise.all([
+    db.store.findUnique({ where: { id: storeId }, select: { name: true } }),
     getRecurringPayees(storeId),
     getDues(storeId),
     getForecast(storeId),
@@ -103,8 +110,11 @@ export async function loadInboxContext(storeId: StoreId): Promise<InboxContext> 
     db.teamMember.findMany({ where: { storeId }, select: { id: true, name: true, role: true } }),
     db.teamRequest.findMany({ where: { storeId }, select: { fromName: true, fromRole: true } }),
   ]);
+  const shopName = store?.name ?? "Your shop";
   return {
     today: clockToday(),
+    shopName,
+    shopUpiId: shopUpiIdFor(shopName),
     contacts: [...suppliersFrom(payees), ...customers.map((c) => ({ kind: "CUSTOMER" as const, id: c.id, name: c.name, role: null })), ...staffFrom(requests, team)],
     payees,
     dues,

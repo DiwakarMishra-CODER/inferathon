@@ -5,6 +5,7 @@ import { SieStopped, SieUnsure, type SieApi, type SieCallInfo } from "@/lib/sie"
 import { demoInboxContext } from "./context";
 import { readMessage } from "./pipeline";
 import { KINDS } from "./rules";
+import { OCR_DAIRY_PARCHI, OCR_GHEE_BILL, OCR_UPI_FAKE, OCR_UPI_GENUINE } from "./recorded-ocr";
 
 /**
  * The whole agent on the demo shop (today Thu 3 Dec 2026), with SIE replaced by replies written down here.
@@ -27,6 +28,7 @@ function spread(top: [InboxKind, number], second: [InboxKind, number]): Record<s
 
 interface Script {
   transcript?: string;
+  ocr?: string;
   english?: string;
   kinds?: Record<string, number>;
   fields?: Record<string, string>;
@@ -43,7 +45,7 @@ function stand(script: Script) {
     },
     async readImage(model) {
       calls.push("readImage");
-      return { text: "", info: info(model) };
+      return { text: script.ocr ?? "", info: info(model) };
     },
     async chat(model) {
       calls.push("chat");
@@ -206,5 +208,62 @@ describe("asking instead of guessing", () => {
     expect(r).toMatchObject({ status: "QUESTION", questions: ["I couldn't work out what the message asks for just now. Try again in a minute."] });
     const refused = stand({ fail: { decide: new SieStopped("SIE refused: no credits") } });
     await expect(readMessage({ sender: "Doodhwala Dairy", text: "Bill Rs 62,000 due Thursday." }, refused.sie, ctx)).rejects.toThrow("no credits");
+  });
+});
+
+describe("photos: bills and payment screenshots (OCR recorded from SIE on 3 Dec 2026)", () => {
+  const photo = new Uint8Array(4);
+
+  it("the printed ghee bill: its own total line, it adds up, due 18 Dec, already on the month", async () => {
+    const { sie, calls } = stand({ ocr: OCR_GHEE_BILL, kinds: spread(["supplier_bill", 0.8], ["price_change", 0.05]), fields: { amount: "28,500.00", when: "02/12/2026", what: "desi ghee" } }); // fields STAND-IN, deliberately wrong
+    const r = await readMessage({ sender: "Ghee Shakkar Traders", image: photo }, sie, ctx);
+    expect(calls).toEqual(["readImage", "decide", "fields"]);
+    expect(r).toMatchObject({ source: "PHOTO", status: "MATCHES_EXISTING", amountCents: 42_000_00, date: "2026-12-18", proposal: { kind: "NOTE", title: "Already on your month: Ghee Shakkar Traders, ₹42,000 on Fri 18 Dec" } });
+    const check = r.trace.find((t) => t.step === "check")!.detail;
+    expect(check).toContain('Total ₹42,000, from the bill\'s line "TOTAL AMOUNT DUE | Rs 42,000.00".');
+    expect(check).toContain("The bill adds up: ₹40,000 + ₹2,000 = ₹42,000.");
+    expect(check).toContain('"18/12/2026" read day first, Fri 18 Dec');
+  });
+
+  it("the hand-written dairy parchi, forwarded by someone unknown: the supplier is found at the top, the bill went up", async () => {
+    const { sie } = stand({ ocr: OCR_DAIRY_PARCHI, kinds: spread(["supplier_bill", 0.75], ["price_change", 0.05]), fields: { amount: "Rs 62,000", when: "Guruvar 10/12" } }); // STAND-IN
+    const r = await readMessage({ sender: "Ramesh", image: photo }, sie, ctx);
+    expect(r).toMatchObject({ status: "CHECKS_PASSED", from: { kind: "SUPPLIER", name: "Doodhwala Dairy" }, amountCents: 62_000_00, date: "2026-12-10", proposal: { kind: "UPDATE_PAYMENT", fromAmountCents: 60_000_00 } });
+    expect(r.trace.find((t) => t.step === "match")!.detail).toBe("Doodhwala Dairy (a supplier), named at the top of the bill");
+    expect(r.trace.find((t) => t.step === "check")!.detail).toContain("The bill adds up: ₹52,000 + ₹10,000 = ₹62,000.");
+    expect(r.impact).toMatchObject({ afterShortCents: 9_000_00 });
+  });
+
+  it("when the details model fails on a bill (seen live), code still reads the total and the due day", async () => {
+    const { sie } = stand({ ocr: OCR_GHEE_BILL, kinds: spread(["supplier_bill", 0.9], ["nothing_to_do", 0.07]), fail: { fields: new SieUnsure("internal error") } });
+    const r = await readMessage({ sender: "Ghee Shakkar Traders", image: photo }, sie, ctx);
+    expect(r).toMatchObject({ status: "MATCHES_EXISTING", amountCents: 42_000_00, date: "2026-12-18" });
+    expect(r.trace.find((t) => t.step === "fields")).toMatchObject({ ok: false, title: "Couldn't pick out the details" });
+  });
+
+  it("a bill photo in English letters isn't rewritten into English (no tidy call)", async () => {
+    const { sie, calls } = stand({ ocr: OCR_DAIRY_PARCHI, kinds: spread(["supplier_bill", 0.9], ["nothing_to_do", 0.05]), fields: {} });
+    await readMessage({ sender: "Doodhwala Dairy", image: photo }, sie, ctx);
+    expect(calls).toEqual(["readImage", "decide", "fields"]);
+  });
+
+  it("a genuine payment screenshot: the UTR, amount and UPI ID match the records", async () => {
+    const { sie } = stand({ ocr: OCR_UPI_GENUINE, kinds: spread(["payment_made", 0.85], ["customer_order", 0.05]), fields: { amount: "₹1,760", reference: "4000 0000 1648" } }); // STAND-IN
+    const r = await readMessage({ sender: "Fatima Sheikh", image: photo }, sie, ctx);
+    expect(r).toMatchObject({ status: "MATCHES_EXISTING", amountCents: 1_760_00, proposal: { title: "Paid: order #1648, ₹1,760", detail: "UTR 400000001648 is in your UPI records, from Fatima Sheikh, paid to chashni.sweets@sim." } });
+  });
+
+  it("a fake payment screenshot: the UTR isn't in the records, so don't hand over the order", async () => {
+    const { sie } = stand({ ocr: OCR_UPI_FAKE, kinds: spread(["payment_made", 0.85], ["payment_promise", 0.05]), fields: { amount: "₹48,000", reference: "6123 4567 8901" } }); // STAND-IN
+    const r = await readMessage({ sender: "Shubh Vivah Caterers", image: photo }, sie, ctx);
+    expect(r.status).toBe("QUESTION");
+    expect(r.questions).toEqual(["UTR 612345678901 isn't in your UPI records. Don't treat it as paid, or hand over goods, until it shows up."]);
+    expect(r.proposal?.detail).toBe("No payment with UTR 612345678901 has reached the shop's account. A screenshot can be edited; your UPI records can't.");
+  });
+
+  it("a screenshot paid to someone else's UPI ID is caught before the UTR is even checked", async () => {
+    const { sie } = stand({ ocr: OCR_UPI_GENUINE.replace("chashni.sweets@sim", "chashni.sweetz@sim"), kinds: spread(["payment_made", 0.85], ["customer_order", 0.05]), fields: {} });
+    const r = await readMessage({ sender: "Fatima Sheikh", image: photo }, sie, ctx);
+    expect(r.questions[0]).toBe("This payment went to chashni.sweetz@sim, not your UPI ID (chashni.sweets@sim). Don't treat it as paid.");
   });
 });

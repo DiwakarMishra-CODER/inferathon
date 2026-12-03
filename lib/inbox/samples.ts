@@ -1,6 +1,7 @@
 /**
  * Sample messages for the demo shop, one per kind the agent handles. Written by the team for Chashni Sweets' story
- * (DEMO.md); the voice note was made with the Mac's Hindi voice ("Lekha"), not recorded by a person.
+ * (DEMO.md). The voice note was made with the Mac's Hindi voice ("Lekha"), not recorded by a person; the bills and
+ * payment screenshots were drawn for the demo (no real app, shop or account), with UPI IDs ending in @sim.
  */
 export interface InboxSample {
   id: string;
@@ -9,6 +10,7 @@ export interface InboxSample {
   text?: string;
   /** A file in public/samples/. */
   audioFile?: string;
+  imageFile?: string;
 }
 
 export const INBOX_SAMPLES: InboxSample[] = [
@@ -18,4 +20,8 @@ export const INBOX_SAMPLES: InboxSample[] = [
   { id: "unknown-utr", label: "\"Paid\", with a UTR", sender: "Shubh Vivah Caterers", text: "Paid Rs 48,000 by UPI, UTR 612345678901. Please confirm." },
   { id: "mohan-kadhai", label: "Mohan: new kadhai", sender: "Mohan", text: "Didi badi kadhai ka handle toot gaya, nayi kadhai lagegi, 8-9 hazaar ki aayegi." },
   { id: "ghee-hindi", label: "Ghee bill (Hindi)", sender: "Ghee Shakkar Traders", text: "लक्ष्मी जी, घी और शक्कर का बिल ₹42,000 है, 18 तारीख तक भेज दीजिए।" },
+  { id: "dairy-parchi", label: "Dairy parchi (photo)", sender: "Ramesh", imageFile: "dairy-parchi.png" },
+  { id: "ghee-photo", label: "Ghee bill (photo)", sender: "Ghee Shakkar Traders", imageFile: "ghee-bill.png" },
+  { id: "upi-genuine", label: "Payment screenshot (genuine)", sender: "Fatima Sheikh", imageFile: "upi-screenshot-genuine.png" },
+  { id: "upi-fake", label: "Payment screenshot (fake)", sender: "Shubh Vivah Caterers", imageFile: "upi-screenshot-fake.png" },
 ];

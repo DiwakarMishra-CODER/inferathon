@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Cents, StoreId, UpiRequestRef } from "@/types";
 import { getEnv } from "@/lib/shared/env";
+import { shopUpiIdFor } from "@/lib/shared/upi-id";
 
 /**
  * The simulated UPI gateway: the ONE place money "moves" (AGENTS.md section 6). It stands in for a payment
@@ -47,11 +48,8 @@ export function isSimulatedUpiId(upiId: string): boolean {
   return /^[a-z0-9][a-z0-9._-]{1,63}@sim$/i.test(upiId.trim());
 }
 
-/** The shop's own (simulated) UPI ID, from its name: "Chashni Sweets" -> "chashni.sweets@sim". */
-export function shopUpiId(shopName: string): string {
-  const handle = shopName.toLowerCase().replace(/[^a-z0-9]+/g, ".").replace(/^\.+|\.+$/g, "") || "shop";
-  return `${handle}${SIM_UPI_SUFFIX}`;
-}
+/** The shop's own (simulated) UPI ID, from its name: "Chashni Sweets" -> "chashni.sweets@sim" (lib/shared/upi-id). */
+export const shopUpiId = shopUpiIdFor;
 
 /** Paise to the amount UPI links carry: 4800000 -> "48000.00". */
 export function toUpiAmount(cents: Cents): string {

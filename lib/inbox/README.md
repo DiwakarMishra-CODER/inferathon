@@ -44,14 +44,16 @@ inbox, waiting for you"). Nothing in the forecast changes yet.
 |------|---------|---------------------|
 | Supplier bill | "doodh ka bill 62k ho gaya hai, guruvar tak bhej dena" | Finds the milk payment on Thu 10 Dec, ₹60,000 to ₹62,000: "₹7,000 short becomes ₹9,000 short". |
 | Promise to pay | "48000 ka payment kal pakka kar denge" | Finds Shubh Vivah's unpaid order; counted as promised, it covers Thu 10 Dec. |
-| Payment made | "Paid Rs 48,000, UTR 612345678901" | Looks the UTR up in the UPI records. Not there: "Don't treat it as paid, or hand over goods, until it shows up." |
+| Payment made | "Paid Rs 48,000, UTR 612345678901", or a payment screenshot | Checks the money went to the shop's own UPI ID, then looks the UTR up in the UPI records. Not there: "Don't treat it as paid, or hand over goods, until it shows up. A screenshot can be edited; your UPI records can't." |
+| Bill photo | A printed tax invoice, or a hand-written parchi | Reads the bill's own total line (never an item line or the sub total), checks the bill adds up (sub total + GST, or the "=" lines), and takes the day from its "due by" or "tak dena" line. A supplier named at the top of the bill is found even when someone else forwards it. |
 | Staff request | "nayi kadhai lagegi, 8-9 hazaar" | Want to do, up to ₹9,000: what buying it today does to Thu 10 Dec, and the first day it fits. |
 | Price change | "ghee rate goes up by 5%" | Works out the next bill on the usual amount: about ₹44,100. |
 | Customer order | "20 kg kaju katli chahiye 15 tareek ko" | Notes the order and its day; an advance is checked against UPI first. |
 
 ## Files
 
-`pipeline.ts` (the steps), `changes.ts` (keep, discard, the list), `rules.ts` (models, thresholds, the sorting question, every instruction: change these
+`pipeline.ts` (the steps), `documents.ts` (bills and screenshots: OCR's Markdown and HTML tables to plain lines, the
+total, adds-up, the due line, UTRs and UPI IDs), `changes.ts` (keep, discard, the list), `rules.ts` (models, thresholds, the sorting question, every instruction: change these
 without reading the pipeline), `numbers.ts`, `dates.ts`, `people.ts`, `context.ts` (the shop's records, or the demo
 seed without a database), `samples.ts` (the demo's sample messages), `index.ts` (the public API and a per-visitor
 limit: 15 messages in 10 minutes, 1,500 a day).
@@ -60,11 +62,12 @@ limit: 15 messages in 10 minutes, 1,500 a day).
 
 `pipeline.test.ts` runs the whole agent on the demo shop with SIE replaced by replies written down in the test:
 **recorded** ones from our live SIE test on 2 Dec 2026, and marked **stand-in** ones, as in the SIE cookbook's
-self-checks. No key, no credit. `changes.test.ts` covers Keep's re-checks. `numbers.test.ts`, `dates.test.ts` and `people.test.ts` cover the code
+self-checks. No key, no credit. `documents.test.ts` and the photo stories in `pipeline.test.ts` use OCR replies recorded from SIE for the demo's four
+images (`recorded-ocr.ts`). `changes.test.ts` covers Keep's re-checks. `numbers.test.ts`, `dates.test.ts` and `people.test.ts` cover the code
 checks.
 
 ## Cost and speed (live, 2 Dec 2026)
 
 A Hinglish text: 4 SIE calls, about 2 seconds and 18 credits ($0.00018). A 5-second Hindi voice note: 5 calls, about
-5 seconds and 41 credits. The first call after a quiet spell can take about 20 seconds while a model wakes up: warm
+5 seconds and 41 credits. A bill photo or screenshot: OCR about 1.5 seconds and 35 credits, then the same steps. The first call after a quiet spell can take about 20 seconds while a model wakes up: warm
 the models before a demo.

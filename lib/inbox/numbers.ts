@@ -53,12 +53,23 @@ const FRACTION: Record<string, number> = { डेढ़: 1.5, डेढ: 1.5, �
 const PLUS_QUARTER = new Set(["सवा", "sawa", "sava"]);
 const LESS_QUARTER = new Set(["पौने", "paune", "pone"]);
 
+const REFERENCE_BEFORE = /^(?:order|orders|bill|invoice|inv|no|number|id|ref|token|table|room|flat|house|plot|sector|#)$/i;
 const CURRENCY_WORD = /^(?:₹|rs\.?|inr|rupees?|rupaye|rupaiye|rupay|रुपये|रुपए|रुपया|रूपये|रूपए|\/-)$/i;
 const UNIT_AFTER = /^(?:kg|kgs|kilo|kilos|g|gm|gms|gram|grams|ltr|litre|liter|l|ml|pcs|pc|piece|pieces|box|boxes|dabba|dabbe|packet|packets|tareek|tarikh|tarik|tareekh|तारीख|date|th|st|nd|rd|%|percent|din|days|day|hafte|hafta|mahine|mahina|baje|am|pm|log|people|plate|plates|kilometre|km)$/i;
 
 /** Devanagari digits to ASCII, and a few marks spelled two ways. */
 export function normalizeDigits(text: string): string {
   return text.replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966)).replace(/ँ/g, "ं");
+}
+
+/**
+ * Joins a reference written in groups into one number, so it's never read as money: a UTR "4000 0000 1648" (4-4-4)
+ * or a phone number "98765 43210" (5-5).
+ */
+export function joinDigitGroups(text: string): string {
+  return normalizeDigits(text)
+    .replace(/(?<!\d|\d[,.])(\d{4})[ -](\d{4})[ -](\d{4})(?!\d|[,.]\d)/g, "$1$2$3")
+    .replace(/(?<!\d|\d[,.])(\d{5})[ -](\d{5})(?!\d|[,.]\d)/g, "$1$2");
 }
 
 function strict(word: string): string {
@@ -110,7 +121,7 @@ function toCents(rupees: number): Cents | null {
 
 /** Splits text into words, keeping ₹, "/-", ranges ("8-9") and "62k" as tokens. */
 function tokenize(text: string): string[] {
-  return normalizeDigits(text)
+  return joinDigitGroups(text)
     .replace(/₹/g, " ₹ ")
     .replace(/\/-/g, " /- ")
     .replace(/(\d)\s*(k|K)\b/g, "$1 k")
@@ -149,6 +160,9 @@ export function amountsIn(text: string, options: { loose?: boolean } = {}): Foun
       const big = (digits[0] ?? 0) * scale >= 100;
       const year = /^(?:19|20)\d\d$/.test(token) && !currencyBefore && !currencyAfter && !m;
       if (year && !options.loose) continue;
+      // "Order 1648", "bill no. 1184", "#1650": a reference, not money.
+      const reference = before !== undefined && REFERENCE_BEFORE.test(before.replace(/[:.]+$/, ""));
+      if (reference && !currencyBefore && !currencyAfter && !m && !options.loose) continue;
       if (!(options.loose || currencyBefore || currencyAfter || m || (big && !unitAfter))) continue;
       if (unitAfter && !currencyBefore) continue;
       for (const d of digits) {

@@ -25,6 +25,10 @@ describe("days the way people write them", () => {
     expect([day("15 Dec"), day("Jan 9")]).toEqual(["2026-12-15", "2027-01-09"]);
   });
 
+  it("reads Indian bill dates day first; a date with its year stays that date, even if it's past", () => {
+    expect([day("Payment due by: 18/12/2026"), day("18-12-26"), day("Guruvar 10/12 tak dena"), day("2 Dec 2026, 6:12 pm")]).toEqual(["2026-12-18", "2026-12-18", "2026-12-10", "2026-12-02"]);
+  });
+
   it("never turns vague words into a date", () => {
     for (const span of ["next week", "agle hafte", "jaldi", "end of the month"]) expect(resolveDay(span, TODAY)).toMatchObject({ date: null, vague: true });
     expect(resolveDay("20 kg kaju katli", TODAY)).toEqual({ date: null, vague: false, note: null });

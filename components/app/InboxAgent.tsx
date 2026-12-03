@@ -13,6 +13,7 @@ interface Sample {
   sender: string;
   text?: string;
   audioFile?: string;
+  imageFile?: string;
 }
 
 interface Props {
@@ -104,7 +105,7 @@ export function InboxAgent({ ready, canKeep, changes, senders, samples, kindWord
     setSender(senders.some((p) => p.name === s.sender) ? s.sender : OTHER);
     if (!senders.some((p) => p.name === s.sender)) setOtherName(s.sender);
     setText(s.text ?? "");
-    setSample(s.audioFile ? s : null);
+    setSample(s.audioFile || s.imageFile ? s : null);
     setAudio(null);
     setImage(null);
     setResult(null);
@@ -196,6 +197,13 @@ export function InboxAgent({ ready, canKeep, changes, senders, samples, kindWord
             <p className="text-xs text-slate-600">Voice note from {sample.sender}. Made with the Mac&apos;s Hindi voice for the demo.</p>
             <audio controls src={`/samples/${sample.audioFile}`} className="w-full" />
           </div>
+        ) : null}
+        {sample?.imageFile ? (
+          <figure className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+            {/* eslint-disable-next-line @next/next/no-img-element -- a fixed demo file, shown as forwarded */}
+            <img src={`/samples/${sample.imageFile}`} alt={`${sample.label}, forwarded by ${sample.sender}`} className="max-h-72 w-auto mx-auto rounded-lg" />
+            <figcaption className="text-xs text-slate-600">Drawn for the demo: no real app, shop or account.</figcaption>
+          </figure>
         ) : null}
 
         <div className="grid grid-cols-2 gap-3">

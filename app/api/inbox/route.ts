@@ -49,6 +49,10 @@ export async function POST(request: NextRequest) {
       const file = await readFile(path.join(process.cwd(), "public", "samples", path.basename(sample.audioFile)));
       input.audio = { data: new Uint8Array(file), format: "wav" };
     }
+    if (sample.imageFile) {
+      const file = await readFile(path.join(process.cwd(), "public", "samples", path.basename(sample.imageFile)));
+      input.image = new Uint8Array(file);
+    }
   }
   if (b.audio) {
     const data = bytesOf(b.audio);
