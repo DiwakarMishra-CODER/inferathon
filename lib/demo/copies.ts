@@ -1,6 +1,8 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import type { DemoStoreStatus, StoreId } from "@/types";
 import { STORE_TIME_ZONE, today } from "@/lib/shared/clock";
+import { addDays } from "@/lib/shared/dates";
+import { getEnv } from "@/lib/shared/env";
 import { LOCAL_STORE_ID } from "@/lib/shared/visitor";
 import { buildDemoSeed, type DemoSeed } from "./seed";
 
@@ -72,6 +74,7 @@ export async function createRealMerchantStoreWith(
         tightMarginCents: config.tightMarginCents ?? Math.round(config.minimumBalanceCents * 0.5),
         openingBalanceCents: config.openingBalanceCents,
         openingBalanceOn: today(),
+        demoDate: today(),
         whatYouSell: config.whatYouSell,
         supplierPaymentMethod: "UPI",
         busySeasons: [],
@@ -111,6 +114,20 @@ export async function cleanupIdleStoresWith(db: PrismaClient, idleDays = 7): Pro
   const cutoff = new Date(Date.now() - idleDays * 86_400_000);
   const { count } = await db.store.deleteMany({ where: { lastSeenAt: { lt: cutoff }, id: { not: LOCAL_STORE_ID } } });
   return count;
+}
+
+/** Read a store's per-visitor business date (memory-db friendly). */
+export async function todayForStoreWith(db: PrismaClient, storeId: StoreId): Promise<string> {
+  const store = await db.store.findUnique({ where: { id: storeId }, select: { demoDate: true } });
+  return (store as { demoDate?: string } | null)?.demoDate ?? getEnv().DEMO_TODAY;
+}
+
+/** Advance a store's per-visitor business date by one day (memory-db friendly). */
+export async function advanceStoreDateWith(db: PrismaClient, storeId: StoreId): Promise<string> {
+  const current = await todayForStoreWith(db, storeId);
+  const next = addDays(current, 1);
+  await db.store.updateMany({ where: { id: storeId }, data: { demoDate: next } });
+  return next;
 }
 
 export async function getStoreStatusWith(db: PrismaClient, storeId: StoreId): Promise<DemoStoreStatus> {

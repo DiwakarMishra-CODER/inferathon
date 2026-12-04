@@ -1,5 +1,7 @@
-import type { IsoDate, IsoDateTime } from "@/types";
+import type { IsoDate, IsoDateTime, StoreId } from "@/types";
 import { getEnv } from "./env";
+import { addDays } from "./dates";
+import { getDb, isDatabaseConfigured } from "./db";
 
 /**
  * The demo clock. Business logic gets "today" and "now" only from here, never from
@@ -9,9 +11,12 @@ import { getEnv } from "./env";
 
 export const STORE_TIME_ZONE = "Asia/Kolkata";
 
-/** The store's business date: DEMO_TODAY. */
-export function today(): IsoDate {
-  return getEnv().DEMO_TODAY;
+/** The store's business date. With no storeId, the global DEMO_TODAY. With a storeId, reads that store's own date (async). */
+export function today(): IsoDate;
+export function today(storeId: StoreId): Promise<IsoDate>;
+export function today(storeId?: StoreId): IsoDate | Promise<IsoDate> {
+  if (!storeId) return getEnv().DEMO_TODAY;
+  return todayForStore(storeId);
 }
 
 /** Offset of `timeZone` from UTC at `instant`, in minutes (e.g. 330 for India, -300 for New York in November). */
@@ -77,4 +82,46 @@ export function atDemoDate(instant: Date, demoDate: IsoDate, timeZone: string = 
 /** Demo "now" as an ISO string with the store's offset. */
 export function nowIso(): IsoDateTime {
   return toZonedIso(now());
+}
+
+// ---------------------------------------------------------------------------
+// Per-visitor clock
+// ---------------------------------------------------------------------------
+
+function resolveStoreDb(a: unknown, b: unknown): { storeId: StoreId; db: unknown } {
+  if (typeof a === "string") return { storeId: a as StoreId, db: b };
+  return { storeId: b as StoreId, db: a };
+}
+
+/** Read a store's own business date. Falls back to DEMO_TODAY when there is no database or the store is missing. */
+export async function todayForStore(storeId: StoreId): Promise<IsoDate>;
+export async function todayForStore(db: unknown, storeId: StoreId): Promise<IsoDate>;
+export async function todayForStore(a: unknown, b?: unknown): Promise<IsoDate> {
+  const { storeId, db } = resolveStoreDb(a, b);
+  const client = db ?? (isDatabaseConfigured() ? getDb() : null);
+  if (!client) return getEnv().DEMO_TODAY;
+  try {
+    const row = await (client as { store: { findUnique: (args: unknown) => Promise<{ demoDate?: string } | null> } }).store.findUnique({
+      where: { id: storeId },
+      select: { demoDate: true },
+    });
+    return (row?.demoDate ?? getEnv().DEMO_TODAY) as IsoDate;
+  } catch {
+    return getEnv().DEMO_TODAY;
+  }
+}
+
+/** Advance a store's business date by one day (the "Next day" button). Returns the new date. */
+export async function advanceStoreDate(storeId: StoreId): Promise<IsoDate>;
+export async function advanceStoreDate(db: unknown, storeId: StoreId): Promise<IsoDate>;
+export async function advanceStoreDate(a: unknown, b?: unknown): Promise<IsoDate> {
+  const { storeId, db } = resolveStoreDb(a, b);
+  const client = db ?? (isDatabaseConfigured() ? getDb() : null);
+  if (!client) throw new Error("Database not configured.");
+  const c = client as { store: { findUnique: (args: unknown) => Promise<{ demoDate?: string } | null>; updateMany: (args: unknown) => Promise<unknown> } };
+  const store = await c.store.findUnique({ where: { id: storeId }, select: { demoDate: true } });
+  if (!store) throw new Error("Store not found.");
+  const next = addDays(store.demoDate ?? getEnv().DEMO_TODAY, 1);
+  await c.store.updateMany({ where: { id: storeId }, data: { demoDate: next } });
+  return next as IsoDate;
 }

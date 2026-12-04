@@ -17,8 +17,9 @@ import {
 } from "./copies";
 
 export { buildDemoSeed, DEMO_STORE_SETTINGS, DEMO_SEED_VERSION, type DemoSeed } from "./seed";
+export { todayForStore, advanceStoreDate } from "@/lib/shared/clock";
 export { DEMO_CATALOG, DEMO_CUSTOMER_NAMES, type CatalogItem } from "./catalog";
-export { newDemoRunId, resetStoreWith, createRealMerchantStoreWith, ensureStoreWith, resetAllStoresWith, cleanupIdleStoresWith, getStoreStatusWith } from "./copies";
+export { newDemoRunId, resetStoreWith, createRealMerchantStoreWith, ensureStoreWith, resetAllStoresWith, cleanupIdleStoresWith, getStoreStatusWith, todayForStoreWith, advanceStoreDateWith } from "./copies";
 
 export async function createRealMerchantStore(
   storeId: StoreId,

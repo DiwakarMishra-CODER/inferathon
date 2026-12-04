@@ -384,6 +384,7 @@ export function buildDemoSeed(storeId: StoreId, today: IsoDate, demoRunId: strin
     focusLine: DEMO_STORE_SETTINGS.focusLine,
     demoRunId,
     isDemo: true,
+    demoDate: today,
   };
 
   // --- Want to do, and the team's requests -----------------------------------------------
