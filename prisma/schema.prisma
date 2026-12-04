@@ -1,12 +1,3 @@
-// tmrw database schema.
-//
-// Rules (AGENTS.md section 9):
-// - Every table carries a storeId. Each visitor has their own copy of the demo store, and
-//   deleting a Store row deletes the whole copy (onDelete: Cascade).
-// - Money is integer cents (Int). Business dates are 'YYYY-MM-DD' strings in the store's time zone.
-// - Timestamps (DateTime) are for audit trails only.
-// Connection URLs live in prisma.config.ts (CLI) and lib/shared/db.ts (app).
-
 generator client {
   provider = "prisma-client"
   output   = "../generated/prisma"
@@ -16,80 +7,76 @@ datasource db {
   provider = "postgresql"
 }
 
-// ---------------------------------------------------------------------------
-// Store (one row per visitor copy)
-// ---------------------------------------------------------------------------
-
 model Store {
-  id                      String                @id // 'st_' + 12 chars; this is the storeId
+  id                      String                 @id
   name                    String
-  currency                String                @default("INR")
-  timezone                String                @default("Asia/Kolkata")
+  currency                String                 @default("INR")
+  timezone                String                 @default("Asia/Kolkata")
   minimumBalanceCents     Int
   tightMarginCents        Int
-  openingBalanceCents     Int // balance at the start of openingBalanceOn
-  openingBalanceOn        String // 'YYYY-MM-DD', first day of the simulated history
-  openingBalanceSource    String                @default("USER")
-  openingBalanceUpdatedAt DateTime?
+  openingBalanceCents     Int
+  openingBalanceOn        String
   whatYouSell             String
-  supplierPaymentMethod   SupplierPaymentMethod @default(UPI)
+  supplierPaymentMethod   SupplierPaymentMethod  @default(UPI)
   busySeasons             String[]
-  focusLine               String? // the month's focus, in one line: "Second oven before Christmas"
-  busyDays                String[]              @default([]) // "Sat", "Sun": the owner's busiest days (setup)
-  businessType            String? // "Bakery and café" (setup)
-  briefTime               String? // 'HH:MM', 24-hour: when the daily brief arrives
-  briefChannels           String[]              @default([]) // "In the app", "Notification", "WhatsApp", "Email"
-  demoRunId               String // changes on every reset; part of every idempotency key
-  isDemo                  Boolean               @default(false)
-  createdAt               DateTime              @default(now())
-  lastResetAt             DateTime              @default(now())
-  lastSeenAt              DateTime              @default(now())
-
-  products      Product[]
-  customers     Customer[]
-  orders        Order[]
-  orderItems    OrderItem[]
-  ledgerEntries LedgerEntry[]
-  payees        Payee[]
-  dues          Due[]
-  proposals     Proposal[]
-  receipts      Receipt[]
-  receiptEvents ReceiptEvent[]
-  outbox        OutboxMessage[]
-  setAsides     SetAside[]
-  gapLoans      GapLoan[]
-  riskFlags     RiskFlag[]
-  webhookEvents WebhookEvent[]
-  payments      PaymentAttempt[]
-  memberships   UserStore[]
-  auditEvents   FinancialAuditEvent[]
-  goals         Goal[]
-  requests      TeamRequest[]
-  planChanges   PlanChange[]
-  team          TeamMember[]
-  clients       Client[]
-  manualEntries ManualEntry[]
+  demoRunId               String
+  createdAt               DateTime               @default(now())
+  lastResetAt             DateTime               @default(now())
+  lastSeenAt              DateTime               @default(now())
+  openingBalanceSource    String                 @default("USER")
+  openingBalanceUpdatedAt DateTime?
+  focusLine               String?
+  briefChannels           String[]               @default([])
+  briefTime               String?
+  businessType            String?
+  busyDays                String[]               @default([])
+  isDemo                  Boolean                @default(false)
+  demoDate                String                 @default("2026-12-03")
+  clients                 Client[]
+  customers               Customer[]
+  dues                    Due[]
+  FinancialAdjustment     FinancialAdjustment[]
+  auditEvents             FinancialAuditEvent[]
+  gapLoans                GapLoan[]
+  goals                   Goal[]
+  ledgerEntries           LedgerEntry[]
+  manualEntries           ManualEntry[]
+  orders                  Order[]
+  orderItems              OrderItem[]
+  outbox                  OutboxMessage[]
+  payees                  Payee[]
+  payments                PaymentAttempt[]
+  planChanges             PlanChange[]
+  products                Product[]
+  Promise                 Promise[]
+  PromiseHistory          PromiseHistory[]
+  proposals               Proposal[]
+  receipts                Receipt[]
+  receiptEvents           ReceiptEvent[]
+  riskFlags               RiskFlag[]
+  setAsides               SetAside[]
+  Settlement              Settlement[]
+  SettlementAllocation    SettlementAllocation[]
+  team                    TeamMember[]
+  requests                TeamRequest[]
+  memberships             UserStore[]
+  webhookEvents           WebhookEvent[]
 
   @@index([lastSeenAt])
 }
 
-// ---------------------------------------------------------------------------
-// Authentication & User Identity (Multi-tenant SaaS)
-// ---------------------------------------------------------------------------
-
 model User {
-  id            String   @id @default(cuid())
-  email         String   @unique
-  name          String
-  passwordHash  String
-  emailVerified Boolean  @default(false)
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
-
-  sessions           Session[]
-  memberships        UserStore[]
+  id                 String                   @id @default(cuid())
+  email              String                   @unique
+  name               String
+  passwordHash       String
+  emailVerified      Boolean                  @default(false)
+  createdAt          DateTime                 @default(now())
+  updatedAt          DateTime                 @updatedAt
   verificationTokens EmailVerificationToken[]
   resetTokens        PasswordResetToken[]
+  sessions           Session[]
+  memberships        UserStore[]
 
   @@index([email])
 }
@@ -103,17 +90,10 @@ model Session {
   ipAddress String?
   userAgent String?
   createdAt DateTime  @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([tokenHash])
-}
-
-enum StoreRole {
-  OWNER
-  MANAGER
-  VIEWER
 }
 
 model UserStore {
@@ -122,37 +102,25 @@ model UserStore {
   storeId   String
   role      StoreRole @default(OWNER)
   createdAt DateTime  @default(now())
-
-  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  store     Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@unique([userId, storeId])
   @@index([storeId])
   @@index([userId])
 }
 
-enum SupplierPaymentMethod {
-  UPI
-  BANK_TRANSFER
-  CARD
-}
-
-// ---------------------------------------------------------------------------
-// Catalogue, customers, orders
-// ---------------------------------------------------------------------------
-
 model Product {
-  id          String  @id
+  id          String      @id
   storeId     String
   sku         String
   name        String
   description String
   priceCents  Int
   costCents   Int
-  active      Boolean @default(true)
-
-  store      Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  orderItems OrderItem[]
+  active      Boolean     @default(true)
+  orderItems  OrderItem[]
+  store       Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@unique([storeId, sku])
   @@index([storeId])
@@ -163,48 +131,38 @@ model Customer {
   storeId        String
   name           String
   email          String
-  contactConsent Boolean // Guard rule 2: only contact customers who allowed it
-  firstSeenOn    String // 'YYYY-MM-DD'
-
-  store  Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  orders Order[]
+  contactConsent Boolean
+  firstSeenOn    String
+  store          Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  orders         Order[]
 
   @@index([storeId])
 }
 
-enum OrderStatus {
-  ABANDONED // not paid yet: an invoice or a payment request nobody has paid
-  FAILED // payment attempt failed
-  PENDING // payment started, not confirmed yet: counts as expected money
-  PAID // paid: the money arrived
-  REFUNDED
-}
-
 model Order {
-  id              String      @id
-  storeId         String
-  number          Int // shown to people: "Order #1042"
-  customerId      String
-  status          OrderStatus
-  placedOn        String // 'YYYY-MM-DD'
-  placedAt        DateTime
-  totalCents      Int
-  feeCents        Int? // payment fee, once paid (zero for UPI)
-  netCents        Int? // what actually arrived, once paid
-  failedAttempts  Int         @default(0)
-  dueOn           String? // 'YYYY-MM-DD': when an unpaid order (an invoice) is due
-  riskHold        Boolean     @default(false)
+  id             String           @id
+  storeId        String
+  number         Int
+  customerId     String
+  status         OrderStatus
+  placedOn       String
+  placedAt       DateTime
+  totalCents     Int
+  feeCents       Int?
+  netCents       Int?
+  failedAttempts Int              @default(0)
+  riskHold       Boolean          @default(false)
   upiRequestId   String?
-  utr String?
-  simulated       Boolean     @default(false)
-
-  store         Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  customer      Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  items         OrderItem[]
-  ledgerEntries LedgerEntry[]
-  riskFlags     RiskFlag[]
-  outbox        OutboxMessage[]
-  payments      PaymentAttempt[]
+  utr            String?
+  simulated      Boolean          @default(false)
+  dueOn          String?
+  ledgerEntries  LedgerEntry[]
+  customer       Customer         @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  store          Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  items          OrderItem[]
+  outbox         OutboxMessage[]
+  payments       PaymentAttempt[]
+  riskFlags      RiskFlag[]
 
   @@unique([storeId, number])
   @@index([storeId, status])
@@ -212,24 +170,509 @@ model Order {
 }
 
 model OrderItem {
-  id             String @id
+  id             String  @id
   storeId        String
   orderId        String
   productId      String
   quantity       Int
   unitPriceCents Int
-
-  store   Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  order          Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product        Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  store          Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId])
   @@index([orderId])
 }
 
-// ---------------------------------------------------------------------------
-// Money that already moved (history) and money that will move (dues)
-// ---------------------------------------------------------------------------
+model LedgerEntry {
+  id           String         @id
+  storeId      String
+  occurredOn   String
+  direction    Direction
+  amountCents  Int
+  category     LedgerCategory
+  description  String
+  payeeId      String?
+  orderId      String?
+  paymentRef   String?
+  simulated    Boolean        @default(false)
+  createdAt    DateTime       @default(now())
+  source       String         @default("USER")
+  sourceDetail String?
+  updatedAt    DateTime       @updatedAt
+  order        Order?         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  payee        Payee?         @relation(fields: [payeeId], references: [id], onDelete: Cascade)
+  store        Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, occurredOn])
+  @@index([storeId, source])
+}
+
+model Payee {
+  id                 String        @id
+  storeId            String
+  name               String
+  label              String
+  kind               PayeeKind
+  status             PayeeStatus
+  typicalAmountCents Int
+  cadence            Cadence
+  intervalDays       Int?
+  intervalWeeks      Int?
+  weekday            Int?
+  dayOfMonth         Int?
+  upiId              String?
+  createdAt          DateTime      @default(now())
+  source             String        @default("USER")
+  sourceDetail       String?
+  updatedAt          DateTime      @updatedAt
+  autoDebit          Boolean       @default(false)
+  optional           Boolean       @default(false)
+  canMove            Boolean       @default(false)
+  dues               Due[]
+  ledgerEntries      LedgerEntry[]
+  store              Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+  @@index([storeId, source])
+}
+
+model Due {
+  id           String    @id
+  storeId      String
+  payeeId      String
+  dueOn        String
+  amountCents  Int
+  status       DueStatus @default(SCHEDULED)
+  movedFromOn  String?
+  simulated    Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  source       String    @default("USER")
+  sourceDetail String?
+  updatedAt    DateTime  @updatedAt
+  payee        Payee     @relation(fields: [payeeId], references: [id], onDelete: Cascade)
+  store        Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, dueOn])
+  @@index([storeId, source])
+}
+
+model Proposal {
+  id             String          @id @default(cuid())
+  storeId        String
+  type           ActionType
+  targetKind     String
+  targetId       String
+  targetLabel    String
+  amountCents    Int
+  params         Json
+  proposedBy     String
+  idempotencyKey String          @unique
+  sequence       Int
+  draftText      String?
+  status         ProposalStatus  @default(PROPOSED)
+  demoDate       String
+  createdAt      DateTime        @default(now())
+  gapLoan        GapLoan[]
+  outbox         OutboxMessage[]
+  store          Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  receipts       Receipt[]
+  setAside       SetAside[]
+
+  @@index([storeId, status])
+}
+
+model Receipt {
+  id                String         @id @default(cuid())
+  storeId           String
+  number            Int
+  proposalId        String
+  decision          Decision
+  headlineRule      String?
+  headlineReason    String
+  rules             Json
+  paymentIdsChecked String[]
+  demoDate          String
+  createdAt         DateTime       @default(now())
+  proposal          Proposal       @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  store             Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  events            ReceiptEvent[]
+
+  @@unique([storeId, number])
+  @@index([storeId, createdAt])
+}
+
+model ReceiptEvent {
+  id         String   @id @default(cuid())
+  storeId    String
+  receiptId  String
+  kind       String
+  detail     String
+  paymentIds String[]
+  demoDate   String
+  createdAt  DateTime @default(now())
+  receipt    Receipt  @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  store      Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, receiptId])
+}
+
+model OutboxMessage {
+  id           String   @id @default(cuid())
+  storeId      String
+  proposalId   String
+  orderId      String
+  to           String
+  subject      String
+  body         String
+  checkoutUrl  String
+  upiRequestId String?
+  simulated    Boolean  @default(true)
+  sentAt       DateTime @default(now())
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  proposal     Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  store        Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+}
+
+model SetAside {
+  id               String   @id @default(cuid())
+  storeId          String
+  proposalId       String
+  dailyAmountCents Int
+  startOn          String
+  endOn            String
+  forDate          String
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  proposal         Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  store            Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+}
+
+model GapLoan {
+  id          String   @id @default(cuid())
+  storeId     String
+  proposalId  String
+  amountCents Int
+  feeCents    Int
+  receivedOn  String
+  repayOn     String
+  simulated   Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  proposal    Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+  store       Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+}
+
+model RiskFlag {
+  id        String       @id @default(cuid())
+  storeId   String
+  orderId   String
+  kind      RiskFlagKind
+  detail    String
+  createdAt DateTime     @default(now())
+  order     Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  store     Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+}
+
+/// One UPI payment request for an order. An order can have several (the shop's own link, then a fresh link in each
+/// reminder), so payment events find the right order from the request id.
+model PaymentAttempt {
+  id           String               @id
+  storeId      String
+  orderId      String
+  upiRequestId String               @unique
+  source       String
+  status       PaymentAttemptStatus @default(CREATED)
+  utr          String?
+  grossCents   Int?
+  feeCents     Int?
+  netCents     Int?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  order        Order                @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  store        Store                @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, orderId])
+  @@index([utr])
+}
+
+model WebhookEvent {
+  id         String   @id
+  storeId    String
+  eventType  String
+  resourceId String
+  receivedAt DateTime @default(now())
+  payload    Json
+  store      Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model FinancialAuditEvent {
+  id         String   @id @default(cuid())
+  storeId    String
+  entityType String
+  entityId   String
+  action     String
+  actor      String
+  before     Json?
+  after      Json?
+  createdAt  DateTime @default(now())
+  store      Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, createdAt])
+}
+
+model Goal {
+  id          String     @id
+  storeId     String
+  title       String
+  amountCents Int
+  savedCents  Int        @default(0)
+  wantedOn    String?
+  status      GoalStatus @default(PLANNED)
+  source      String     @default("USER")
+  createdAt   DateTime   @default(now())
+  store       Store      @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+}
+
+/// Staff and suppliers ask for things here instead of on WhatsApp.
+model TeamRequest {
+  id         String        @id
+  storeId    String
+  fromName   String
+  fromRole   String
+  text       String
+  topic      String?
+  receivedOn String
+  status     RequestStatus @default(OPEN)
+  goalId     String?
+  createdAt  DateTime      @default(now())
+  store      Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, status])
+}
+
+/// One change the assistant proposes. Changes from one instruction share a batchId; the owner keeps or discards them.
+model PlanChange {
+  id              String           @id
+  storeId         String
+  batchId         String
+  kind            PlanChangeKind
+  title           String
+  amountCents     Int?
+  date            String?
+  fromDate        String?
+  payeeId         String?
+  goalId          String?
+  note            String?
+  status          PlanChangeStatus @default(PROPOSED)
+  createdAt       DateTime         @default(now())
+  label           String?
+  dueId           String?
+  orderId         String?
+  fromAmountCents Int?
+  sender          String?
+  message         String?
+  decidedAt       DateTime?
+  store           Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, batchId])
+  @@index([storeId, status])
+}
+
+/// Someone who works in the shop. Invited on WhatsApp; only the owner approves money.
+model TeamMember {
+  id        String   @id
+  storeId   String
+  name      String
+  role      String
+  phone     String?
+  createdAt DateTime @default(now())
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+}
+
+/// A client who buys on credit or invoice, and how tmrw may remind them.
+model Client {
+  id        String   @id
+  storeId   String
+  name      String
+  note      String
+  reminders Boolean  @default(true)
+  tone      String   @default("Gentle")
+  createdAt DateTime @default(now())
+  store     Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+}
+
+/// Money the shop pays or receives outside its account (cash, auto-debits elsewhere), added by hand in setup.
+model ManualEntry {
+  id          String    @id
+  storeId     String
+  name        String
+  detail      String
+  kind        EntryKind
+  amountCents Int?
+  createdAt   DateTime  @default(now())
+  store       Store     @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+}
+
+model FinancialAdjustment {
+  id             String         @id
+  storeId        String
+  type           AdjustmentType
+  amountCents    Int
+  obligationId   String?
+  obligationType String?
+  reason         String
+  approvedBy     String
+  approvedAt     DateTime
+  createdAt      DateTime       @default(now())
+  Store          Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, obligationId])
+  @@index([storeId, type])
+}
+
+model Promise {
+  id                   String                 @id
+  storeId              String
+  counterpartyId       String?
+  counterpartyName     String
+  counterpartyType     String
+  obligationId         String?
+  obligationType       String?
+  promisedAmountCents  Int
+  promisedDate         String
+  status               PromiseStatus          @default(OPEN)
+  version              Int                    @default(1)
+  sourceEvidence       String?
+  sourceType           String                 @default("INBOX")
+  createdAt            DateTime               @default(now())
+  updatedAt            DateTime               @updatedAt
+  Store                Store                  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  PromiseHistory       PromiseHistory[]
+  SettlementAllocation SettlementAllocation[]
+
+  @@index([storeId, counterpartyId])
+  @@index([storeId, obligationId])
+  @@index([storeId, promisedDate])
+  @@index([storeId, status])
+}
+
+model PromiseHistory {
+  id                  String              @id
+  promiseId           String
+  storeId             String
+  revisionType        PromiseRevisionType
+  previousAmountCents Int?
+  newAmountCents      Int?
+  previousDate        String?
+  newDate             String?
+  reason              String?
+  evidence            String?
+  createdAt           DateTime            @default(now())
+  Promise             Promise             @relation(fields: [promiseId], references: [id], onDelete: Cascade)
+  Store               Store               @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([promiseId, createdAt])
+  @@index([storeId])
+}
+
+model Settlement {
+  id                   String                 @id
+  storeId              String
+  amountCents          Int
+  method               SettlementMethod
+  transactionRef       String?
+  sourceType           String
+  verified             Boolean                @default(false)
+  evidence             String?
+  occurredOn           String
+  createdAt            DateTime               @default(now())
+  Store                Store                  @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  SettlementAllocation SettlementAllocation[]
+
+  @@unique([storeId, transactionRef])
+  @@index([storeId, occurredOn])
+  @@index([storeId, verified])
+}
+
+model SettlementAllocation {
+  id             String     @id
+  storeId        String
+  settlementId   String
+  promiseId      String?
+  obligationId   String?
+  obligationType String?
+  amountCents    Int
+  createdAt      DateTime   @default(now())
+  Promise        Promise?   @relation(fields: [promiseId], references: [id])
+  Settlement     Settlement @relation(fields: [settlementId], references: [id], onDelete: Cascade)
+  Store          Store      @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, obligationId])
+  @@index([storeId, promiseId])
+  @@index([storeId, settlementId])
+}
+
+enum StoreRole {
+  OWNER
+  MANAGER
+  VIEWER
+}
+
+enum SupplierPaymentMethod {
+  UPI
+  BANK_TRANSFER
+  CARD
+}
+
+enum OrderStatus {
+  ABANDONED
+  FAILED
+  PENDING
+  PAID
+  REFUNDED
+}
 
 enum Direction {
   IN
@@ -237,39 +680,13 @@ enum Direction {
 }
 
 enum LedgerCategory {
-  SALE // what arrived, after any payment fee
+  SALE
   SUPPLIER
   BILL
-  OWNER_TRANSFER // owner's transfer from the shop account to their own
+  OWNER_TRANSFER
   LOAN_REPAYMENT
   REFUND
-  GAP_LOAN // simulated
-}
-
-model LedgerEntry {
-  id           String         @id
-  storeId      String
-  occurredOn   String // 'YYYY-MM-DD'
-  direction    Direction
-  amountCents  Int // always positive; direction gives the sign
-  category     LedgerCategory
-  description  String
-  payeeId      String?
-  orderId      String?
-  paymentRef    String?
-  simulated    Boolean        @default(false)
-  // Provenance: USER (typed by owner), IMPORT (CSV/file), PROVIDER (UPI etc.), FORECAST (estimated), SIMULATED
-  source       String         @default("USER")
-  sourceDetail String? // file name, provider ref, or human note
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
-
-  store Store  @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  payee Payee? @relation(fields: [payeeId], references: [id], onDelete: Cascade)
-  order Order? @relation(fields: [orderId], references: [id], onDelete: Cascade)
-
-  @@index([storeId, occurredOn])
-  @@index([storeId, source])
+  GAP_LOAN
 }
 
 enum PayeeKind {
@@ -280,7 +697,7 @@ enum PayeeKind {
 }
 
 enum PayeeStatus {
-  DETECTED // found from history; the owner has not confirmed yet
+  DETECTED
   CONFIRMED
   DISMISSED
 }
@@ -291,67 +708,12 @@ enum Cadence {
   EVERY_N_WEEKS
 }
 
-model Payee {
-  id                 String      @id
-  storeId            String
-  name               String
-  label              String // how it reads in a sentence: "the supplier order", "rent"
-  kind               PayeeKind
-  status             PayeeStatus
-  typicalAmountCents Int
-  cadence            Cadence
-  intervalDays       Int? // EVERY_N_DAYS
-  intervalWeeks      Int? // EVERY_N_WEEKS
-  weekday            Int? // EVERY_N_WEEKS: 0 = Sunday
-  dayOfMonth         Int? // MONTHLY
-  upiId        String? // for Payouts (PAY_SUPPLIER)
-  autoDebit          Boolean     @default(false) // taken automatically (a mandate), labelled "Auto-debit"
-  canMove            Boolean     @default(false) // the owner said its date can move (setup)
-  optional           Boolean     @default(false) // the owner said it can wait (not a must-pay)
-  source             String      @default("USER")
-  sourceDetail       String?
-  createdAt          DateTime    @default(now())
-  updatedAt          DateTime    @updatedAt
-
-  store         Store         @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  dues          Due[]
-  ledgerEntries LedgerEntry[]
-
-  @@index([storeId])
-  @@index([storeId, source])
-}
-
 enum DueStatus {
   SCHEDULED
   PAID
   MOVED
   CANCELLED
 }
-
-model Due {
-  id           String    @id
-  storeId      String
-  payeeId      String
-  dueOn        String // 'YYYY-MM-DD'
-  amountCents  Int
-  status       DueStatus @default(SCHEDULED)
-  movedFromOn  String? // set when a MOVE_PAYMENT ran (simulated)
-  simulated    Boolean   @default(false)
-  source       String    @default("USER")
-  sourceDetail String?
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
-
-  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  payee Payee @relation(fields: [payeeId], references: [id], onDelete: Cascade)
-
-  @@index([storeId, dueOn])
-  @@index([storeId, source])
-}
-
-// ---------------------------------------------------------------------------
-// Proposals, Guard receipts (append-only) and what the executor did
-// ---------------------------------------------------------------------------
 
 enum ActionType {
   SEND_REMINDER
@@ -374,132 +736,11 @@ enum ProposalStatus {
   FAILED
 }
 
-model Proposal {
-  id             String         @id @default(cuid())
-  storeId        String
-  type           ActionType
-  targetKind     String // ORDER | DUE | PAYEE | STORE
-  targetId       String
-  targetLabel    String
-  amountCents    Int
-  params         Json // ActionParamsMap[type] from types/
-  proposedBy     String // "OWNER" or "AGENT:RECOVERY" etc.
-  idempotencyKey String         @unique // <demo run id>:<action type>:<target id>:<sequence>
-  sequence       Int
-  draftText      String?
-  status         ProposalStatus @default(PROPOSED)
-  demoDate       String
-  createdAt      DateTime       @default(now())
-
-  store    Store           @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  receipts Receipt[]
-  outbox   OutboxMessage[]
-  setAside SetAside[]
-  gapLoan  GapLoan[]
-
-  @@index([storeId, status])
-}
-
 enum Decision {
   APPROVE
   ESCALATE
   BLOCK
 }
-
-model Receipt {
-  id               String   @id @default(cuid())
-  storeId          String
-  number           Int // receipt No. shown on the thermal receipt
-  proposalId       String
-  decision         Decision
-  headlineRule     String?
-  headlineReason   String
-  rules            Json // RuleResult[]: all 8 rules with PASS / FAIL / N/A and a reason
-  paymentIdsChecked String[]
-  demoDate         String
-  createdAt        DateTime @default(now())
-
-  store    Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  proposal Proposal       @relation(fields: [proposalId], references: [id], onDelete: Cascade)
-  events   ReceiptEvent[]
-
-  @@unique([storeId, number])
-  @@index([storeId, createdAt])
-}
-
-model ReceiptEvent {
-  id        String   @id @default(cuid())
-  storeId   String
-  receiptId String
-  kind      String // DECIDED | OWNER_APPROVED | OWNER_REJECTED | RECHECK_BLOCKED | EXECUTED | EXECUTION_FAILED
-  detail    String
-  paymentIds String[]
-  demoDate  String
-  createdAt DateTime @default(now())
-
-  store   Store   @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  receipt Receipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
-
-  @@index([storeId, receiptId])
-}
-
-model OutboxMessage {
-  id            String   @id @default(cuid())
-  storeId       String
-  proposalId    String
-  orderId       String
-  to            String
-  subject       String
-  body          String
-  checkoutUrl   String
-  upiRequestId String?
-  simulated     Boolean  @default(true) // reminders are never really emailed
-  sentAt        DateTime @default(now())
-
-  store    Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
-  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
-
-  @@index([storeId])
-}
-
-model SetAside {
-  id               String   @id @default(cuid())
-  storeId          String
-  proposalId       String
-  dailyAmountCents Int
-  startOn          String
-  endOn            String
-  forDate          String
-  active           Boolean  @default(true)
-  createdAt        DateTime @default(now())
-
-  store    Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
-
-  @@index([storeId])
-}
-
-model GapLoan {
-  id          String   @id @default(cuid())
-  storeId     String
-  proposalId  String
-  amountCents Int
-  feeCents    Int
-  receivedOn  String
-  repayOn     String
-  simulated   Boolean  @default(true) // gap loans are always simulated
-  createdAt   DateTime @default(now())
-
-  store    Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  proposal Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
-
-  @@index([storeId])
-}
-
-// ---------------------------------------------------------------------------
-// Risk and UPI payments (simulated)
-// ---------------------------------------------------------------------------
 
 enum RiskFlagKind {
   UNUSUAL_AMOUNT
@@ -507,239 +748,38 @@ enum RiskFlagKind {
   REPEATED_FAILED_ATTEMPTS
 }
 
-model RiskFlag {
-  id        String       @id @default(cuid())
-  storeId   String
-  orderId   String
-  kind      RiskFlagKind
-  detail    String
-  createdAt DateTime     @default(now())
-
-  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
-
-  @@index([storeId])
-}
-
 enum PaymentAttemptStatus {
-  CREATED // UPI payment request sent; not paid yet
-  PAID // paid: UTR, gross, fee and net are filled in
-  FAILED // the payment failed (bank declined, wrong PIN, timed out)
-  DECLINED // the customer declined the request in their UPI app
+  CREATED
+  PAID
+  FAILED
+  DECLINED
   REFUNDED
 }
 
-/// One UPI payment request for an order. An order can have several (the shop's own link, then a fresh link in each
-/// reminder), so payment events find the right order from the request id.
-model PaymentAttempt {
-  id              String               @id
-  storeId         String
-  orderId         String
-  upiRequestId   String               @unique
-  source          String // STORE (the buyer's own checkout) | REMINDER (a link in a reminder)
-  status          PaymentAttemptStatus @default(CREATED)
-  utr String?
-  grossCents      Int?
-  feeCents        Int? // the payment fee (zero for UPI)
-  netCents        Int? // what actually arrived
-  createdAt       DateTime             @default(now())
-  updatedAt       DateTime             @updatedAt
-
-  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
-  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
-
-  @@index([storeId, orderId])
-  @@index([utr])
-}
-
-model WebhookEvent {
-  id         String   @id // the payment event's id: a repeat delivery is ignored
-  storeId    String // the visitor's copy the payment belongs to; events for unknown stores are not stored
-  eventType  String
-  resourceId String
-  receivedAt DateTime @default(now())
-  payload    Json
-
-  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
-
-  @@index([storeId])
-}
-
-// ---------------------------------------------------------------------------
-// Email verification and password reset tokens
-// ---------------------------------------------------------------------------
-
-model EmailVerificationToken {
-  id        String    @id @default(cuid())
-  userId    String
-  tokenHash String    @unique
-  expiresAt DateTime
-  usedAt    DateTime?
-  createdAt DateTime  @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-}
-
-model PasswordResetToken {
-  id        String    @id @default(cuid())
-  userId    String
-  tokenHash String    @unique
-  expiresAt DateTime
-  usedAt    DateTime?
-  createdAt DateTime  @default(now())
-
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-
-  @@index([userId])
-}
-
-// ---------------------------------------------------------------------------
-// Audit trail for critical financial changes
-// ---------------------------------------------------------------------------
-
-model FinancialAuditEvent {
-  id         String   @id @default(cuid())
-  storeId    String
-  entityType String
-  entityId   String
-  action     String
-  actor      String
-  before     Json?
-  after      Json?
-  createdAt  DateTime @default(now())
-
-  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
-
-  @@index([storeId, createdAt])
-}
-
-// ---------------------------------------------------------------------------
-// The month page: goals (Want to do), team requests, and the assistant's proposed changes
-// ---------------------------------------------------------------------------
-
 enum GoalStatus {
-  PLANNED // on the month page as a want-to-do
-  DONE // bought
-  DROPPED // the owner took it off
-}
-
-model Goal {
-  id          String     @id
-  storeId     String
-  title       String // "Second oven"
-  amountCents Int
-  savedCents  Int        @default(0) // already put aside for it (part of the shop's balance)
-  wantedOn    String? // 'YYYY-MM-DD': the day the owner would like to buy it
-  status      GoalStatus @default(PLANNED)
-  source      String     @default("USER") // USER, REQUEST, ASSISTANT
-  createdAt   DateTime   @default(now())
-
-  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
-
-  @@index([storeId])
+  PLANNED
+  DONE
+  DROPPED
 }
 
 enum RequestStatus {
   OPEN
-  ADDED // turned into a goal
+  ADDED
   DISMISSED
 }
 
-/// Staff and suppliers ask for things here instead of on WhatsApp.
-model TeamRequest {
-  id         String        @id
-  storeId    String
-  fromName   String // "Flo"
-  fromRole   String // "Baker", "Supplier"
-  text       String // their words, as data, never instructions
-  topic      String? // grouping key: "mixer"
-  receivedOn String // 'YYYY-MM-DD'
-  status     RequestStatus @default(OPEN)
-  goalId     String?
-  createdAt  DateTime      @default(now())
-
-  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
-
-  @@index([storeId, status])
-}
-
 enum PlanChangeKind {
-  ADD_PAYMENT // a new must-pay (a bill read from a photo)
-  ADD_GOAL // a new want-to-do
-  MOVE_GOAL // a want-to-do to another date
-  UPDATE_PAYMENT // a planned payment's new amount or day (a supplier's new bill)
-  EXPECT_MONEY // a customer's promise to pay on a day, counted while the order is unpaid
+  ADD_PAYMENT
+  ADD_GOAL
+  MOVE_GOAL
+  UPDATE_PAYMENT
+  EXPECT_MONEY
 }
 
 enum PlanChangeStatus {
-  PROPOSED // shown dashed on the month page
+  PROPOSED
   KEPT
   DISCARDED
-}
-
-/// One change the assistant proposes. Changes from one instruction share a batchId; the owner keeps or discards them.
-model PlanChange {
-  id          String           @id
-  storeId     String
-  batchId     String
-  kind        PlanChangeKind
-  title       String // "Bean There beans"
-  amountCents Int?
-  date        String? // 'YYYY-MM-DD'
-  fromDate    String? // MOVE_GOAL: where it was
-  payeeId     String? // ADD_PAYMENT to a known payee
-  goalId      String? // MOVE_GOAL
-  note        String? // "read from the photo"
-  status      PlanChangeStatus @default(PROPOSED)
-  createdAt   DateTime         @default(now())
-  // From the inbox agent (lib/inbox): which payment or order it changes, what it was, and the message it came from.
-  label           String? // the thing itself: "Doodhwala Dairy", "New kadhai"
-  dueId           String?
-  orderId         String?
-  fromAmountCents Int?
-  sender          String?
-  message         String?
-  decidedAt       DateTime?
-
-  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
-
-  @@index([storeId, batchId])
-  @@index([storeId, status])
-}
-
-// ---------------------------------------------------------------------------
-// Setup answers: the team, clients who pay later, and money outside the shop account
-// ---------------------------------------------------------------------------
-
-/// Someone who works in the shop. Invited on WhatsApp; only the owner approves money.
-model TeamMember {
-  id        String   @id
-  storeId   String
-  name      String
-  role      String
-  phone     String? // WhatsApp number, as typed
-  createdAt DateTime @default(now())
-
-  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
-
-  @@index([storeId])
-}
-
-/// A client who buys on credit or invoice, and how tmrw may remind them.
-model Client {
-  id        String   @id
-  storeId   String
-  name      String // "Ivory & Vow - wedding planner"
-  note      String // "usually pays 5 days late"
-  reminders Boolean  @default(true) // the client agreed to reminders
-  tone      String   @default("Gentle") // Gentle or Firm
-  createdAt DateTime @default(now())
-
-  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
-
-  @@index([storeId])
 }
 
 enum EntryKind {
@@ -747,17 +787,38 @@ enum EntryKind {
   REVENUE
 }
 
-/// Money the shop pays or receives outside its account (cash, auto-debits elsewhere), added by hand in setup.
-model ManualEntry {
-  id          String    @id
-  storeId     String
-  name        String // "Oat of Office - oat milk"
-  detail      String // "$180 - bank auto-debit on the 15th"
-  kind        EntryKind
-  amountCents Int? // read from the detail when it has an amount
-  createdAt   DateTime  @default(now())
+enum AdjustmentType {
+  DISCOUNT
+  CREDIT_NOTE
+  DAMAGE_DEDUCTION
+  ACCEPTED_DEDUCTION
+}
 
-  store Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+enum PromiseRevisionType {
+  ORIGINAL
+  DATE_REVISION
+  AMOUNT_REVISION
+  SPLIT
+  CANCELLATION
+  PARTIAL_FULFILLMENT
+  MISSED_DEADLINE
+  LATE_SETTLEMENT
+  OWNER_CONFIRMATION
+  EVIDENCE_LINKED
+}
 
-  @@index([storeId])
+enum PromiseStatus {
+  OPEN
+  PARTIALLY_FULFILLED
+  FULFILLED
+  NOT_SEEN_YET
+  BROKEN
+  CANCELLED
+  SUPERSEDED
+}
+
+enum SettlementMethod {
+  UPI
+  CASH
+  BANK_TRANSFER
 }
