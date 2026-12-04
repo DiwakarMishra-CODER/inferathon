@@ -17,6 +17,7 @@ export const PRIMARY_NAV: NavItem[] = [
 export const SECONDARY_NAV: NavItem[] = [
   { href: "/ask", label: "Ask Co-pilot", icon: "ask", description: "AI cash queries with tools" },
   { href: "/receipts", label: "Receipts", icon: "receipts", description: "Audit trail & guard logs" },
+  { href: "/promises", label: "Promises", icon: "promises", description: "Promise memory & commitments" },
   { href: "/data", label: "Financial Data", icon: "receipts", description: "Enter, import and correct records" },
   { href: "/onboarding", label: "Merchant Setup", icon: "setup", description: "Real store onboarding" },
   { href: "/settings", label: "Settings", icon: "settings", description: "Store rules & limits" },
