@@ -187,6 +187,7 @@ Names carry meaning (suppliers say what they sell); no real brands for suppliers
    reminder outbox, moved payment dates.
 7. **Simulated UPI only.** No real payment provider, bank or UPI app. Money is only ever "sent" to UPI IDs ending
    in `@sim`, which can't be a real person's.
+8. **Synthetic data only.** All business data is synthetic. No real customer data. Never contact real customers or move real money.
 
 ---
 
