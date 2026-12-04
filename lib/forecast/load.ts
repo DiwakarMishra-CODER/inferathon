@@ -4,7 +4,7 @@ import { buildDemoSeed, ensureStore, type DemoSeed } from "@/lib/demo";
 import { addDays } from "@/lib/shared/dates";
 import { getDb, isDatabaseConfigured } from "@/lib/shared/db";
 import { typicalOrderCents } from "@/lib/shared/risk";
-import { forecastFrom, inputFromRows, type PendingOrder, type StoreRows } from "./engine";
+import { deduplicatePromises, forecastFrom, inputFromRows, type PendingOrder, type StoreRows } from "./engine";
 
 /**
  * Reads one store's rows for the forecast. Seven small queries in parallel, memoised for the length of one
@@ -41,7 +41,7 @@ export async function readStoreRows(storeId: StoreId, today: IsoDate, retried = 
     }),
     db.order.findMany({ where: { storeId, status: "PAID" }, select: { totalCents: true } }),
     db.proposal.findMany({ where: { storeId, type: "HOLD_ORDER", status: "OWNER_REJECTED" }, select: { targetId: true } }),
-    db.planChange.findMany({ where: { storeId, kind: "EXPECT_MONEY", status: "KEPT" }, select: { orderId: true, date: true, amountCents: true } }),
+    db.planChange.findMany({ where: { storeId, kind: "EXPECT_MONEY", status: "KEPT" }, select: { orderId: true, date: true, amountCents: true, createdAt: true }, orderBy: { createdAt: "asc" } }),
   ]);
   if (!store) {
     // A new visitor's first page renders alongside the layout that creates their copy, so it may not exist yet.
@@ -56,7 +56,7 @@ export async function readStoreRows(storeId: StoreId, today: IsoDate, retried = 
   const unpaid = promisedIds.length
     ? new Set((await db.order.findMany({ where: { storeId, id: { in: promisedIds }, status: { in: ["ABANDONED", "FAILED", "PENDING"] } }, select: { id: true } })).map((o) => o.id))
     : new Set<string>();
-  const promises = promised.flatMap((p) => (p.orderId && p.date && p.amountCents && unpaid.has(p.orderId) ? [{ orderId: p.orderId, date: p.date, amountCents: p.amountCents }] : []));
+  const promises = deduplicatePromises(promised.flatMap((p) => (p.orderId && p.date && p.amountCents && unpaid.has(p.orderId) ? [{ orderId: p.orderId, date: p.date, amountCents: p.amountCents }] : [])));
   return {
     store,
     ledger,

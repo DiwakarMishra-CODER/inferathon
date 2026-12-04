@@ -212,6 +212,21 @@ export interface ForecastInput {
 
 const LEDGER_KIND: Record<string, PayeeKind> = { SUPPLIER: "SUPPLIER", BILL: "BILL", OWNER_TRANSFER: "OWNER_TRANSFER", LOAN_REPAYMENT: "LOAN" };
 
+/**
+ * Two kept promises for the same order must not both be counted. Keep only the latest one per order
+ * (by date, then by creation order: the one appearing later in the array wins on a tie).
+ */
+export function deduplicatePromises<T extends { orderId: string; date: string; amountCents: number }>(
+  promises: readonly T[],
+): T[] {
+  const latest = new Map<string, T>();
+  for (const p of promises) {
+    const existing = latest.get(p.orderId);
+    if (!existing || p.date >= existing.date) latest.set(p.orderId, p);
+  }
+  return [...latest.values()];
+}
+
 /** Turns a store's rows into the forecast's inputs. */
 export function inputFromRows(rows: StoreRows, storeId: StoreId, today: IsoDate): ForecastInput {
   const payees = new Map(rows.payees.map((p) => [p.id, p]));
@@ -284,7 +299,12 @@ export function inputFromRows(rows: StoreRows, storeId: StoreId, today: IsoDate)
     if (risky) heldToday += o.netCents;
     else addIn(today, o.netCents);
   }
-  for (const p of rows.promises ?? []) {
+  /**
+   * Two kept promises for the same order must not both be counted. Keep only the latest one per order
+   * (by date, then by creation order: the one appearing later in the array wins on a tie).
+   */
+  const deduped = deduplicatePromises(rows.promises ?? []);
+  for (const p of deduped) {
     if (p.date >= today && p.date <= lastDay) addIn(p.date, p.amountCents);
   }
   const historyStart = rows.store.openingBalanceOn;

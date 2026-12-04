@@ -5,6 +5,7 @@ import { getDb, isDatabaseConfigured } from "@/lib/shared/db";
 import { formatDay } from "@/lib/shared/dates";
 import { formatRupees } from "@/lib/shared/money";
 import { loadInboxContext, type InboxContext } from "./context";
+import { deduplicatePromises } from "@/lib/forecast";
 
 /**
  * Keep or discard: what the inbox agent proposed, saved as a PlanChange, and applied only when the owner keeps it.
@@ -183,11 +184,12 @@ export async function discardChange(storeId: StoreId, changeId: string): Promise
 export async function listCountedPromises(storeId: StoreId, today: IsoDate): Promise<{ sender: string; amountCents: Cents; date: IsoDate }[]> {
   if (!isDatabaseConfigured()) return [];
   const db = getDb();
-  const kept = await db.planChange.findMany({ where: { storeId, kind: "EXPECT_MONEY", status: "KEPT", date: { gte: today } }, orderBy: { date: "asc" } });
+  const kept = await db.planChange.findMany({ where: { storeId, kind: "EXPECT_MONEY", status: "KEPT", date: { gte: today } }, orderBy: { createdAt: "asc" } });
   const ids = kept.map((k) => k.orderId).filter((x): x is string => x !== null);
   if (ids.length === 0) return [];
   const unpaid = new Set((await db.order.findMany({ where: { storeId, id: { in: ids }, status: { in: ["ABANDONED", "FAILED", "PENDING"] } }, select: { id: true } })).map((o) => o.id));
-  return kept.flatMap((k) => (k.orderId && unpaid.has(k.orderId) && k.amountCents && k.date ? [{ sender: k.sender ?? "A customer", amountCents: k.amountCents, date: k.date }] : []));
+  const rows = kept.flatMap((k) => (k.orderId && unpaid.has(k.orderId) && k.amountCents && k.date ? [{ sender: k.sender ?? "A customer", amountCents: k.amountCents, date: k.date, orderId: k.orderId }] : []));
+  return deduplicatePromises(rows).map((r) => ({ sender: r.sender, amountCents: r.amountCents, date: r.date }));
 }
 
 /** What the inbox proposed, newest first: waiting, kept and discarded. Empty without a database. */

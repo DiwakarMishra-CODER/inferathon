@@ -34,6 +34,7 @@ export { buildHeadline } from "./headline";
 export { yourFix, yourForecast, warningZoneFor, type YourFix, type YourNumbers, type YourPayment, type YourForecast } from "./yours";
 export type { DemoScenario } from "./load";
 export type { Adjustment } from "./engine";
+export { deduplicatePromises } from "./engine";
 export { ordinal, type MonthChip, type MonthDay, type MonthGoal, type MonthOwed, type MonthPlan, type MustPayItem, type TodayPanel, type WantToDoItem } from "./month";
 export type { PatternEvidence, RecentPayment } from "./history";
 
