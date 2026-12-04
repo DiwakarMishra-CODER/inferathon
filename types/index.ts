@@ -16,6 +16,83 @@
 export type Cents = number;
 /** A business date, 'YYYY-MM-DD', in the store's time zone. */
 export type IsoDate = string;
+
+// ---------------------------------------------------------------------------
+// Promise Memory (lib/promises)
+// ---------------------------------------------------------------------------
+
+export type PromiseStatus = "OPEN" | "PARTIALLY_FULFILLED" | "FULFILLED" | "NOT_SEEN_YET" | "BROKEN" | "CANCELLED" | "SUPERSEDED";
+
+export type PromiseRevisionType = "ORIGINAL" | "DATE_REVISION" | "AMOUNT_REVISION" | "SPLIT" | "CANCELLATION" | "PARTIAL_FULFILLMENT" | "MISSED_DEADLINE" | "LATE_SETTLEMENT" | "OWNER_CONFIRMATION" | "EVIDENCE_LINKED";
+
+export interface PromiseRecord {
+  id: string;
+  storeId: StoreId;
+  counterpartyId: string | null;
+  counterpartyName: string;
+  counterpartyType: "CUSTOMER" | "SUPPLIER" | "STAFF";
+  obligationId: string | null;
+  obligationType: "ORDER" | "DUE" | null;
+  promisedAmountCents: Cents;
+  promisedDate: IsoDate;
+  status: PromiseStatus;
+  version: number;
+  sourceEvidence: string | null;
+  sourceType: "INBOX" | "MANUAL" | "SYSTEM";
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PromiseRevision {
+  id: string;
+  promiseId: string;
+  storeId: StoreId;
+  revisionType: PromiseRevisionType;
+  previousAmountCents: Cents | null;
+  newAmountCents: Cents | null;
+  previousDate: IsoDate | null;
+  newDate: IsoDate | null;
+  reason: string | null;
+  evidence: string | null;
+  createdAt: string;
+}
+
+export interface SettlementRecord {
+  id: string;
+  storeId: StoreId;
+  amountCents: Cents;
+  method: "UPI" | "CASH" | "BANK_TRANSFER";
+  transactionRef: string | null;
+  sourceType: string;
+  verified: boolean;
+  evidence: string | null;
+  occurredOn: IsoDate;
+  createdAt: string;
+}
+
+export interface SettlementAllocationRecord {
+  id: string;
+  storeId: StoreId;
+  settlementId: string;
+  promiseId: string | null;
+  obligationId: string | null;
+  obligationType: "ORDER" | "DUE" | null;
+  amountCents: Cents;
+  createdAt: string;
+}
+
+export interface FinancialAdjustmentRecord {
+  id: string;
+  storeId: StoreId;
+  type: "DISCOUNT" | "CREDIT_NOTE" | "DAMAGE_DEDUCTION" | "ACCEPTED_DEDUCTION";
+  amountCents: Cents;
+  obligationId: string | null;
+  obligationType: "ORDER" | "DUE" | null;
+  reason: string;
+  approvedBy: string;
+  approvedAt: string;
+  createdAt: string;
+}
 /** An ISO 8601 timestamp with offset, e.g. '2026-11-05T10:42:00-05:00'. */
 export type IsoDateTime = string;
 /** One visitor's private copy of the demo store, e.g. 'st_3f9c2a71b0d4'. */
