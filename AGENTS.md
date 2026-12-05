@@ -560,6 +560,9 @@ Hosting, hidden inbox test set, demo video/slides, WhatsApp order -> real `Order
 ### Blocked
 Live SIE and Gemini verification (missing `SIE_API_KEY` / `GOOGLE_GENERATIVE_AI_API_KEY`); hosted deployment (no Supabase/Render project yet); official brief/scoring update (Sat 5 Dec briefs not yet read).
 
+### Deployment safety
+Automatic deployment is disabled in `render.yaml` (`autoDeployTrigger: 'off'`). Database migrations and any release remain manual until final Task 4 verification. Pushing to `main` runs CI only; it does not deploy or migrate a remote database.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know

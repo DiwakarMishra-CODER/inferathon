@@ -12,7 +12,7 @@ services:
     preDeployCommand: npm run db:migrate
     startCommand: npm start
     healthCheckPath: /api/health
-    autoDeploy: true
+    autoDeployTrigger: 'off'
     envVars:
       - key: NODE_VERSION
         value: "22"
