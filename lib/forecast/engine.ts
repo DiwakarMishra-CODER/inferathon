@@ -622,10 +622,22 @@ export function adjustmentsFor(proposal: ActionProposal, today: IsoDate): Adjust
     case "SEND_REMINDER":
     case "HOLD_ORDER":
       return [];
+    default:
+      return [];
   }
 }
 
 /** "Can I afford ₹X on <date>?": the forecast with ₹X more going out that day. Affordable when no day from then on ends short. */
+/** Counterfactual: the forecast inputs as they would be if this promise's money arrived (as EXTRA_IN). */
+export function counterfactual(
+  input: ForecastInput,
+  promise: { date?: IsoDate; promisedDate?: IsoDate; amountCents?: Cents; promisedAmountCents?: Cents; dueOn?: IsoDate; amount?: Cents },
+): ForecastInput {
+  const d = (promise?.date ?? promise?.promisedDate ?? promise?.dueOn) as IsoDate;
+  const a = (promise?.amountCents ?? promise?.promisedAmountCents ?? promise?.amount) as Cents;
+  return withAdjustments(input, [{ kind: "EXTRA_IN", date: d, amountCents: a }]);
+}
+
 export function affordability(input: ForecastInput, amountCents: Cents, date: IsoDate): AffordabilityCheck {
   assertCents(amountCents, "amountCents");
   if (amountCents <= 0) throw new RangeError("The amount must be more than ₹0.");

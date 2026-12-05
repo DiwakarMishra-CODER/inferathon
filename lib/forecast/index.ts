@@ -27,6 +27,7 @@ import {
 } from "./engine";
 import { demoScenarioRows, loadStoreRows, readStoreRows, type DemoScenario } from "./load";
 import { monthPlanFrom, type MonthGoal, type MonthOwed, type MonthPlan } from "./month";
+
 import { buildDemoSeed } from "@/lib/demo";
 import { isDatabaseConfigured } from "@/lib/shared/db";
 
@@ -34,7 +35,8 @@ export { buildHeadline } from "./headline";
 export { yourFix, yourForecast, warningZoneFor, type YourFix, type YourNumbers, type YourPayment, type YourForecast } from "./yours";
 export type { DemoScenario } from "./load";
 export type { Adjustment } from "./engine";
-export { deduplicatePromises } from "./engine";
+export { deduplicatePromises, counterfactual } from "./engine";
+export { promiseImpact, type PromiseImpact } from "./impact";
 export { ordinal, type MonthChip, type MonthDay, type MonthGoal, type MonthOwed, type MonthPlan, type MustPayItem, type TodayPanel, type WantToDoItem } from "./month";
 export type { PatternEvidence, RecentPayment } from "./history";
 
