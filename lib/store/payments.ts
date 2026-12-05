@@ -4,6 +4,7 @@ import type { Cents, StoreId, UpiPayment } from "@/types";
 import { realNow, today } from "@/lib/shared/clock";
 import { getDb } from "@/lib/shared/db";
 import { afterDeclined, afterFailed, afterPaid, afterRefunded, type PaymentState } from "./transitions";
+import { recordSettlement, allocateSettlement } from "@/lib/promises";
 
 /**
  * Payment records: each UPI payment request for an order, what it did to the order, and the money in the ledger.
@@ -184,10 +185,11 @@ export async function applyPaymentEvent(event: PaymentEvent, payload: unknown): 
   if (!storeId || !(await db.store.count({ where: { id: storeId } }))) return { result: "ignored" };
   const resourceId = event.kind === "PAYMENT_SUCCESS" ? event.payment.utr : event.kind === "REFUND_SUCCESS" ? event.refundId : event.upiRequestId;
 
+  let applied: "applied" | "duplicate";
   try {
-    return await db.$transaction(async (tx) => {
+    const r = await db.$transaction(async (tx) => {
       await tx.webhookEvent.create({ data: { id: event.eventId, storeId, eventType: event.eventType, resourceId, payload: JSON.parse(JSON.stringify(payload)) as Prisma.InputJsonValue } });
-      if (!where || !found || found.storeId !== storeId) return { result: "applied" as const };
+      if (!where || !found || found.storeId !== storeId) return "applied" as const;
       await transition(
         where,
         (s) => {
@@ -204,10 +206,36 @@ export async function applyPaymentEvent(event: PaymentEvent, payload: unknown): 
         },
         tx,
       );
-      return { result: "applied" as const };
+      return "applied" as const;
     }, TX);
+    applied = r;
   } catch (error) {
     if (isUnique(error)) return { result: "duplicate" };
     throw error;
   }
+
+  // Record a settlement (and allocate it to any promise for this order) once the payment event is recorded.
+  if (applied === "applied" && event.kind === "PAYMENT_SUCCESS" && found && found.storeId === storeId) {
+    const settlementId = await recordSettlement({
+      storeId,
+      amountCents: event.payment.netCents,
+      method: "UPI",
+      transactionRef: event.payment.utr,
+      sourceType: "UPI_CALLBACK",
+      verified: true,
+      evidence: `upiRequestId=${event.upiRequestId}`,
+      occurredOn: today(),
+    });
+    const promise = await db.promise.findFirst({ where: { storeId, obligationId: found.orderId, obligationType: "ORDER" }, orderBy: { createdAt: "desc" } });
+    if (promise) {
+      const already = await db.settlementAllocation.aggregate({ where: { storeId, promiseId: promise.id }, _sum: { amountCents: true } });
+      const outstanding = promise.promisedAmountCents - (already._sum.amountCents ?? 0);
+      const allocAmount = Math.min(event.payment.netCents, outstanding);
+      if (allocAmount > 0) {
+        await allocateSettlement({ storeId, settlementId, allocations: [{ promiseId: promise.id, amountCents: allocAmount }] });
+      }
+    }
+  }
+
+  return { result: applied };
 }

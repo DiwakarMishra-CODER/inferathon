@@ -285,7 +285,8 @@ export type ActionType =
   | "GAP_LOAN"
   | "PAY_SUPPLIER"
   | "REFUND"
-  | "HOLD_ORDER";
+  | "HOLD_ORDER"
+  | "ASK_SUPPLIER";
 
 export interface ActionParamsMap {
   SEND_REMINDER: { orderId: string; customerId: string; channel: "SIMULATED_OUTBOX" };
@@ -295,6 +296,7 @@ export interface ActionParamsMap {
   PAY_SUPPLIER: { payeeId: string; dueId: string | null };
   REFUND: { orderId: string; utr: string | null };
   HOLD_ORDER: { orderId: string; riskFlagIds: string[] };
+  ASK_SUPPLIER: { payeeId: string; dueId: string | null; message: string };
 }
 
 export type Proposer =
@@ -396,6 +398,8 @@ export interface InboxItem {
 // ---------------------------------------------------------------------------
 // Recovery (lib/recovery, Person 3)
 // ---------------------------------------------------------------------------
+export type RecoveryActionStatus = "PROPOSED" | "APPROVED" | "WAITING" | "ACCEPTED" | "REFUSED" | "EXPIRED" | "DONE";
+
 
 export interface RecoveryCandidate {
   orderId: string;
@@ -626,4 +630,21 @@ export interface InboxChange {
   sender: string | null;
   message: string | null;
   createdAt: IsoDateTime;
+}
+
+// ---------------------------------------------------------------------------
+// Evidence retrieval (lib/search): stored embeddings of messages and notes
+// ---------------------------------------------------------------------------
+export interface MessageEmbedding {
+  id: string;
+  storeId: StoreId;
+  demoRunId: string | null;
+  sourceKind: string;
+  sourceId: string;
+  counterpartyId: string | null;
+  counterpartyKind: string | null;
+  text: string;
+  embedding: number[];
+  model: string;
+  createdAt: string;
 }

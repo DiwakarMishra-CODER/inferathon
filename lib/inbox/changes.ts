@@ -6,6 +6,7 @@ import { formatDay } from "@/lib/shared/dates";
 import { formatRupees } from "@/lib/shared/money";
 import { loadInboxContext, type InboxContext } from "./context";
 import { deduplicatePromises } from "@/lib/forecast";
+import { createPromise } from "@/lib/promises";
 
 /**
  * Keep or discard: what the inbox agent proposed, saved as a PlanChange, and applied only when the owner keeps it.
@@ -161,6 +162,26 @@ export async function keepChange(storeId: StoreId, changeId: string): Promise<De
     if (error instanceof AlreadyDecided) return { ok: false, message: "Already decided." };
     throw error;
   }
+
+  // A kept promise is the authoritative commitment: create the Promise record in addition to the PlanChange audit trail.
+  if (change.kind === "EXPECT_MONEY" && change.orderId && change.amountCents !== null && change.date) {
+    const order = await db.order.findFirst({ where: { id: change.orderId, storeId }, include: { customer: { select: { id: true, name: true } } } });
+    if (order) {
+      await createPromise({
+        storeId,
+        counterpartyId: order.customer.id,
+        counterpartyName: order.customer.name,
+        counterpartyType: "CUSTOMER",
+        obligationId: order.id,
+        obligationType: "ORDER",
+        promisedAmountCents: change.amountCents,
+        promisedDate: change.date,
+        sourceEvidence: source,
+        sourceType: "INBOX",
+      });
+    }
+  }
+
   return { ok: true, message: check.summary };
 }
 

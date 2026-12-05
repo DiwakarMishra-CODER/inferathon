@@ -61,6 +61,8 @@ model Store {
   requests                TeamRequest[]
   memberships             UserStore[]
   webhookEvents           WebhookEvent[]
+  messageEmbeddings       MessageEmbedding[]
+  monitorRuns             MonitorRun[]
 
   @@index([lastSeenAt])
 }
@@ -723,6 +725,7 @@ enum ActionType {
   PAY_SUPPLIER
   REFUND
   HOLD_ORDER
+  ASK_SUPPLIER
 }
 
 enum ProposalStatus {
@@ -821,4 +824,55 @@ enum SettlementMethod {
   UPI
   CASH
   BANK_TRANSFER
+}
+
+model MonitorRun {
+  id          String             @id @default(cuid())
+  storeId     String
+  demoRunId   String
+  runType     MonitorRunType
+  eventId     String?
+  status      MonitorRunStatus   @default(STARTED)
+  leaseToken  String?
+  leaseExpiry DateTime?
+  workerId    String?
+  retryCount  Int                @default(0)
+  startedAt   DateTime           @default(now())
+  completedAt DateTime?
+  error       String?
+  store       Store              @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, eventId])
+  @@index([storeId, demoRunId])
+}
+
+enum MonitorRunType {
+  SCHEDULED
+  EVENT
+}
+
+enum MonitorRunStatus {
+  STARTED
+  DONE
+  FAILED
+}
+
+
+model MessageEmbedding {
+  id               String   @id @default(cuid())
+  storeId          String
+  demoRunId        String?
+  sourceKind       String
+  sourceId         String
+  counterpartyId   String?
+  counterpartyKind String?
+  text             String
+  embedding        Float[]
+  model            String
+  createdAt        DateTime @default(now())
+  store            Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId])
+  @@index([storeId, sourceKind])
+  @@index([storeId, sourceId])
 }
