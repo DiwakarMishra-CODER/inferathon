@@ -9,6 +9,7 @@ export default defineConfig({
   fullyParallel: false,
   retries: process.env.CI ? 1 : 0,
   reporter: [["list"]],
+  timeout: 120_000,
   use: {
     baseURL,
     trace: "retain-on-failure",

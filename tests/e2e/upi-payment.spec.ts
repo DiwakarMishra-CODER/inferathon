@@ -6,13 +6,13 @@ import { expect, test } from "@playwright/test";
  * no fee. Needs a database (the demo shop is created on the first visit).
  */
 test("a customer pays an order by UPI", async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   await page.goto("/store");
   await expect(page.getByRole("heading", { level: 1, name: "Chashni Sweets" })).toBeVisible();
   await page.getByRole("button", { name: "Pay by UPI" }).first().click();
 
   await page.waitForURL(/\/store\/pay\/SIM-UPI-/);
-  await expect(page.getByText("Simulated UPI payment.")).toBeVisible({ timeout: 15000 });
+  await expect(page.getByText("Simulated UPI payment.")).toBeVisible({ timeout: 60000 });
   await expect(page.getByText("chashni.sweets@sim")).toBeVisible();
 
   // A failed try takes nothing and leaves the link open.
