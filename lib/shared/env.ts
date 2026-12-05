@@ -20,6 +20,9 @@ const envSchema = z.object({
   SIE_API_KEY: z.string().min(1).optional(),
   SIE_BASE_URL: z.string().url().optional(),
 
+  /** Secret for protecting the cron monitor endpoint. */
+  CRON_SECRET: z.string().min(1).optional(),
+
   /** Set by Next.js and Node. */
   NODE_ENV: z.enum(["development", "production", "test"]).optional(),
 
