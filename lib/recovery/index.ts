@@ -75,6 +75,36 @@ export async function proposeReminder(storeId: StoreId, orderId: string): Promis
   };
 }
 
+/** An ASK_SUPPLIER proposal for one payee: asks for more time, without moving the due date. */
+export async function proposeAskSupplier(
+  storeId: StoreId,
+  payeeId: string,
+  dueId: string | null = null,
+  message?: string,
+): Promise<ActionProposal> {
+  const db = getDb();
+  const payee = await db.payee.findFirst({ where: { id: payeeId, storeId } });
+  if (!payee) throw new Error(`Payee ${payeeId} isn't in store ${storeId}.`);
+  const due = dueId ? await db.due.findFirst({ where: { id: dueId, storeId } }) : null;
+  const amountCents = due?.amountCents ?? payee.typicalAmountCents;
+  const { idempotencyKey, sequence } = await nextProposalKey(storeId, "ASK_SUPPLIER", payee.id);
+  const body = message ?? `Namaste ${payee.name}, could we pay a few days later? Thank you.`;
+  return {
+    id: `prop_${randomUUID()}`,
+    storeId,
+    type: "ASK_SUPPLIER",
+    target: { kind: "PAYEE", id: payee.id, label: payee.name },
+    amountCents,
+    proposedBy: { kind: "AGENT", agent: "RECOVERY" },
+    idempotencyKey,
+    sequence,
+    draftText: body,
+    params: { payeeId: payee.id, dueId, message: body },
+    createdAt: nowIso(),
+    demoDate: today(),
+  };
+}
+
 /**
  * The agent's round: one first reminder for every unpaid order that is due that hasn't had one proposed yet, each sent to
  * the Guard. Runs when the owner opens Approvals. Safe to run again: orders already handled are skipped, and a repeat

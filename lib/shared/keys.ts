@@ -10,7 +10,7 @@ export async function nextProposalKey(storeId: StoreId, type: ActionType, target
   const db = getDb();
   const [store, executed] = await Promise.all([
     db.store.findUnique({ where: { id: storeId }, select: { demoRunId: true } }),
-    db.proposal.count({ where: { storeId, type, targetId, status: "EXECUTED" } }),
+    db.proposal.count({ where: { storeId, type: type as never, targetId, status: "EXECUTED" } }),
   ]);
   if (!store) throw new Error(`Store ${storeId} has no data yet.`);
   const sequence = executed + 1;

@@ -178,6 +178,25 @@ export function createExecutor(db: PrismaClient) {
     return { detail: `Refunded ${formatCents(p.amountCents)} for order #${order.number} by UPI (simulated).`, paymentIds: [utr, refundId] };
   }
 
+  async function askSupplier(p: Proposal<"ASK_SUPPLIER">): Promise<ExecutionResult> {
+    const payee = await db.payee.findFirst({ where: { id: p.params.payeeId, storeId: p.storeId } });
+    if (!payee) throw new ExecutionError("That supplier isn't there any more, so nothing was asked.");
+    await db.outboxMessage.create({
+      data: {
+        storeId: p.storeId,
+        proposalId: p.id,
+        orderId: p.params.dueId ?? p.params.payeeId,
+        to: payee.name,
+        subject: `Message to ${payee.name}`,
+        body: p.params.message,
+        checkoutUrl: "",
+        upiRequestId: null,
+        simulated: true,
+      },
+    });
+    return { detail: `Asked ${payee.name} for more time (simulated). No payment date was changed.`, paymentIds: [] };
+  }
+
   async function hold(p: Proposal<"HOLD_ORDER">): Promise<ExecutionResult> {
     const order = await db.order.findFirst({ where: { id: p.params.orderId, storeId: p.storeId }, select: { number: true } });
     if (!order) throw new ExecutionError("That order isn't there any more, so nothing was held.");
@@ -199,6 +218,8 @@ export function createExecutor(db: PrismaClient) {
         return paySupplier(proposal);
       case "REFUND":
         return refund(proposal);
+      case "ASK_SUPPLIER":
+        return askSupplier(proposal);
       case "HOLD_ORDER":
         return hold(proposal);
     }

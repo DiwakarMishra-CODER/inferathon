@@ -19,6 +19,7 @@ const PARAMS = {
   PAY_SUPPLIER: z.object({ payeeId: z.string(), dueId: z.string().nullable() }),
   REFUND: z.object({ orderId: z.string(), utr: z.string().nullable() }),
   HOLD_ORDER: z.object({ orderId: z.string(), riskFlagIds: z.array(z.string()) }),
+  ASK_SUPPLIER: z.object({ payeeId: z.string(), dueId: z.string().nullable(), message: z.string() }),
 } as const;
 
 const RULES = z.array(
@@ -77,6 +78,8 @@ export function proposalFromRow(row: ProposalRow): ActionProposal {
       return { ...base, type: row.type, params: PARAMS.REFUND.parse(row.params) };
     case "HOLD_ORDER":
       return { ...base, type: row.type, params: PARAMS.HOLD_ORDER.parse(row.params) };
+    case "ASK_SUPPLIER":
+      return { ...base, type: "ASK_SUPPLIER" as never, params: PARAMS.ASK_SUPPLIER.parse(row.params) };
   }
 }
 
@@ -169,7 +172,7 @@ export function prismaGuardRepo(db: PrismaClient): GuardRepo {
               data: {
                 id: proposal.id,
                 storeId: proposal.storeId,
-                type: proposal.type,
+                type: proposal.type as never,
                 targetKind: proposal.target.kind,
                 targetId: proposal.target.id,
                 targetLabel: proposal.target.label,

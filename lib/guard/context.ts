@@ -113,13 +113,25 @@ export function contextLoader(db: PrismaClient) {
     const orderId = orderIdOf(proposal);
     const reminder = proposal.type === "SEND_REMINDER";
     const spending = (SPENDING_ACTIONS as readonly string[]).includes(proposal.type);
-    const [found, reminders, forecast, spent] = await Promise.all([
+    const supplierCount = proposal.type === "ASK_SUPPLIER"
+      ? (async () => {
+          try {
+            const since = new Date(realNow().getTime() - CONTACT_WINDOW_MS);
+            return await db.proposal.count({ where: { storeId: proposal.storeId, type: "ASK_SUPPLIER" as never, targetId: proposal.target.id, createdAt: { gte: since } } });
+          } catch (error) {
+            console.error("[guard] supplier message count failed:", error instanceof Error ? error.message : error);
+            return null;
+          }
+        })()
+      : Promise.resolve<number | null>(0);
+    const [found, reminders, forecast, spent, supplierMessages] = await Promise.all([
       orderId && ORDER_ACTIONS.includes(proposal.type) ? order(proposal.storeId, orderId) : Promise.resolve(null),
       reminder && orderId ? remindersLast48h(proposal.storeId, orderId) : Promise.resolve(0),
       FORECAST_ACTIONS.includes(proposal.type) ? forecastFacts(proposal) : Promise.resolve<ForecastFacts>({ kind: "NOT_NEEDED" }),
       spending ? spentLast7Days(proposal) : Promise.resolve(0),
+      supplierCount,
     ]);
     const upi: UpiFacts = reminder && found ? await checkUpi(found.upiRequestId, findAttempt) : { kind: "NOT_NEEDED" };
-    return { order: found, orderMissing: orderId !== null && found === null, upi, remindersLast48h: reminders, forecast, spentLast7DaysCents: spent };
+    return { order: found, orderMissing: orderId !== null && found === null, upi, remindersLast48h: reminders, supplierMessagesLast48h: supplierMessages, forecast, spentLast7DaysCents: spent };
   };
 }

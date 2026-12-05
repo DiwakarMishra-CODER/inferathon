@@ -49,6 +49,8 @@ export interface GuardContext {
   orderMissing: boolean;
   upi: UpiFacts;
   remindersLast48h: number | null;
+  /** Contact count in the last 48h for ASK_SUPPLIER (per payee). Optional for older callers. */
+  supplierMessagesLast48h?: number | null;
   /** Another proposal already uses this idempotency key. */
   duplicate: boolean | null;
   forecast: ForecastFacts;
@@ -73,12 +75,14 @@ const ACTION_NOUN: Record<ActionType, string> = {
   PAY_SUPPLIER: "paying a supplier",
   REFUND: "a refund",
   HOLD_ORDER: "a hold",
+  ASK_SUPPLIER: "asking a supplier",
 };
 
 const ALWAYS_ASK: Partial<Record<ActionType, string>> = {
   GAP_LOAN: "Loans always need your OK.",
   MOVE_PAYMENT: "Moving a payment always needs your OK.",
   REFUND: "Refunds always need your OK.",
+  ASK_SUPPLIER: "Asking a supplier always needs your OK.",
 };
 
 const SAFETY = "so it's stopped to be safe.";
@@ -120,8 +124,18 @@ export const RULES: readonly RuleDef[] = [
     id: "CONTACT_FREQUENCY",
     name: "Contact frequency",
     onFail: "BLOCK",
-    appliesTo: ["SEND_REMINDER"],
-    check: (_p, { order, remindersLast48h: sent }) => {
+    appliesTo: ["SEND_REMINDER", "ASK_SUPPLIER"],
+    check: (p, ctx) => {
+      if (p.type === "ASK_SUPPLIER") {
+        const raw = ctx.supplierMessagesLast48h !== undefined ? ctx.supplierMessagesLast48h : ctx.remindersLast48h;
+        const sent = raw === undefined ? 0 : raw;
+        if (sent === null) return ["FAIL", `Couldn't count recent messages to this supplier, ${SAFETY}`];
+        const who = p.target.label;
+        if (sent >= MAX_REMINDERS_48H) return ["FAIL", `${who} already got ${sent} messages in the last 48 hours.`];
+        if (sent === 0) return ["PASS", `No messages to ${who} in the last 48 hours.`];
+        return ["PASS", `1 message to ${who} in the last 48 hours. The most is ${MAX_REMINDERS_48H}.`];
+      }
+      const { order, remindersLast48h: sent } = ctx;
       if (!order || sent === null) return ["FAIL", `Couldn't count recent reminders, ${SAFETY}`];
       if (sent >= MAX_REMINDERS_48H) return ["FAIL", `${order.customerName} already got ${sent} reminders about ${orderName(order)} in the last 48 hours.`];
       if (sent === 0) return ["PASS", `No reminders about ${orderName(order)} in the last 48 hours.`];
