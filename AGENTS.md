@@ -449,8 +449,9 @@ the same thing. When it's done, tick it here (`[x]`) in the same commit.
 - [ ] **Docker.** A `Dockerfile` and `compose.yaml`: `docker compose up` starts the app and a Postgres database with
   the demo shop loaded (migrations and seed run on start). Keys come from `.env`, never baked into the image. Done
   when, on a clean machine, `docker compose up` and then http://localhost:3000 shows Chashni Sweets.
-- [ ] **CI: the missing checks.** `.github/workflows/check.yml` already runs `npm run check` and the build on every
-  push. Add the end-to-end test (`npm run e2e`), a Docker build and a secret scan (for example gitleaks).
+- [x] **CI: the checks.** `.github/workflows/check.yml` runs `npm run check`, the production build, the
+  end-to-end test (`npm run e2e`), a Docker build and a gitleaks secret scan on every push. Verified locally:
+  `npm run check` (51 files, 361 tests) and `npm run e2e` (24 passed) pass; `npm run build` passes.
 - [ ] **Hosting.** A new Supabase project (Paris) and a Render web service (Frankfurt), section 8. Keys go into
   Render's settings, never the repo. Run `npm run db:migrate`, load the demo shop, set `APP_URL`. Done when anyone
   can open the link and try their own message or bill photo on `/inbox`.
@@ -537,6 +538,27 @@ README's "New for Infer-a-thon" list and, if the inbox agent handles it, a few c
   only. If tmrw goes live later, only `lib/upi/gateway.ts` and `lib/upi/callback.ts` change.
 - **Discount negotiator.** An agent that offers discounts by itself makes promises with the owner's money. If it's
   ever built: the owner sets the limits, every offer is a proposal, and the Guard checks it.
+
+## 12. Implementation milestones (Tasks 0-3, as of Sat 5 Dec 2026)
+
+Concise status for future agents. Full detail lives in the Task 1-3 reports and git history.
+
+- **Task 0 (baseline):** Next.js 16 + Prisma 7 + Supabase + simulated UPI + Margin Guard + forecast + month page + inbox agent (parts 1-4) + recovery candidate reminders. Local DB migrated; unit tests green.
+- **Task 1 (finance foundation):** Promise Memory data model (`Promise`, `PromiseHistory`, `Settlement`, `SettlementAllocation`, `FinancialAdjustment`), versioned revisions, idempotent settlements, adjustments. `lib/promises`.
+- **Task 2 (autonomous intelligence):** per-visitor clocks and demo copies, monitoring leases (`MonitorRun`), event triggers, SIE evidence indexing/retrieval (`MessageEmbedding`), recovery planner scaffolding, Promise Impact Chain math (`lib/forecast/impact.ts`), ASK_SUPPLIER action.
+- **Task 3 (integrated agent):** authoritative Promise accounting in the forecast (no legacy `EXPECT_MONEY` income), settlement allocation on real payment routes (partial payments), SIE evidence wired into inbox resolution, multi-option recovery planner + supplier negotiation lifecycle + bounded auto-replanning, Promise Memory and Recovery UI, per-store clock wiring, security hardening (callback amount check, cross-tenant filters, demo-only cleanup, crypto store IDs, timing-safe cron, sanitized health). Verification: `npm run check` (51 files, 361 tests), `npm run build`, `npm run e2e` (24 passed). 16 local commits ahead of `origin/main`.
+
+### Completed and verified
+Promise Memory accounting, revision history, settlement allocation, forecast double-counting prevention, per-store clock, monitoring leases, event triggers, SIE evidence indexing/retrieval, Promise Impact Chain UI, recovery planner, recovery lifecycle, automatic replanning, Margin Guard (9 rules), Promise Memory UI, Recovery UI, judge-facing demo routes, CI workflow.
+
+### Implemented but partially verified
+Docker (`Dockerfile` + `compose.yaml` present; clean-machine run not verified; no `.dockerignore`), README (stub), real samples (synthetic Mac TTS), monitoring crash/stale-worker behaviour (unit-level only), SIE live calls (no `SIE_API_KEY`), DB integration/concurrency tests (not run), partial-payment amount validation (newly added, unit-tested only), independent code review (security review done; full code review payload did not arrive).
+
+### Not implemented
+Hosting, hidden inbox test set, demo video/slides, WhatsApp order -> real `Order` creation, udhaar late-payment analysis, short-payment accept flow, Ask what-if tool, supplier-language AI drafts, damaged-goods/cashback schemes, Bolo voice button, privacy shield, whole-chat import, old-message search UI, WhatsApp share target, real WhatsApp webhook, vague-date/UTR-reuse extras, pitch-fact verification, SIE model wake-up.
+
+### Blocked
+Live SIE and Gemini verification (missing `SIE_API_KEY` / `GOOGLE_GENERATIVE_AI_API_KEY`); hosted deployment (no Supabase/Render project yet); official brief/scoring update (Sat 5 Dec briefs not yet read).
 
 <!-- BEGIN:nextjs-agent-rules -->
 
