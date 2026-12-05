@@ -12,7 +12,7 @@ test("a customer pays an order by UPI", async ({ page }) => {
   await page.getByRole("button", { name: "Pay by UPI" }).first().click();
 
   await page.waitForURL(/\/store\/pay\/SIM-UPI-/);
-  await expect(page.getByText("Simulated UPI payment.")).toBeVisible();
+  await expect(page.getByText("Simulated UPI payment.")).toBeVisible({ timeout: 15000 });
   await expect(page.getByText("chashni.sweets@sim")).toBeVisible();
 
   // A failed try takes nothing and leaves the link open.

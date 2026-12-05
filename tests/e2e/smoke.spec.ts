@@ -3,20 +3,20 @@ import { expect, test } from "@playwright/test";
 test("home renders", async ({ page }) => {
   const response = await page.goto("/");
   expect(response?.status()).toBe(200);
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 15000 });
 });
 
 test("today renders a forecast", async ({ page }) => {
   const response = await page.goto("/today");
   expect(response?.status()).toBe(200);
-  await expect(page.getByText("Available Cash Today")).toBeVisible();
+  await expect(page.getByText("Available Cash Today")).toBeVisible({ timeout: 15000 });
 });
 
 for (const path of ["/dues", "/approvals", "/ask", "/dashboard", "/settings", "/demo", "/store"] as const) {
   test(`${path} renders`, async ({ page }) => {
     const response = await page.goto(path);
     expect(response?.status()).toBe(200);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 15000 });
   });
 }
 

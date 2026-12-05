@@ -62,6 +62,12 @@ function stand(script: Script) {
       if (script.fail?.fields) throw script.fail.fields;
       return { values: script.fields ?? {}, info: info(model) };
     },
+    async embed(model, texts) {
+      return { vectors: texts.map(() => []), info: info(model) };
+    },
+    async rerank(model, query, items) {
+      return { ranked: items.map((it, i) => ({ id: it.id, score: 0, rank: i })), info: info(model) };
+    },
   };
   return { sie, calls };
 }
