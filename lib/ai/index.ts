@@ -19,9 +19,9 @@ export { SUGGESTED_QUESTIONS, type AskData } from "./ask";
 export { reminderTemplate, type DraftInput } from "./reminder";
 export { regularPaymentTemplate, riskTemplate, shortfallTemplate, type RiskFacts } from "./explain";
 
-function liveData(storeId: StoreId): AskData {
+async function liveData(storeId: StoreId): Promise<AskData> {
   return {
-    today: today(),
+    today: await today(storeId),
     forecast: () => getForecast(storeId),
     dues: () => getDues(storeId),
     canAfford: (amountCents, date) => canAfford(storeId, amountCents, date),
@@ -35,7 +35,7 @@ const LIMIT_NOTE = "You've asked a lot in a few minutes, so this answer comes st
 export async function answerQuestion(storeId: StoreId, question: string): Promise<ChatAnswer> {
   const model = getLanguageModel();
   const note = model && !allowAiAnswer(storeId) ? LIMIT_NOTE : undefined;
-  return answerWith(question, liveData(storeId), model, note);
+  return answerWith(question, await liveData(storeId), model, note);
 }
 
 /** A drafted reminder (checked by code), or the template. Code inserts the UPI link at {payment_link}. */

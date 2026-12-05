@@ -8,7 +8,7 @@ import { duesInForecast } from "@/components/app/due-state";
 import { getVisitorStoreId } from "@/lib/demo";
 import { getDues, getFixOptions, getForecast } from "@/lib/forecast";
 import { listCountedPromises, listInboxChanges } from "@/lib/inbox";
-import { today } from "@/lib/shared/clock";
+import { todayForStore } from "@/lib/shared/clock";
 import { formatDay } from "@/lib/shared/dates";
 import { formatRupees, formatShortfall } from "@/lib/shared/money";
 
@@ -30,7 +30,7 @@ async function load(): Promise<HomeData | null> {
       getDues(storeId),
       getFixOptions(storeId),
       listInboxChanges(storeId, { onlyWaiting: true, limit: 5 }).catch(() => []),
-      listCountedPromises(storeId, today()).catch(() => []),
+      listCountedPromises(storeId, await todayForStore(storeId)).catch(() => []),
     ]);
     return { forecast, dues, fixes, waiting, promises };
   } catch (error) {

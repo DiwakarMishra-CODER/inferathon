@@ -10,7 +10,7 @@ import { explainRisk } from "@/lib/ai";
 import { getDues, getForecast, getPatternEvidence, listRecentPayments } from "@/lib/forecast";
 import { submitProposal } from "@/lib/guard";
 import { addDays } from "@/lib/shared/dates";
-import { nowIso, today } from "@/lib/shared/clock";
+import { nowIso, today, todayForStore } from "@/lib/shared/clock";
 import { getDb, isDatabaseConfigured } from "@/lib/shared/db";
 import { nextProposalKey } from "@/lib/shared/keys";
 import { isRisky, scoreOrder, typicalOrderCents, type RiskScore } from "@/lib/shared/risk";
@@ -84,7 +84,7 @@ export async function proposeHold(storeId: StoreId, orderId: string): Promise<Ac
     draftText: why,
     params: { orderId, riskFlagIds: flagIds },
     createdAt: nowIso(),
-    demoDate: today(),
+    demoDate: await today(storeId),
   };
 }
 
@@ -107,7 +107,7 @@ export async function runRiskCheck(storeId: StoreId): Promise<Receipt[]> {
 /** Price-rise and slow-week alerts. None when the forecast is unsure (low confidence). */
 export async function getAlerts(storeId: StoreId): Promise<Alert[]> {
   if (!isDatabaseConfigured()) return [];
-  const day = today();
+  const day = await todayForStore(storeId);
   const [forecast, dues, evidence, recent] = await Promise.all([getForecast(storeId), getDues(storeId), getPatternEvidence(storeId), listRecentPayments(storeId, 7)]);
   const salesLast7Cents = recent.filter((p) => p.name === "Sales" && p.date >= addDays(day, -7)).reduce((sum, p) => sum + p.amountCents, 0);
   return alertsFrom({ forecast, dues, evidence, salesLast7Cents });

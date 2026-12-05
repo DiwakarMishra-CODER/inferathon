@@ -5,7 +5,7 @@
  */
 import type { ActionProposal, AffordabilityCheck, Cents, Due, FixOption, Forecast, IsoDate, RecurringPayee, StoreId } from "@/types";
 import { randomUUID } from "node:crypto";
-import { nowIso, today } from "@/lib/shared/clock";
+import { nowIso, today, todayForStore } from "@/lib/shared/clock";
 import { addDays, formatDay } from "@/lib/shared/dates";
 import { getDb } from "@/lib/shared/db";
 import { nextProposalKey } from "@/lib/shared/keys";
@@ -24,30 +24,54 @@ import {
   recurringPayeesFromRows,
   withAdjustments,
   type Adjustment,
+  type ForecastInput,
 } from "./engine";
 import { demoScenarioRows, loadStoreRows, readStoreRows, type DemoScenario } from "./load";
 import { monthPlanFrom, type MonthGoal, type MonthOwed, type MonthPlan } from "./month";
 
 import { buildDemoSeed } from "@/lib/demo";
 import { isDatabaseConfigured } from "@/lib/shared/db";
+import { getPromises } from "@/lib/promises";
+import { promiseImpact } from "./impact";
 
 export { buildHeadline } from "./headline";
+
+/** The demo store's forecast input, for tests and previews. */
+export function previewDemoInput(scenario: DemoScenario = {}): ForecastInput {
+  const day = today();
+  return inputFromRows(demoScenarioRows("st_preview", day, scenario), "st_preview", day);
+}
+export { fixOptionsFrom } from "./fixes";
 export { yourFix, yourForecast, warningZoneFor, type YourFix, type YourNumbers, type YourPayment, type YourForecast } from "./yours";
 export type { DemoScenario } from "./load";
-export type { Adjustment, StoreRows } from "./engine";
-export { inputFromRows, deduplicatePromises, counterfactual } from "./engine";
+export type { Adjustment, StoreRows, ForecastInput } from "./engine";
+export { inputFromRows, deduplicatePromises, counterfactual, runForecast, withAdjustments } from "./engine";
+export { demoScenarioRows } from "./load";
 export { promiseImpact, type PromiseImpact } from "./impact";
 export { ordinal, type MonthChip, type MonthDay, type MonthGoal, type MonthOwed, type MonthPlan, type MustPayItem, type TodayPanel, type WantToDoItem } from "./month";
 export type { PatternEvidence, RecentPayment } from "./history";
 
 async function inputFor(storeId: StoreId) {
-  const day = today();
+  const day = await todayForStore(storeId);
   return inputFromRows(await loadStoreRows(storeId, day), storeId, day);
 }
 
 /** The 30-day forecast starting today, with the first shortfall and a confidence level. */
 export async function getForecast(storeId: StoreId): Promise<Forecast> {
   return forecastFrom(await inputFor(storeId));
+}
+
+/** Promise impact chain: for each recorded promise, the forecast with and without that money. */
+export async function getPromiseImpacts(storeId: StoreId): Promise<Array<{ promiseId: string; promise: Awaited<ReturnType<typeof getPromises>>[number]; impact: import("./impact").PromiseImpact }>> {
+  const day = await todayForStore(storeId);
+  const rows = await loadStoreRows(storeId, day);
+  const input = inputFromRows(rows, storeId, day);
+  const promises = await getPromises(storeId);
+  return promises.map((p) => ({
+    promiseId: p.id,
+    promise: p,
+    impact: promiseImpact(input, { promisedDate: p.promisedDate, promisedAmountCents: p.promisedAmountCents }),
+  }));
 }
 
 /** Known money out from today onward (35 days), each with how much will be ready on its day. */
@@ -57,7 +81,7 @@ export async function getDues(storeId: StoreId): Promise<Due[]> {
 
 /** Regular payees found from payment history, plus the ones the owner has confirmed. */
 export async function getRecurringPayees(storeId: StoreId): Promise<RecurringPayee[]> {
-  const day = today();
+  const day = await todayForStore(storeId);
   return recurringPayeesFromRows(await loadStoreRows(storeId, day), storeId, day);
 }
 
@@ -66,7 +90,7 @@ export async function getRecurringPayees(storeId: StoreId): Promise<RecurringPay
  * and amounts the forecast already counted, so the numbers don't jump; they're just no longer a guess.
  */
 export async function confirmRecurringPayee(storeId: StoreId, payeeId: string): Promise<RecurringPayee> {
-  const day = today();
+  const day = await todayForStore(storeId);
   const payee = (await getRecurringPayees(storeId)).find((p) => p.id === payeeId);
   if (!payee) throw new Error("That isn't a regular payment we found.");
   if (payee.status === "CONFIRMED") return payee;
@@ -192,13 +216,13 @@ export function previewDemoForecast(scenario: DemoScenario = {}): Forecast {
 
 /** Money that already moved in the last `days` days: payments out, and each day's sales. Newest first. */
 export async function listRecentPayments(storeId: StoreId, days = 30): Promise<RecentPayment[]> {
-  const day = today();
+  const day = await todayForStore(storeId);
   return recentPaymentsFromRows(await loadStoreRows(storeId, day), day, days);
 }
 
 /** What each found pattern rests on (count, dates, spread), for the plain-words explanation under it. */
 export async function getPatternEvidence(storeId: StoreId): Promise<PatternEvidence[]> {
-  const day = today();
+  const day = await todayForStore(storeId);
   return patternEvidenceFromRows(await loadStoreRows(storeId, day), day);
 }
 
@@ -232,7 +256,7 @@ export function previewDemoStore(scenario: DemoScenario = {}) {
  * forecast's own numbers. Goals and money owed come from the store's rows. Without a database, the demo seed.
  */
 export async function getMonthPlan(storeId: StoreId, month?: string): Promise<MonthPlan> {
-  const day = today();
+  const day = await todayForStore(storeId);
   const rows = await loadStoreRows(storeId, day);
   const input = inputFromRows(rows, storeId, day);
   if (!isDatabaseConfigured()) return monthPlanFrom({ rows, input, ...seedExtras(storeId, day, false), month });

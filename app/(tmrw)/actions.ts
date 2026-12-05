@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { ensureStore, getVisitorStoreId } from "@/lib/demo";
-import { today } from "@/lib/shared/clock";
+import { todayForStore } from "@/lib/shared/clock";
 import { saveSetupAnswers } from "@/lib/store";
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
@@ -53,7 +53,7 @@ export async function saveSetup(payload: SetupPayload): Promise<{ ok: boolean }>
   const a = parsed.data;
   const storeId = await getVisitorStoreId();
   await ensureStore(storeId);
-  const day = today();
+  const day = await todayForStore(storeId);
   const plans = a.plans.map((p) => ({ title: p.plan, amountCents: centsFrom(p.cost) ?? 0, wantedOn: dateFrom(p.by, day) }));
   const ok = await saveSetupAnswers(storeId, {
     name: a.name,

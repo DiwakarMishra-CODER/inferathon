@@ -9,7 +9,7 @@ import { randomUUID } from "node:crypto";
 import type { ActionProposal, OutboxMessage, Receipt, RecoveryCandidate, StoreId } from "@/types";
 import { ensureStore } from "@/lib/demo";
 import { submitProposal } from "@/lib/guard";
-import { atDemoDate, nowIso, realNow, today } from "@/lib/shared/clock";
+import { atDemoDate, nowIso, realNow, today, todayForStore } from "@/lib/shared/clock";
 import { getDb, isDatabaseConfigured } from "@/lib/shared/db";
 import { nextProposalKey } from "@/lib/shared/keys";
 import { draftReminder } from "@/lib/ai";
@@ -24,8 +24,9 @@ export async function findRecoveryCandidates(storeId: StoreId): Promise<Recovery
   if (!isDatabaseConfigured()) return [];
   const db = getDb();
   const since = new Date(realNow().getTime() - CONTACT_WINDOW_MS);
+  const day = await todayForStore(storeId);
   const orders = await db.order.findMany({
-    where: { storeId, status: { in: ["ABANDONED", "FAILED"] }, OR: [{ dueOn: null }, { dueOn: { lte: today() } }] },
+    where: { storeId, status: { in: ["ABANDONED", "FAILED"] }, OR: [{ dueOn: null }, { dueOn: { lte: day } }] },
     include: { customer: { select: { name: true, contactConsent: true } }, _count: { select: { outbox: { where: { sentAt: { gte: since } } } } } },
   });
   return orders
@@ -71,7 +72,7 @@ export async function proposeReminder(storeId: StoreId, orderId: string): Promis
     draftText: draft.body,
     params: { orderId: order.id, customerId: order.customerId, channel: "SIMULATED_OUTBOX" },
     createdAt: nowIso(),
-    demoDate: today(),
+    demoDate: await today(storeId),
   };
 }
 
@@ -101,7 +102,7 @@ export async function proposeAskSupplier(
     draftText: body,
     params: { payeeId: payee.id, dueId, message: body },
     createdAt: nowIso(),
-    demoDate: today(),
+    demoDate: await today(storeId),
   };
 }
 
@@ -148,3 +149,8 @@ export async function listOutbox(storeId: StoreId): Promise<OutboxMessage[]> {
     simulated: true,
   }));
 }
+
+export * from "./planner";
+export * from "./replan";
+export * from "./supplier";
+export * from "./lifecycle";

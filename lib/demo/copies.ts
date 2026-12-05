@@ -104,7 +104,7 @@ export async function ensureStoreWith(db: PrismaClient, storeId: StoreId): Promi
 
 /** Wipe every copy and recreate the local one. Used by `npm run db:reset`. */
 export async function resetAllStoresWith(db: PrismaClient): Promise<{ deleted: number; runId: string }> {
-  const { count } = await db.store.deleteMany({});
+  const { count } = await db.store.deleteMany({ where: { isDemo: true } });
   const runId = await resetStoreWith(db, LOCAL_STORE_ID);
   return { deleted: count, runId };
 }
@@ -112,7 +112,7 @@ export async function resetAllStoresWith(db: PrismaClient): Promise<{ deleted: n
 /** Delete copies nobody has opened for `idleDays` days (keeps the database small). */
 export async function cleanupIdleStoresWith(db: PrismaClient, idleDays = 7): Promise<number> {
   const cutoff = new Date(Date.now() - idleDays * 86_400_000);
-  const { count } = await db.store.deleteMany({ where: { lastSeenAt: { lt: cutoff }, id: { not: LOCAL_STORE_ID } } });
+  const { count } = await db.store.deleteMany({ where: { isDemo: true, lastSeenAt: { lt: cutoff }, id: { not: LOCAL_STORE_ID } } });
   return count;
 }
 
@@ -127,6 +127,12 @@ export async function advanceStoreDateWith(db: PrismaClient, storeId: StoreId): 
   const current = await todayForStoreWith(db, storeId);
   const next = addDays(current, 1);
   await db.store.updateMany({ where: { id: storeId }, data: { demoDate: next } });
+  try {
+    const { triggerMonitor } = await import("@/lib/monitor/trigger");
+    await triggerMonitor(storeId);
+  } catch {
+    // monitoring is best-effort; the date already advanced
+  }
   return next;
 }
 

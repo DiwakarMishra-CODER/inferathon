@@ -3,15 +3,16 @@ import Link from "next/link";
 import type { AffordabilityCheck, DemoStoreStatus, Forecast, RecoveryCandidate } from "@/types";
 import { ErrorState } from "@/components/ui";
 import { ResetDemo } from "@/components/app/ResetDemo";
+import { AdvanceDay } from "@/components/app/AdvanceDay";
 import { GuidedDemoWizard, type GuidedStep } from "@/components/app/GuidedDemoWizard";
 import { getDemoStoreStatus, getVisitorStoreId } from "@/lib/demo";
 import { buildHeadline, canAfford, getForecast } from "@/lib/forecast";
 import { findRecoveryCandidates } from "@/lib/recovery";
-import { today } from "@/lib/shared/clock";
+import { todayForStore } from "@/lib/shared/clock";
 import { isDatabaseConfigured } from "@/lib/shared/db";
 import { addDays, formatDay, formatDayWithYear, weekdayIndex } from "@/lib/shared/dates";
 import { formatRupees, formatShortfall } from "@/lib/shared/money";
-import { resetMyCopy } from "./actions";
+import { resetMyCopy, advanceDay } from "./actions";
 
 export const metadata: Metadata = { title: "Demo guide - tmrw" };
 
@@ -31,7 +32,7 @@ function nextMonday(from: string): string {
 }
 
 async function loadStory(storeId: string): Promise<StoryData> {
-  const monday = nextMonday(today());
+  const monday = nextMonday(await todayForStore(storeId));
   const [forecast, candidates, afford] = await Promise.allSettled([
     getForecast(storeId),
     findRecoveryCandidates(storeId),
@@ -133,8 +134,9 @@ export default async function DemoPage() {
     }
   }
 
+  const storeDay = await todayForStore(storeId);
   const steps = buildSteps(await loadStory(storeId));
-  const startDay = formatDayWithYear(today());
+  const startDay = formatDayWithYear(storeDay);
 
   return (
     <div className="space-y-8 max-w-[960px] mx-auto">
@@ -193,8 +195,9 @@ export default async function DemoPage() {
               />
             </dl>
 
-            <div className="pt-2">
-              <ResetDemo action={resetMyCopy} startDay={formatDay(today())} disabled={!status} />
+            <div className="pt-2 space-y-3">
+              <ResetDemo action={resetMyCopy} startDay={formatDay(storeDay)} disabled={!status} />
+              <AdvanceDay action={advanceDay} disabled={!status} />
             </div>
           </div>
 

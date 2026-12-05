@@ -123,5 +123,11 @@ export async function advanceStoreDate(a: unknown, b?: unknown): Promise<IsoDate
   if (!store) throw new Error("Store not found.");
   const next = addDays(store.demoDate ?? getEnv().DEMO_TODAY, 1);
   await c.store.updateMany({ where: { id: storeId }, data: { demoDate: next } });
+  try {
+    const { triggerMonitor } = await import("@/lib/monitor/trigger");
+    await triggerMonitor(storeId);
+  } catch {
+    // monitoring is best-effort; the date already advanced
+  }
   return next as IsoDate;
 }

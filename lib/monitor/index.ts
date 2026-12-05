@@ -322,3 +322,5 @@ export async function sweepStore(...args: unknown[]): Promise<SweepSummary> {
 export async function sweepStoreWith(db: PrismaClient, storeId: StoreId, today: IsoDate): Promise<SweepSummary> {
   return sweepStore(db, storeId, today);
 }
+
+export { triggerMonitor } from "./trigger";
