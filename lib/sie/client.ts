@@ -33,6 +33,9 @@ export class SieStopped extends Error {
   }
 }
 
+export type SieEmbedResult = { vectors: number[][]; info: SieCallInfo };
+export type SieRerankResult = { ranked: { id: string; score: number; rank: number }[]; info: SieCallInfo };
+
 export class SieUnsure extends Error {
   constructor(message: string) {
     super(message);
@@ -52,6 +55,10 @@ export interface SieApi {
   decide(model: string, text: string, question: string, options: Record<string, string>): Promise<{ probabilities: Record<string, number>; info: SieCallInfo }>;
   /** Named fields, as spans of the text. A field the model didn't find is left out. */
   fields(model: string, text: string, fields: Record<string, string>): Promise<{ values: Record<string, string>; info: SieCallInfo }>;
+  /** Embed one or more texts into dense vectors. */
+  embed(model: string, texts: string[], isQuery?: boolean): Promise<{ vectors: number[][]; info: SieCallInfo }>;
+  /** Rerank candidate texts against a query. */
+  rerank(model: string, query: string, items: { id: string; text: string }[], instruction?: string): Promise<{ ranked: { id: string; score: number; rank: number }[]; info: SieCallInfo }>;
 }
 
 /** When the field model finds nothing, SIE Serverless answers HTTP 500 with this message (SIE cookbook). */
@@ -169,6 +176,41 @@ export function liveSie(): SieApi {
         if (error instanceof SieUnsure && error.message.includes(NOTHING_FOUND)) return { values: {}, info: { model, ms: 0, credits: null } };
         throw error;
       }
+    },
+
+    async embed(model, texts, isQuery) {
+      if (texts.length === 0) return { vectors: [], info: { model, ms: 0, credits: null } };
+      const items = texts.map((text) => ({ text }));
+      const { result, info } = await timed(
+        model,
+        () => client.encode(model, items, { isQuery: isQuery ?? false }),
+        (r) => {
+          if (Array.isArray(r)) {
+            let total = 0;
+            let any = false;
+            for (const e of r) {
+              const c = credits(e as { request?: { creditsDebited?: number } });
+              if (c !== null) { total += c; any = true; }
+            }
+            return any ? total : null;
+          }
+          return credits(r as { request?: { creditsDebited?: number } });
+        },
+      );
+      const rows = Array.isArray(result) ? result : [result];
+      const vectors = rows.map((r) => (r.dense ? Array.from(r.dense) : []));
+      return { vectors, info };
+    },
+
+    async rerank(model, query, items, instruction) {
+      if (items.length === 0) return { ranked: [], info: { model, ms: 0, credits: null } };
+      const { result, info } = await timed(
+        model,
+        () => client.score(model, { text: query }, items.map((it) => ({ id: it.id, text: it.text })), { instruction }),
+        (r) => credits(r as { request?: { creditsDebited?: number } }),
+      );
+      const ranked = (result.scores ?? []).map((s) => ({ id: s.itemId, score: s.score, rank: s.rank }));
+      return { ranked, info };
     },
   };
 }
