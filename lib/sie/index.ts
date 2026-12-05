@@ -4,3 +4,13 @@
  * Only this module imports the SIE SDK (ESLint enforces it). The rules that use the answers live in lib/inbox.
  */
 export { SieStopped, SieUnsure, isSieConfigured, liveSie, type SieApi, type SieCallInfo, type SieEmbedResult, type SieRerankResult } from "./client";
+export {
+  EMBEDDING_MODEL,
+  RERANKER_MODEL,
+  indexMessage,
+  searchEvidence,
+  resolveObligationFromEvidence,
+  type IndexMessageResult,
+  type EvidenceHit,
+  type ObligationCandidate,
+} from "./evidence";

@@ -355,3 +355,5 @@ export async function search(
   out.ambiguous = amb;
   return out;
 }
+// Workstream C: evidence retrieval helpers (re-exported from lib/sie/evidence).
+export * from "./evidence";

@@ -12,6 +12,7 @@ import { loadInboxContext } from "./context";
 import { readMessage, type InboxInput } from "./pipeline";
 
 export { readMessage, impactWords, type InboxInput } from "./pipeline";
+export { resolveDay } from "./dates";
 export { demoInboxContext, loadInboxContext, type InboxContext } from "./context";
 export { INBOX_SAMPLES, type InboxSample } from "./samples";
 export { KIND_WORDS, MODELS as INBOX_MODELS } from "./rules";

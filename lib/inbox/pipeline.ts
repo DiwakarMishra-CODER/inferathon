@@ -1,6 +1,6 @@
 import type { Due, Forecast, InboxContact, InboxImpact, InboxKind, InboxProposal, InboxResult, InboxStatus, InboxTraceStep, IsoDate } from "@/types";
 import { buildHeadline, type Adjustment } from "@/lib/forecast";
-import { SieUnsure, type SieApi, type SieCallInfo } from "@/lib/sie";
+import { SieUnsure, type SieApi, type SieCallInfo, resolveObligationFromEvidence } from "@/lib/sie";
 import { addDays, daysBetween, formatDay } from "@/lib/shared/dates";
 import { formatRupees, formatShortfall } from "@/lib/shared/money";
 import type { InboxContext, OpenOrder } from "./context";
@@ -351,7 +351,28 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
     }
 
     case "payment_promise": {
-      const order = pickOrder(ctx.openOrders.filter((o) => o.customerId === from.id), amount?.cents ?? null);
+      const customerOrders = ctx.openOrders.filter((o) => o.customerId === from.id);
+      let order: OpenOrder | null = null;
+      // Ambiguous reference to an existing obligation ("shaadi wala order"): use stored evidence
+      // (embeddings + reranker) instead of guessing; ask when two are plausible.
+      if (from.kind === "CUSTOMER" && customerOrders.length > 1 && ctx.storeId) {
+        try {
+          const candidates = await resolveObligationFromEvidence(ctx.storeId, from.id, readable);
+          const sup = (candidates as { supportingMessages?: { text: string }[] }[])[0]?.supportingMessages ?? [];
+          if (sup.length) notes.push(`Supporting messages: ${sup.map((s) => `"${clip(s.text, 60)}"`).join("; ")}.`);
+          if (candidates.ambiguous) {
+            questions.push(`Which order is this payment for: ${candidates.slice(0, 3).map((c) => c.description).join(" or ")}?`);
+            say("More than one unpaid order matches; asking instead of guessing.", false);
+            break;
+          }
+          if (candidates.length > 0) {
+            order = customerOrders.find((o) => o.id === candidates[0].id) ?? null;
+          }
+        } catch {
+          // fall through to the usual pick
+        }
+      }
+      if (!order) order = pickOrder(customerOrders, amount?.cents ?? null);
       if (from.kind !== "CUSTOMER" || !order) {
         questions.push("Which order is this payment for?");
         say(`${from.name} has no unpaid order on record.`, false);
