@@ -1,3 +1,4 @@
+/* eslint-disable no-restricted-imports */
 import { describe, it, expect } from "vitest";
 import { normalizeEvent, handleCallback, simulatePaymentCallback, verifyCallback } from "@/lib/upi";
 import type { UpiEvent } from "@/lib/upi";

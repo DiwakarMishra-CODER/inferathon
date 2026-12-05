@@ -1,11 +1,9 @@
 import { describe, it, expect } from "vitest";
 import type { ActionProposal } from "@/types";
-import type { GuardContext } from "@/lib/guard/rules";
-import type { StoreRows } from "@/lib/forecast/engine";
-import { inputFromRows } from "@/lib/forecast/engine";
-import { deduplicatePromises } from "@/lib/forecast";
-import { previewDemoForecast } from "@/lib/forecast";
-import { runRules } from "@/lib/guard/rules";
+import type { GuardContext } from "@/lib/guard";
+import type { StoreRows } from "@/lib/forecast";
+import { inputFromRows, deduplicatePromises, previewDemoForecast } from "@/lib/forecast";
+import { runRules } from "@/lib/guard";
 
 const TODAY = "2026-12-03";
 
