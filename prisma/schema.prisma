@@ -63,7 +63,7 @@ model Store {
   webhookEvents           WebhookEvent[]
   messageEmbeddings       MessageEmbedding[]
   monitorRuns             MonitorRun[]
-
+  recoveryActions         RecoveryAction[]
   @@index([lastSeenAt])
 }
 
@@ -846,6 +846,32 @@ model MonitorRun {
   @@index([storeId, demoRunId])
 }
 
+model RecoveryAction {
+  id             String                @id @default(cuid())
+  storeId        String
+  demoRunId      String?
+  kind           String
+  status         RecoveryActionStatus  @default(PROPOSED)
+  targetKind     String?
+  targetId       String?
+  payeeId        String?
+  orderId        String?
+  dueId          String?
+  amountCents    Int                   @default(0)
+  message        String?
+  supplierResponse String?
+  respondedAt    DateTime?
+  attempts       Int                   @default(0)
+  maxAttempts    Int                   @default(3)
+  expiresAt      DateTime?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  store          Store                 @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, status])
+  @@index([storeId, targetId])
+}
+
 enum MonitorRunType {
   SCHEDULED
   EVENT
@@ -855,6 +881,16 @@ enum MonitorRunStatus {
   STARTED
   DONE
   FAILED
+}
+
+enum RecoveryActionStatus {
+  PROPOSED
+  APPROVED
+  WAITING
+  ACCEPTED
+  REFUSED
+  EXPIRED
+  DONE
 }
 
 

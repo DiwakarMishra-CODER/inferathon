@@ -413,6 +413,57 @@ export interface RecoveryCandidate {
   remindersSentLast48h: number;
 }
 
+/** One action inside a recovery plan (a reminder, a supplier ask, or a forecast fix). */
+export interface RecoveryPlanAction {
+  kind: "REMIND_CUSTOMER" | "ASK_SUPPLIER" | "SET_ASIDE" | "MOVE_PAYMENT" | "GAP_LOAN" | "COMBINED";
+  label: string;
+  amountCents: Cents;
+  targetId: string | null;
+  payeeId: string | null;
+  orderId: string | null;
+  dueId: string | null;
+  simulated: boolean;
+}
+
+/** One candidate way to recover from a shortfall, with its effect on the 30-day forecast. */
+export interface RecoveryPlanOption {
+  id: string;
+  rank: number;
+  title: string;
+  detail: string;
+  actions: RecoveryPlanAction[];
+  shortDaysBefore: number;
+  shortDaysAfter: number;
+  minimumClosingBeforeCents: Cents;
+  minimumClosingAfterCents: Cents;
+  firstShortfallBefore: Shortfall | null;
+  firstShortfallAfter: Shortfall | null;
+  totalCostCents: Cents;
+  simulated: boolean;
+  score: number;
+  reasons: string[];
+  safe: boolean;
+}
+
+/** A candidate that was rejected, with the measurable reason. */
+export interface RecoveryPlanRejection {
+  id: string;
+  title: string;
+  reason: string;
+}
+
+/** The recovery planner's answer: ranked options, rejected alternatives, and whether any safe solution exists. */
+export interface RecoveryPlan {
+  storeId: StoreId;
+  today: IsoDate;
+  baseFirstShortfall: Shortfall | null;
+  shortDaysBefore: number;
+  minimumClosingBeforeCents: Cents;
+  options: RecoveryPlanOption[];
+  rejected: RecoveryPlanRejection[];
+  noSafeSolution: boolean;
+}
+
 /** A reminder written to the simulated outbox after the Guard approves it. */
 export interface OutboxMessage {
   id: string;

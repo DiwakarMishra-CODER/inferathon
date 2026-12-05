@@ -1,0 +1,340 @@
+import type {
+  Cents,
+  IsoDate,
+  RecoveryCandidate,
+  RecoveryPlan,
+  RecoveryPlanAction,
+  RecoveryPlanOption,
+  RecoveryPlanRejection,
+  StoreId,
+} from "@/types";
+import type { ForecastInput } from "@/lib/forecast";
+import { addDays } from "@/lib/shared/dates";
+import { runForecast, withAdjustments, type Adjustment, fixOptionsFrom } from "@/lib/forecast";
+
+export interface RecoveryPlannerCandidate {
+  id: string;
+  orderId?: string | null;
+  payeeId?: string | null;
+  dueId?: string | null;
+  customerName?: string;
+  dueOn?: IsoDate | null;
+}
+
+export interface RecoveryPlannerInput {
+  input: ForecastInput;
+  candidates?: RecoveryCandidate[];
+  unpaidOrders?: Array<{ orderId: string; customerName: string; amountCents: Cents; dueOn: IsoDate | null; contactConsent: boolean; remindersSentLast48h: number }>;
+  /** Cap on how many atomic strategies may be combined in one option. */
+  maxCombine?: number;
+}
+
+interface AtomicStrategy {
+  id: string;
+  title: string;
+  detail: string;
+  actions: RecoveryPlanAction[];
+  adjustments: Adjustment[];
+  simulated: boolean;
+  costCents: Cents;
+}
+
+function countShortDays(days: { state: string }[]): number {
+  return days.filter((d) => d.state === "short").length;
+}
+
+function minClosing(days: { closingCents: number }[]): Cents {
+  return days.reduce((m, d) => Math.min(m, d.closingCents), Number.POSITIVE_INFINITY) as Cents;
+}
+
+function runMetrics(input: ForecastInput, adjustments: Adjustment[]) {
+  const before = runForecast(input, 30);
+  const afterInput = withAdjustments(input, adjustments);
+  const after = runForecast(afterInput, 30);
+  const beforeByDate = new Map(before.days.map((d) => [d.date, d.closingCents]));
+  const unsafeDay = after.days.find((d) => d.closingCents < input.minimumBalanceCents && d.closingCents < (beforeByDate.get(d.date) ?? Number.POSITIVE_INFINITY));
+  return { before, after, unsafeDay: unsafeDay ?? null };
+}
+
+function findMoveTarget(input: ForecastInput, dueId: string): IsoDate | null {
+  const base = runForecast(input, 30);
+  const due = input.outs.find((d) => d.id === dueId && d.status !== "PAID");
+  if (!due) return null;
+  const movableDays = base.days.filter((d) => d.date > due.dueOn).map((d) => d.date);
+  for (const toOn of movableDays) {
+    try {
+      const run = runForecast(withAdjustments(input, [{ kind: "MOVE_DUE", dueId, toOn }]), 30);
+      const shortFromDue = run.days.some((d) => d.date >= due.dueOn && d.state === "short");
+      const targetDay = run.days.find((d) => d.date === toOn);
+      if (shortFromDue) continue;
+      if (!targetDay || targetDay.state !== "covered") continue;
+      return toOn;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function atomicStrategies(plannerInput: RecoveryPlannerInput): { strategies: AtomicStrategy[]; rejected: RecoveryPlanRejection[] } {
+  const { input } = plannerInput;
+  const rejected: RecoveryPlanRejection[] = [];
+  const strategies: AtomicStrategy[] = [];
+
+  // 1. Forecast fixes for the first shortfall.
+  const fixes = fixOptionsFrom(input);
+  for (const fix of fixes) {
+    const adjustments: Adjustment[] = [];
+    let ok = true;
+    let reason = "";
+    if (fix.kind === "SET_ASIDE" && fix.dailyAmountCents) {
+      adjustments.push({ kind: "SET_ASIDE", dailyAmountCents: fix.dailyAmountCents, startOn: input.today, endOn: addDays(fix.forDate, -1), forDate: fix.forDate });
+    } else if (fix.kind === "MOVE_PAYMENT" && fix.dueId && fix.moveToOn) {
+      adjustments.push({ kind: "MOVE_DUE", dueId: fix.dueId, toOn: fix.moveToOn });
+    } else if (fix.kind === "GAP_LOAN") {
+      adjustments.push({ kind: "GAP_LOAN", id: fix.id, amountCents: fix.amountCents, feeCents: fix.loanFeeCents ?? 0, receivedOn: input.today, repayOn: fix.repayOn ?? fix.forDate });
+    } else {
+      ok = false;
+      reason = "Fix option has no usable adjustment.";
+    }
+    if (ok) {
+      strategies.push({
+        id: fix.id,
+        title: fix.title,
+        detail: fix.detail,
+        actions: [
+          {
+            kind: fix.kind === "SET_ASIDE" ? "SET_ASIDE" : fix.kind === "MOVE_PAYMENT" ? "MOVE_PAYMENT" : "GAP_LOAN",
+            label: fix.title,
+            amountCents: fix.amountCents,
+            targetId: fix.dueId,
+            payeeId: null,
+            orderId: null,
+            dueId: fix.dueId,
+            simulated: fix.simulated,
+          },
+        ],
+        adjustments,
+        simulated: fix.simulated,
+        costCents: fix.kind === "GAP_LOAN" ? (fix.loanFeeCents ?? 0) : 0,
+      });
+    } else {
+      rejected.push({ id: fix.id, title: fix.title, reason });
+    }
+  }
+
+  // 2. Customer reminders: assume the unpaid order is paid on its due day.
+  const unpaid = plannerInput.unpaidOrders ?? [];
+  for (const o of unpaid) {
+    if (!o.contactConsent) {
+      rejected.push({ id: `remind_${o.orderId}`, title: `Remind ${o.customerName}`, reason: `${o.customerName} hasn't agreed to be contacted.` });
+      continue;
+    }
+    if (o.remindersSentLast48h >= 2) {
+      rejected.push({ id: `remind_${o.orderId}`, title: `Remind ${o.customerName}`, reason: `${o.customerName} already got 2 reminders in the last 48 hours.` });
+      continue;
+    }
+    const date = o.dueOn ?? input.today;
+    strategies.push({
+      id: `remind_${o.orderId}`,
+      title: `Remind ${o.customerName} about ${o.amountCents} they owe`,
+      detail: `A reminder with a UPI link. Assumes ${o.customerName} pays in full if reminded.`,
+      actions: [
+        {
+          kind: "REMIND_CUSTOMER",
+          label: `Remind ${o.customerName}`,
+          amountCents: o.amountCents,
+          targetId: o.orderId,
+          payeeId: null,
+          orderId: o.orderId,
+          dueId: null,
+          simulated: false,
+        },
+      ],
+      adjustments: [{ kind: "EXTRA_IN", date, amountCents: o.amountCents }],
+      simulated: false,
+      costCents: 0,
+    });
+  }
+
+  // 3. Supplier asks: move a due later, after asking the supplier.
+  const movable = input.outs.filter((d) => d.status !== "PAID" && d.kind !== "OWNER_TRANSFER" && d.kind !== "LOAN");
+  for (const due of movable) {
+    const toOn = findMoveTarget(input, due.id);
+    if (!toOn) {
+      rejected.push({ id: `ask_${due.id}`, title: `Ask ${due.payeeName} for more time`, reason: `No later day in the 30-day forecast covers ${due.payeeName}'s ${due.amountCents}.` });
+      continue;
+    }
+    strategies.push({
+      id: `ask_${due.id}`,
+      title: `Ask ${due.payeeName} to pay on ${toOn} instead`,
+      detail: `Ask for a few more days. If they agree, ${due.payeeName}'s ${due.amountCents} moves from ${due.dueOn} to ${toOn}.`,
+      actions: [
+        {
+          kind: "ASK_SUPPLIER",
+          label: `Ask ${due.payeeName}`,
+          amountCents: due.amountCents,
+          targetId: due.payeeId,
+          payeeId: due.payeeId,
+          orderId: null,
+          dueId: due.id,
+          simulated: true,
+        },
+      ],
+      adjustments: [{ kind: "MOVE_DUE", dueId: due.id, toOn }],
+      simulated: true,
+      costCents: 0,
+    });
+  }
+
+  return { strategies, rejected };
+}
+
+function adjustmentSignature(adj: Adjustment[]): string {
+  return JSON.stringify(adj.map((a) => ({ ...a })).sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b))));
+}
+
+export function planRecoveryFromInput(plannerInput: RecoveryPlannerInput): RecoveryPlan {
+  const { input } = plannerInput;
+  const maxCombine = plannerInput.maxCombine ?? 3;
+  const base = runForecast(input, 30);
+  const baseShortDays = countShortDays(base.days);
+  const baseMin = minClosing(base.days);
+
+  const { strategies: atomics, rejected: baseRejected } = atomicStrategies(plannerInput);
+  const rejected: RecoveryPlanRejection[] = [...baseRejected];
+
+  // Enumerate subsets of atomic strategies (size 1..maxCombine).
+  const seen = new Set<string>();
+  const options: RecoveryPlanOption[] = [];
+
+  function evaluateSubset(subset: AtomicStrategy[]) {
+    const adjustments = subset.flatMap((s) => s.adjustments);
+    // Reject if two strategies move the same due.
+    const movedDueIds = adjustments.filter((a) => a.kind === "MOVE_DUE").map((a) => (a as { dueId: string }).dueId);
+    if (new Set(movedDueIds).size !== movedDueIds.length) {
+      rejected.push({ id: subset.map((s) => s.id).join("+"), title: subset.map((s) => s.title).join(" + "), reason: "Two strategies move the same payment, so they can't both run." });
+      return;
+    }
+    const sig = adjustmentSignature(adjustments);
+    if (seen.has(sig)) return;
+    seen.add(sig);
+
+    let metrics;
+    try {
+      metrics = runMetrics(input, adjustments);
+    } catch (error) {
+      rejected.push({ id: subset.map((s) => s.id).join("+"), title: subset.map((s) => s.title).join(" + "), reason: error instanceof Error ? error.message : "Couldn't evaluate this combination." });
+      return;
+    }
+    const { after, unsafeDay } = metrics;
+    if (unsafeDay) {
+      rejected.push({ id: subset.map((s) => s.id).join("+"), title: subset.map((s) => s.title).join(" + "), reason: `It would leave ${unsafeDay.date} at ${unsafeDay.closingCents}, below your ${input.minimumBalanceCents} minimum and worse than before.` });
+      return;
+    }
+    const shortDaysAfter = countShortDays(after.days);
+    const minAfter = minClosing(after.days);
+    const cost = subset.reduce((s, x) => s + x.costCents, 0);
+    const safe = shortDaysAfter === 0;
+    // Score: safe bonus, fewer short days, higher minimum, lower cost, fewer actions.
+    const score =
+      (safe ? 100000 : 0) +
+      (baseShortDays - shortDaysAfter) * 1000 +
+      Math.round((minAfter - baseMin) / 100) -
+      Math.round(cost / 100) -
+      subset.length * 5;
+
+    const reasons: string[] = [];
+    reasons.push(safe ? "No short day remains in the 30-day forecast." : `${shortDaysAfter} short day${shortDaysAfter === 1 ? "" : "s"} remain.`);
+    if (minAfter > baseMin) reasons.push(`Lowest day rises from ${baseMin} to ${minAfter} paise.`);
+    if (cost > 0) reasons.push(`Cost ${cost} paise.`);
+    if (subset.length > 1) reasons.push(`Combines ${subset.length} strategies.`);
+
+    options.push({
+      id: subset.map((s) => s.id).join("+"),
+      rank: 0,
+      title: subset.length === 1 ? subset[0]!.title : subset.map((s) => s.title).join(" + "),
+      detail: subset.map((s) => s.detail).join(" "),
+      actions: subset.flatMap((s) => s.actions),
+      shortDaysBefore: baseShortDays,
+      shortDaysAfter,
+      minimumClosingBeforeCents: baseMin,
+      minimumClosingAfterCents: minAfter,
+      firstShortfallBefore: base.firstShortfall,
+      firstShortfallAfter: after.firstShortfall,
+      totalCostCents: cost,
+      simulated: subset.some((s) => s.simulated),
+      score,
+      reasons,
+      safe,
+    });
+  }
+
+  // combinations
+  const all = atomics;
+  const n = all.length;
+  const max = Math.min(maxCombine, n);
+  for (let size = 1; size <= max; size++) {
+    // simple recursive combinations
+    const combine = (start: number, chosen: AtomicStrategy[]) => {
+      if (chosen.length === size) {
+        evaluateSubset([...chosen]);
+        return;
+      }
+      for (let i = start; i < n; i++) {
+        chosen.push(all[i]!);
+        combine(i + 1, chosen);
+        chosen.pop();
+      }
+    };
+    combine(0, []);
+  }
+
+  // Rank: safe first, then score desc, then fewer actions, then id.
+  options.sort((a, b) => {
+    if (a.safe !== b.safe) return a.safe ? -1 : 1;
+    if (b.score !== a.score) return b.score - a.score;
+    if (a.actions.length !== b.actions.length) return a.actions.length - b.actions.length;
+    return a.id.localeCompare(b.id);
+  });
+  options.forEach((o, i) => (o.rank = i + 1));
+
+  const noSafeSolution = options.length > 0 ? !options.some((o) => o.safe) : baseShortDays > 0;
+
+  return {
+    storeId: input.storeId,
+    today: input.today,
+    baseFirstShortfall: base.firstShortfall,
+    shortDaysBefore: baseShortDays,
+    minimumClosingBeforeCents: baseMin,
+    options,
+    rejected,
+    noSafeSolution,
+  };
+}
+
+// Alias helpers for async callers
+export async function planRecovery(storeId: StoreId): Promise<RecoveryPlan> {
+  // Lazy import to avoid circulars
+  const { inputFromRows } = await import("@/lib/forecast");
+  const { loadStoreRows } = await import("@/lib/forecast/load");
+  const { today } = await import("@/lib/shared/clock");
+  const day = today();
+  const rows = await loadStoreRows(storeId, day);
+  const input = inputFromRows(rows, storeId, day);
+  // unpaid orders
+  let unpaidOrders: RecoveryPlannerInput["unpaidOrders"] = [];
+  try {
+    const db = (await import("@/lib/shared/db")).getDb();
+    const orders = await db.order.findMany({ where: { storeId, status: { in: ["ABANDONED", "FAILED"] } }, include: { customer: { select: { name: true, contactConsent: true } } } });
+    unpaidOrders = orders.map((o) => ({ orderId: o.id, customerName: o.customer.name, amountCents: o.totalCents, dueOn: o.dueOn ?? day, contactConsent: o.customer.contactConsent, remindersSentLast48h: 0 }));
+  } catch {
+    unpaidOrders = [];
+  }
+  return planRecoveryFromInput({ input, unpaidOrders });
+}
+
+export const buildRecoveryPlan = planRecovery;
+export const buildRecoveryPlanFromInput = planRecoveryFromInput;
+export const recoveryPlanFrom = planRecoveryFromInput;
+export const recoveryPlanFromInput = planRecoveryFromInput;
