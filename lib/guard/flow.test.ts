@@ -47,7 +47,7 @@ function memoryRepo() {
       if (status) proposals.get(r.proposal.id)!.status = status;
       return copy(r);
     },
-    async claim(proposalId, status) {
+    async claim(proposalId, _storeId, status) {
       const p = proposals.get(proposalId);
       if (!p || p.status !== "ESCALATED") return false;
       p.status = status;

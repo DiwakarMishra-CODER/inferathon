@@ -26,7 +26,7 @@ export interface GuardRepo {
   /** Adds an event to the receipt and, if given, sets the proposal's status. Returns the receipt as it now reads. */
   append(receipt: Receipt, event: ReceiptEvent, status?: ProposalStatus): Promise<Receipt>;
   /** Moves an ESCALATED proposal to the owner's choice. False if it was already decided (a double click). */
-  claim(proposalId: string, status: "OWNER_APPROVED" | "OWNER_REJECTED"): Promise<boolean>;
+  claim(proposalId: string, storeId: string, status: "OWNER_APPROVED" | "OWNER_REJECTED"): Promise<boolean>;
 }
 
 export interface ExecutionResult {
@@ -129,7 +129,7 @@ export function createGuard(deps: GuardDeps) {
     /** The owner approves an escalation. Only ESCALATE rules are cleared: the BLOCK rules run again first. */
     async approve(storeId: StoreId, receiptId: string): Promise<Receipt> {
       const receipt = await waitingReceipt(storeId, receiptId);
-      if (!(await repo.claim(receipt.proposal.id, "OWNER_APPROVED"))) throw new GuardError("This one has already been decided.");
+      if (!(await repo.claim(receipt.proposal.id, storeId, "OWNER_APPROVED"))) throw new GuardError("This one has already been decided.");
       const approved = await repo.append(receipt, event("OWNER_APPROVED", "You approved it. The safety rules ran once more before doing it."));
       const existing = await repo.findByKey(storeId, approved.proposal.idempotencyKey);
       const ctx: GuardContext = { ...(await deps.facts(approved.proposal)), duplicate: existing !== null && existing.id !== approved.proposal.id };
@@ -143,7 +143,7 @@ export function createGuard(deps: GuardDeps) {
     /** The owner declines an escalation. Nothing runs. */
     async reject(storeId: StoreId, receiptId: string): Promise<Receipt> {
       const receipt = await waitingReceipt(storeId, receiptId);
-      if (!(await repo.claim(receipt.proposal.id, "OWNER_REJECTED"))) throw new GuardError("This one has already been decided.");
+      if (!(await repo.claim(receipt.proposal.id, storeId, "OWNER_REJECTED"))) throw new GuardError("This one has already been decided.");
       return repo.append(receipt, event("OWNER_REJECTED", "You declined it, so nothing was done."));
     },
 

@@ -222,8 +222,8 @@ export function prismaGuardRepo(db: PrismaClient): GuardRepo {
       return fresh;
     },
 
-    async claim(proposalId, status) {
-      const { count } = await db.proposal.updateMany({ where: { id: proposalId, status: "ESCALATED" }, data: { status } });
+    async claim(proposalId, storeId, status) {
+      const { count } = await db.proposal.updateMany({ where: { id: proposalId, storeId, status: "ESCALATED" }, data: { status } });
       return count === 1;
     },
   };

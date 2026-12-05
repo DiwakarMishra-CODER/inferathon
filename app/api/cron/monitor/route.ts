@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { timingSafeEqual } from "node:crypto";
 import { getDb, isDatabaseConfigured } from "@/lib/shared/db";
 import { getEnv } from "@/lib/shared/env";
 import { todayForStore } from "@/lib/shared/clock";
@@ -12,7 +13,8 @@ function authorized(request: Request): boolean {
   const fromHeader = request.headers.get("x-cron-secret");
   const fromAuth = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
   const provided = fromHeader ?? fromAuth ?? "";
-  return provided === secret;
+  if (provided.length !== secret.length) return false;
+  return timingSafeEqual(Buffer.from(provided), Buffer.from(secret));
 }
 
 export async function GET(request: Request) {

@@ -22,9 +22,9 @@ async function check() {
   try {
     await getDb().$queryRaw`SELECT 1`;
     return NextResponse.json({ ok: true, ...base, database: "ok", latencyMs: Date.now() - started }, { headers: NO_STORE });
-  } catch (error) {
+  } catch {
     return NextResponse.json(
-      { ok: false, ...base, database: "unreachable", error: error instanceof Error ? error.message.split("\n")[0] : "unknown" },
+      { ok: false, ...base, database: "unreachable" },
       { status: 503, headers: NO_STORE },
     );
   }

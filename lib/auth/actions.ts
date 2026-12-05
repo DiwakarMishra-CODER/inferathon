@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { z } from "zod";
+import { randomBytes } from "node:crypto";
 import { STORE_TIME_ZONE, today } from "@/lib/shared/clock";
 import { getDb, isDatabaseConfigured } from "@/lib/shared/db";
 import { hashPassword, verifyPassword } from "./crypto";
@@ -33,8 +34,9 @@ const loginSchema = z.object({
 function newStoreId(): string {
   const chars = "abcdefghijklmnopqrstuvwxyz0123456789";
   let id = "st_";
+  const bytes = randomBytes(12);
   for (let i = 0; i < 12; i++) {
-    id += chars[Math.floor(Math.random() * chars.length)];
+    id += chars[bytes[i]! % chars.length];
   }
   return id;
 }
