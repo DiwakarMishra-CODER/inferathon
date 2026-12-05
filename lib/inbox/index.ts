@@ -16,7 +16,7 @@ export { resolveDay } from "./dates";
 export { demoInboxContext, loadInboxContext, type InboxContext } from "./context";
 export { INBOX_SAMPLES, type InboxSample } from "./samples";
 export { KIND_WORDS, MODELS as INBOX_MODELS } from "./rules";
-export { checkKeep, discardChange, isKeepable, keepChange, listCountedPromises, listInboxChanges, type Decision, type StoredChange } from "./changes";
+export { checkKeep, decideShortPayment, discardChange, isKeepable, keepChange, listCountedPromises, listInboxChanges, type Decision, type ShortPaymentDecision, type StoredChange } from "./changes";
 
 /** Messages one visitor may send in 10 minutes, and all visitors in a day: keeps SIE credit safe on a public link. */
 const PER_VISITOR = 15;

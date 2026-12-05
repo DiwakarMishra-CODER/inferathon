@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { UpiPayment } from "@/types";
-import { afterDeclined, afterFailed, afterPaid, afterRefunded, type PaymentState } from "./transitions";
+import { afterDeclined, afterFailed, afterPaid, afterRefunded, isValidPaymentAmount, type PaymentState } from "./transitions";
 
 const START: PaymentState = {
   attempt: { status: "CREATED", utr: null, grossCents: null, feeCents: null, netCents: null },
-  order: { status: "ABANDONED", failedAttempts: 0, feeCents: null, netCents: null, upiRequestId: "UPIREQ_1", utr: null },
+  order: { status: "ABANDONED", totalCents: 4_800_000, failedAttempts: 0, feeCents: null, netCents: null, upiRequestId: "UPIREQ_1", utr: null },
   ledger: { sales: [], refunds: [] },
 };
 // Shubh Vivah Caterers pay ₹40,000 of their ₹48,000 order. UPI to a shop carries no fee.
@@ -15,8 +15,28 @@ describe("payment state", () => {
   it("ends the same whether the customer's return or the payment event arrives first, or twice", () => {
     expect(pay(pay(START))).toEqual(pay(START));
     const paid = pay(START);
-    expect(paid.order).toMatchObject({ status: "PAID", feeCents: 0, netCents: 4_000_000, utr: "412345678901" });
+    expect(paid.order).toMatchObject({ status: "PARTIALLY_PAID", feeCents: 0, netCents: 4_000_000, utr: "412345678901" });
     expect(paid.ledger.sales).toEqual([{ utr: "412345678901", netCents: 4_000_000 }]);
+  });
+
+  it("keeps a short payment open with the cumulative amount received", () => {
+    const partial = afterPaid(START, "UPIREQ_1", PAYMENT);
+    expect(partial.order).toMatchObject({ status: "PARTIALLY_PAID", netCents: 4_000_000 });
+    const remainder: UpiPayment = { requestId: "UPIREQ_2", utr: "412345678902", grossCents: 800_000, feeCents: 0, netCents: 800_000 };
+    const nextAttempt: PaymentState = {
+      ...partial,
+      attempt: { status: "CREATED", utr: null, grossCents: null, feeCents: null, netCents: null },
+    };
+    expect(afterPaid(nextAttempt, "UPIREQ_2", remainder).order).toMatchObject({ status: "PAID", netCents: 4_800_000 });
+    expect(afterFailed(nextAttempt).order).toMatchObject({ status: "PARTIALLY_PAID", netCents: 4_000_000 });
+  });
+
+  it("accepts only positive payments up to the remaining balance", () => {
+    expect(isValidPaymentAmount(2_700_000, 3_000_000, 0)).toBe(true);
+    expect(isValidPaymentAmount(300_000, 3_000_000, 2_700_000)).toBe(true);
+    expect(isValidPaymentAmount(300_001, 3_000_000, 2_700_000)).toBe(false);
+    expect(isValidPaymentAmount(0, 3_000_000, 0)).toBe(false);
+    expect(isValidPaymentAmount(1.5, 3_000_000, 0)).toBe(false);
   });
 
   it("changes nothing when the payment has already happened", () => {

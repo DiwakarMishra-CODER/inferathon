@@ -265,8 +265,8 @@ export async function getMonthPlan(storeId: StoreId, month?: string): Promise<Mo
     db.store.findUnique({ where: { id: storeId }, select: { focusLine: true } }),
     db.goal.findMany({ where: { storeId, status: "PLANNED" }, orderBy: [{ wantedOn: "asc" }, { createdAt: "asc" }] }),
     db.order.findMany({
-      where: { storeId, status: { in: ["ABANDONED", "FAILED"] }, dueOn: { not: null } },
-      select: { id: true, totalCents: true, dueOn: true, customer: { select: { name: true, contactConsent: true } } },
+      where: { storeId, status: { in: ["ABANDONED", "FAILED", "PARTIALLY_PAID"] }, dueOn: { not: null } },
+      select: { id: true, totalCents: true, netCents: true, dueOn: true, customer: { select: { name: true, contactConsent: true } } },
       orderBy: { dueOn: "asc" },
     }),
   ]);
@@ -275,7 +275,7 @@ export async function getMonthPlan(storeId: StoreId, month?: string): Promise<Mo
     input,
     focusLine: store?.focusLine ?? null,
     goals: goals.map((g) => ({ id: g.id, title: g.title, amountCents: g.amountCents, savedCents: g.savedCents, wantedOn: g.wantedOn })),
-    owed: unpaid.map((o) => ({ orderId: o.id, customerName: o.customer.name, amountCents: o.totalCents, dueOn: o.dueOn, canRemind: o.customer.contactConsent })),
+    owed: unpaid.map((o) => ({ orderId: o.id, customerName: o.customer.name, amountCents: Math.max(0, o.totalCents - (o.netCents ?? 0)), dueOn: o.dueOn, canRemind: o.customer.contactConsent })),
     month,
   });
 }

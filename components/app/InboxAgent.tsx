@@ -69,7 +69,9 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
-async function decide(changeId: string, decision: "KEEP" | "DISCARD"): Promise<{ ok: boolean; message: string }> {
+type InboxDecision = "KEEP" | "DISCARD" | "ACCEPT_SHORT" | "ASK_REST";
+
+async function decide(changeId: string, decision: InboxDecision): Promise<{ ok: boolean; message: string }> {
   try {
     const res = await fetch(`/api/inbox/changes/${encodeURIComponent(changeId)}`, {
       method: "POST",
@@ -277,7 +279,7 @@ function RecentItem({ change }: { change: InboxChange }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const status = CHANGE_STATUS[change.status];
-  async function act(decision: "KEEP" | "DISCARD") {
+  async function act(decision: InboxDecision) {
     setBusy(true);
     const r = await decide(change.id, decision);
     setNote(r.message);
@@ -292,14 +294,18 @@ function RecentItem({ change }: { change: InboxChange }) {
       </div>
       <p className="text-xs text-slate-500">From {change.sender}</p>
       {change.status === "PROPOSED" ? (
-        <div className="flex gap-2">
-          <button type="button" disabled={busy} onClick={() => act("KEEP")} className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold disabled:opacity-50">
-            Keep
-          </button>
-          <button type="button" disabled={busy} onClick={() => act("DISCARD")} className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 disabled:opacity-50">
-            Discard
-          </button>
-        </div>
+        change.kind === "SHORT_PAYMENT" ? (
+          <div className="flex flex-wrap gap-2">
+            <button type="button" disabled={busy} onClick={() => act("ACCEPT_SHORT")} className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold disabled:opacity-50">Accept deduction</button>
+            <button type="button" disabled={busy} onClick={() => act("ASK_REST")} className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 disabled:opacity-50">Ask for the rest</button>
+            <button type="button" disabled={busy} onClick={() => act("DISCARD")} className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 disabled:opacity-50">Discard</button>
+          </div>
+        ) : (
+          <div className="flex gap-2">
+            <button type="button" disabled={busy} onClick={() => act("KEEP")} className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold disabled:opacity-50">Keep</button>
+            <button type="button" disabled={busy} onClick={() => act("DISCARD")} className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 disabled:opacity-50">Discard</button>
+          </div>
+        )
       ) : null}
       {note ? (
         <p role="status" className="text-xs text-slate-600">
@@ -334,11 +340,11 @@ function ResultView({ result, kindWords, canKeep }: { result: InboxResult; kindW
   const impact = result.impact;
   const [decided, setDecided] = useState<{ ok: boolean; message: string; kept: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
-  async function act(decision: "KEEP" | "DISCARD") {
+  async function act(decision: InboxDecision) {
     if (!result.changeId) return;
     setBusy(true);
     const r = await decide(result.changeId, decision);
-    setDecided({ ...r, kept: decision === "KEEP" });
+    setDecided({ ...r, kept: decision === "KEEP" || decision === "ACCEPT_SHORT" });
     setBusy(false);
     if (r.ok) router.refresh();
   }
@@ -390,15 +396,28 @@ function ResultView({ result, kindWords, canKeep }: { result: InboxResult; kindW
           </div>
         ) : null}
         {result.changeId && !decided?.ok ? (
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <button type="button" disabled={busy} onClick={() => act("KEEP")} className="px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 disabled:opacity-50">
-              {result.status === "QUESTION" && result.amountCents !== null ? `Yes, ${formatRupees(result.amountCents)}. Keep it` : "Keep"}
-            </button>
-            <button type="button" disabled={busy} onClick={() => act("DISCARD")} className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
-              Discard
-            </button>
-            <span className="text-xs text-slate-600">Nothing in your month changes until you keep it.</span>
-          </div>
+          result.proposal?.kind === "SHORT_PAYMENT" ? (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button type="button" disabled={busy} onClick={() => act("ACCEPT_SHORT")} className="px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 disabled:opacity-50">
+                Accept the {formatRupees((result.proposal.fromAmountCents ?? 0) - (result.proposal.amountCents ?? 0))} deduction
+              </button>
+              <button type="button" disabled={busy} onClick={() => act("ASK_REST")} className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                Ask for the {formatRupees((result.proposal.fromAmountCents ?? 0) - (result.proposal.amountCents ?? 0))} remainder
+              </button>
+              <button type="button" disabled={busy} onClick={() => act("DISCARD")} className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">Discard</button>
+              <span className="text-xs text-slate-600">Asking for the remainder does not send a message.</span>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button type="button" disabled={busy} onClick={() => act("KEEP")} className="px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold hover:bg-slate-800 disabled:opacity-50">
+                {result.status === "QUESTION" && result.amountCents !== null ? `Yes, ${formatRupees(result.amountCents)}. Keep it` : "Keep"}
+              </button>
+              <button type="button" disabled={busy} onClick={() => act("DISCARD")} className="px-4 py-2 rounded-xl border border-slate-300 bg-white text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                Discard
+              </button>
+              <span className="text-xs text-slate-600">Nothing in your month changes until you keep it.</span>
+            </div>
+          )
         ) : null}
         {decided ? (
           <p role="status" className={`text-sm font-semibold ${decided.ok ? "text-slate-900" : "text-rose-700"}`}>

@@ -489,10 +489,21 @@ export async function getOverduePromises(storeId: StoreId, today: IsoDate): Prom
 /** Determine forecast-eligible commitments (OPEN or PARTIALLY_FULFILLED, not overdue). */
 export async function getForecastEligiblePromises(storeId: StoreId, today: IsoDate): Promise<PromiseRecord[]> {
   const promises = await getPromises(storeId);
-  return promises.filter((p) =>
+  const eligible = promises.filter((p) =>
     (p.status === "OPEN" || p.status === "PARTIALLY_FULFILLED") &&
     p.promisedDate >= today
   );
+  if (!eligible.length || !isDatabaseConfigured()) return eligible;
+  const allocations = await getDb().settlementAllocation.findMany({
+    where: { storeId, promiseId: { in: eligible.map((p) => p.id) } },
+    select: { promiseId: true, amountCents: true },
+  });
+  const allocated = new Map<string, number>();
+  for (const row of allocations) allocated.set(row.promiseId ?? "", (allocated.get(row.promiseId ?? "") ?? 0) + row.amountCents);
+  return eligible.flatMap((promise) => {
+    const remaining = promise.promisedAmountCents - (allocated.get(promise.id) ?? 0);
+    return remaining > 0 ? [{ ...promise, promisedAmountCents: remaining }] : [];
+  });
 }
 
 /** Financial adjustments recorded against a store, optionally filtered by obligation. */

@@ -316,7 +316,7 @@ export async function resolveObligationFromEvidence(
     try {
       const db = getDb();
       const orders = await db.order.findMany({
-        where: { storeId, customerId: counterpartyId ?? undefined, status: { in: ["PENDING", "FAILED", "ABANDONED"] } },
+        where: { storeId, customerId: counterpartyId ?? undefined, status: { in: ["PENDING", "PARTIALLY_PAID", "FAILED", "ABANDONED"] } },
         orderBy: { number: "asc" },
       });
       for (const o of orders) {

@@ -12,8 +12,9 @@ export const metadata: Metadata = { title: "Pay by UPI" };
  * app: the amount is fixed, and the buttons send the same signed callback a real UPI provider would. Simulated, and
  * it says so.
  */
-export default async function PayPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function PayPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
   const { id } = await params;
+  const paymentError = (await searchParams).error === "1";
   const attempt = await findAttempt(decodeURIComponent(id)).catch(() => null);
   if (!attempt) notFound();
   const settings = await getStoreSettings(attempt.storeId).catch(() => null);
@@ -46,6 +47,7 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
 
           {open ? (
             <form action={`/store/pay/${encodeURIComponent(attempt.upiRequestId)}/simulate`} method="post" className="mt-6 flex flex-col gap-3">
+              {paymentError ? <p role="alert" className="text-[14px] leading-5 text-red">Enter a positive amount below the amount due.</p> : null}
               {attempt.status !== "CREATED" ? (
                 <p role="status" className="text-[14px] leading-5 text-ink">
                   {attempt.status === "FAILED" ? "The last try didn't go through. Nothing was taken." : "The last try was declined. Nothing was taken."}
@@ -55,15 +57,39 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
                 type="submit"
                 name="outcome"
                 value="SUCCESS"
+                formNoValidate
                 className="inline-flex min-h-12 items-center justify-center rounded-control bg-brand px-4 text-[16px] font-semibold text-white hover:bg-ink"
               >
                 Pay {formatCents(attempt.amountCents)}
               </button>
+              <fieldset className="rounded-control border border-dashed border-ink/30 p-3">
+                <legend className="px-1 text-[13px] font-medium text-ink">Demo: pay part of this amount</legend>
+                <label htmlFor="partial-rupees" className="block text-[13px] text-ink-muted">Amount received, in rupees</label>
+                <input
+                  id="partial-rupees"
+                  name="amountRupees"
+                  type="number"
+                  min="0.01"
+                  max={(attempt.amountCents / 100).toFixed(2)}
+                  step="0.01"
+                  inputMode="decimal"
+                  required
+                  className="mt-1 min-h-11 w-full rounded-control border border-ink/20 bg-white px-3 text-[15px] text-ink"
+                />
+                <button
+                  type="submit"
+                  name="outcome"
+                  value="PARTIAL"
+                  className="mt-2 inline-flex min-h-11 w-full items-center justify-center rounded-control border border-ink/30 px-4 text-[14px] font-semibold text-ink hover:bg-surface"
+                >
+                  Record a part payment
+                </button>
+              </fieldset>
               <div className="flex flex-wrap justify-center gap-x-5 text-[14px]">
-                <button type="submit" name="outcome" value="FAILED" className="min-h-11 text-ink underline decoration-ink/30 underline-offset-4">
+                <button type="submit" name="outcome" value="FAILED" formNoValidate className="min-h-11 text-ink underline decoration-ink/30 underline-offset-4">
                   Try a payment that fails
                 </button>
-                <button type="submit" name="outcome" value="DECLINED" className="min-h-11 text-ink underline decoration-ink/30 underline-offset-4">
+                <button type="submit" name="outcome" value="DECLINED" formNoValidate className="min-h-11 text-ink underline decoration-ink/30 underline-offset-4">
                   Decline in the app
                 </button>
               </div>
@@ -73,7 +99,11 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
             </form>
           ) : (
             <div className="mt-6 space-y-3">
-              <p className="text-[17px] leading-7 text-ink">This order is already paid{attempt.utr ? ` (UTR ${attempt.utr})` : ""}.</p>
+              <p className="text-[17px] leading-7 text-ink">
+                {attempt.orderStatus === "PARTIALLY_PAID"
+                  ? `This payment link was used. ${formatCents(attempt.remainingCents)} is still owed.`
+                  : `This order is already paid${attempt.utr ? ` (UTR ${attempt.utr})` : ""}.`}
+              </p>
               <Link href={`/store/paid?order=${encodeURIComponent(attempt.orderId)}`} className="inline-flex text-[15px] text-ink underline decoration-ink/30 underline-offset-4">
                 See the payment
               </Link>

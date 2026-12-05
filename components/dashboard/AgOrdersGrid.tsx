@@ -14,11 +14,12 @@ import type { OrderRow, OrderStatusWord } from "./rows";
  * filterable columns, and a totals row that follows the filter. Loaded only on a laptop (OrdersTable).
  */
 
-const STATUSES: OrderStatusWord[] = ["Paid", "Waiting", "Abandoned", "Failed", "Refunded"];
+const STATUSES: OrderStatusWord[] = ["Paid", "Part paid", "Waiting", "Abandoned", "Failed", "Refunded"];
 
 /** Colour is never the only signal: every mark sits beside its word (AGENTS.md section 7). */
 const STATUS_MARK: Record<OrderStatusWord, string> = {
   Paid: "bg-green",
+  "Part paid": "bg-amber",
   Waiting: "bg-amber",
   Abandoned: "border border-ink/50",
   Failed: "bg-red",

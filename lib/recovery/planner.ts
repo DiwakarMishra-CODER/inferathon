@@ -326,8 +326,8 @@ export async function planRecovery(storeId: StoreId): Promise<RecoveryPlan> {
   let unpaidOrders: RecoveryPlannerInput["unpaidOrders"] = [];
   try {
     const db = (await import("@/lib/shared/db")).getDb();
-    const orders = await db.order.findMany({ where: { storeId, status: { in: ["ABANDONED", "FAILED"] } }, include: { customer: { select: { name: true, contactConsent: true } } } });
-    unpaidOrders = orders.map((o) => ({ orderId: o.id, customerName: o.customer.name, amountCents: o.totalCents, dueOn: o.dueOn ?? day, contactConsent: o.customer.contactConsent, remindersSentLast48h: 0 }));
+    const orders = await db.order.findMany({ where: { storeId, status: { in: ["ABANDONED", "FAILED", "PARTIALLY_PAID"] } }, include: { customer: { select: { name: true, contactConsent: true } } } });
+    unpaidOrders = orders.map((o) => ({ orderId: o.id, customerName: o.customer.name, amountCents: Math.max(0, o.totalCents - (o.netCents ?? 0)), dueOn: o.dueOn ?? day, contactConsent: o.customer.contactConsent, remindersSentLast48h: 0 }));
   } catch {
     unpaidOrders = [];
   }

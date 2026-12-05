@@ -3,7 +3,7 @@ import { Prisma } from "@/generated/prisma/client";
 import type { Cents, StoreId, UpiPayment } from "@/types";
 import { realNow, today } from "@/lib/shared/clock";
 import { getDb } from "@/lib/shared/db";
-import { afterDeclined, afterFailed, afterPaid, afterRefunded, type PaymentState } from "./transitions";
+import { afterDeclined, afterFailed, afterPaid, afterRefunded, isValidPaymentAmount, type PaymentState } from "./transitions";
 import { recordSettlement, allocateSettlement } from "@/lib/promises";
 
 /**
@@ -34,6 +34,8 @@ export interface AttemptView {
   status: PaymentState["attempt"]["status"];
   /** The UPI reference number, once paid. */
   utr: string | null;
+  orderStatus: PaymentState["order"]["status"];
+  remainingCents: Cents;
 }
 
 // ---------------------------------------------------------------------------
@@ -51,6 +53,7 @@ async function readState(tx: Tx, row: AttemptRow): Promise<PaymentState> {
     attempt: { status: row.status, utr: row.utr, grossCents: row.grossCents, feeCents: row.feeCents, netCents: row.netCents },
     order: {
       status: row.order.status,
+      totalCents: row.order.totalCents,
       failedAttempts: row.order.failedAttempts,
       feeCents: row.order.feeCents,
       netCents: row.order.netCents,
@@ -83,7 +86,17 @@ async function writeState(tx: Tx, row: AttemptRow, before: PaymentState, after: 
 }
 
 function view(row: AttemptRow): AttemptView {
-  return { id: row.id, storeId: row.storeId, orderId: row.orderId, orderNumber: row.order.number, upiRequestId: row.upiRequestId, status: row.status, utr: row.utr };
+  return {
+    id: row.id,
+    storeId: row.storeId,
+    orderId: row.orderId,
+    orderNumber: row.order.number,
+    upiRequestId: row.upiRequestId,
+    status: row.status,
+    utr: row.utr,
+    orderStatus: row.order.status,
+    remainingCents: row.order.status === "PAID" ? 0 : Math.max(0, row.order.totalCents - (row.order.netCents ?? 0)),
+  };
 }
 
 /** Applies one transition to the attempt found by `where`, inside a transaction. A race that lost simply re-reads. */
@@ -142,12 +155,12 @@ export async function startStoreCheckout(storeId: StoreId, sku: string): Promise
 }
 
 /** A UPI payment request was created for an order (the shop's own, or a link in a reminder). Safe to call twice. */
-export async function recordAttempt(input: { storeId: StoreId; orderId: string; upiRequestId: string; source: "STORE" | "REMINDER" }, tx?: Tx): Promise<void> {
+export async function recordAttempt(input: { storeId: StoreId; orderId: string; upiRequestId: string; amountCents: Cents; source: "STORE" | "REMINDER" }, tx?: Tx): Promise<void> {
   const write = async (t: Tx) => {
     await t.paymentAttempt.upsert({
       where: { upiRequestId: input.upiRequestId },
       update: {},
-      create: { id: `${input.storeId}_pay_${randomUUID().replace(/-/g, "").slice(0, 10)}`, storeId: input.storeId, orderId: input.orderId, upiRequestId: input.upiRequestId, source: input.source },
+      create: { id: `${input.storeId}_pay_${randomUUID().replace(/-/g, "").slice(0, 10)}`, storeId: input.storeId, orderId: input.orderId, upiRequestId: input.upiRequestId, requestedCents: input.amountCents, source: input.source },
     });
     await t.order.updateMany({ where: { id: input.orderId, storeId: input.storeId, status: { notIn: ["PAID", "REFUNDED"] } }, data: { upiRequestId: input.upiRequestId } });
   };
@@ -157,7 +170,7 @@ export async function recordAttempt(input: { storeId: StoreId; orderId: string; 
 
 export async function findAttempt(upiRequestId: string): Promise<(AttemptView & { amountCents: Cents }) | null> {
   const row = await attemptRow(getDb(), { upiRequestId });
-  return row ? { ...view(row), amountCents: row.order.totalCents } : null;
+  return row ? { ...view(row), amountCents: row.requestedCents ?? row.order.totalCents } : null;
 }
 
 export const recordPaid = (upiRequestId: string, payment: UpiPayment) => transition({ upiRequestId }, (s) => afterPaid(s, upiRequestId, payment));
@@ -165,10 +178,18 @@ export const recordFailed = (upiRequestId: string) => transition({ upiRequestId 
 export const recordDeclined = (upiRequestId: string) => transition({ upiRequestId }, afterDeclined);
 
 /** An order paid by UPI: what was paid and what arrived. For the customer's "paid" page. */
-export async function getPaidOrder(orderId: string): Promise<{ orderNumber: number; grossCents: Cents; feeCents: Cents; netCents: Cents; upiRequestId: string; utr: string } | null> {
-  const row = await getDb().paymentAttempt.findFirst({ where: { orderId, status: { in: ["PAID", "REFUNDED"] } }, include: { order: { select: { number: true } } }, orderBy: { updatedAt: "desc" } });
+export async function getPaidOrder(orderId: string): Promise<{ orderNumber: number; grossCents: Cents; feeCents: Cents; netCents: Cents; remainingCents: Cents; upiRequestId: string; utr: string } | null> {
+  const row = await getDb().paymentAttempt.findFirst({ where: { orderId, status: { in: ["PAID", "REFUNDED"] } }, include: { order: { select: { number: true, totalCents: true, netCents: true, status: true } } }, orderBy: { updatedAt: "desc" } });
   if (!row || row.grossCents === null || row.feeCents === null || row.netCents === null || !row.utr) return null;
-  return { orderNumber: row.order.number, grossCents: row.grossCents, feeCents: row.feeCents, netCents: row.netCents, upiRequestId: row.upiRequestId, utr: row.utr };
+  return {
+    orderNumber: row.order.number,
+    grossCents: row.grossCents,
+    feeCents: row.feeCents,
+    netCents: row.netCents,
+    remainingCents: row.order.status === "PAID" ? 0 : Math.max(0, row.order.totalCents - (row.order.netCents ?? 0)),
+    upiRequestId: row.upiRequestId,
+    utr: row.utr,
+  };
 }
 
 /**
@@ -183,9 +204,14 @@ export async function applyPaymentEvent(event: PaymentEvent, payload: unknown): 
   const found = where ? await attemptRow(db, where) : null;
   const storeId = event.storeId ?? found?.storeId ?? null;
   if (!storeId || !(await db.store.count({ where: { id: storeId } }))) return { result: "ignored", storeId };
-  // Security: the paid amount must match the order's amount. A mismatched callback is ignored, not recorded.
-  if (event.kind === "PAYMENT_SUCCESS" && found && event.payment.netCents !== found.order.totalCents) {
-    return { result: "ignored", storeId };
+  // Signed callbacks may settle part of an order, but cannot report zero or exceed the remaining balance.
+  if (event.kind === "PAYMENT_SUCCESS" && found) {
+    if (
+      found.status === "PAID" ||
+      found.status === "REFUNDED" ||
+      !isValidPaymentAmount(event.payment.netCents, found.requestedCents ?? found.order.totalCents, 0) ||
+      !isValidPaymentAmount(event.payment.netCents, found.order.totalCents, found.order.netCents ?? 0)
+    ) return { result: "ignored", storeId };
   }
   const resourceId = event.kind === "PAYMENT_SUCCESS" ? event.payment.utr : event.kind === "REFUND_SUCCESS" ? event.refundId : event.upiRequestId;
 

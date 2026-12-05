@@ -9,7 +9,7 @@ import type { Cents, InboxKind, InboxProposal, InboxResult, InboxStatus, IsoDate
 
 export const KIND_VALUES = ["supplier_bill", "payment_promise", "payment_made", "customer_order", "staff_request", "price_change", "nothing_to_do"] as const satisfies readonly InboxKind[];
 export const STATUS_VALUES = ["CHECKS_PASSED", "QUESTION", "MATCHES_EXISTING", "NO_ACTION"] as const satisfies readonly InboxStatus[];
-export const CHANGE_VALUES = ["UPDATE_PAYMENT", "ADD_PAYMENT", "EXPECT_MONEY", "ADD_GOAL", "NOTE"] as const satisfies readonly InboxProposal["kind"][];
+export const CHANGE_VALUES = ["UPDATE_PAYMENT", "ADD_PAYMENT", "EXPECT_MONEY", "ADD_GOAL", "SHORT_PAYMENT", "NOTE"] as const satisfies readonly InboxProposal["kind"][];
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use YYYY-MM-DD");
 const oneOrMore = <T extends z.ZodType>(item: T) => z.union([item, z.array(item).min(1)]);

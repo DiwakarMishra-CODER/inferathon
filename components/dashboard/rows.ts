@@ -6,10 +6,11 @@ import { formatDay } from "@/lib/shared/dates";
  * in integer cents; the grids only format it.
  */
 
-export type OrderStatusWord = "Paid" | "Waiting" | "Abandoned" | "Failed" | "Refunded";
+export type OrderStatusWord = "Paid" | "Part paid" | "Waiting" | "Abandoned" | "Failed" | "Refunded";
 
 export const ORDER_STATUS_WORD: Record<Order["status"], OrderStatusWord> = {
   PAID: "Paid",
+  PARTIALLY_PAID: "Part paid",
   PENDING: "Waiting",
   ABANDONED: "Abandoned",
   FAILED: "Failed",

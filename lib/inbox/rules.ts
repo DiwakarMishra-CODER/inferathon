@@ -72,6 +72,7 @@ export const FIELDS = {
   when: "the day it is due, promised or wanted, such as Thursday, tomorrow or the 18th",
   what: "the item, bill or order, in a few words",
   reference: "a payment reference number such as a UTR",
+  reason: "the stated reason for a short payment, such as damage, discount or TDS, as a short span from the message",
 } as const;
 
 /**

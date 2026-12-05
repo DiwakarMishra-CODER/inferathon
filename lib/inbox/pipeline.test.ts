@@ -157,6 +157,44 @@ describe("customers", () => {
     const r = await readMessage({ sender: customer.name, text: `Paid Rs ${rupees} by UPI, UTR ${paid.utr}.` }, sie, ctx);
     expect(r).toMatchObject({ status: "MATCHES_EXISTING", proposal: { kind: "NOTE", title: `Paid: order #${paid.number}, ₹${rupees.toLocaleString("en-IN")}` } });
   });
+
+  it("uses the verified UTR amount to ask the owner about a short payment and keeps the reason from the message", async () => {
+    const partialCtx = {
+      ...ctx,
+      async findPaidByUtr(utr: string) {
+        return utr === "412345678901"
+          ? {
+              orderId: "order-partial",
+              orderNumber: 2042,
+              orderTotalCents: 3_000_000,
+              totalReceivedCents: 2_700_000,
+              paymentAmountCents: 2_700_000,
+              amountCents: 2_700_000,
+              customerName: "Fatima Sheikh",
+              paidOn: ctx.today,
+            }
+          : null;
+      },
+    };
+    const { sie } = stand({
+      kinds: spread(["payment_made", 0.84], ["supplier_bill", 0.05]),
+      fields: { amount: "Rs 27,000", reference: "412345678901", reason: "damage deducted" },
+    });
+    const r = await readMessage({
+      sender: "Fatima Sheikh",
+      text: "Received Rs 27,000 of Rs 30,000, damage deducted. UTR 412345678901.",
+    }, sie, partialCtx);
+    expect(r.status).toBe("QUESTION");
+    expect(r.questions).toEqual(["Accept the ₹3,000 deduction, or ask Fatima Sheikh for the rest?"]);
+    expect(r.proposal).toMatchObject({
+      kind: "SHORT_PAYMENT",
+      title: "Short payment: ₹27,000 of ₹30,000 for order #2042",
+      amountCents: 2_700_000,
+      fromAmountCents: 3_000_000,
+      orderId: "order-partial",
+    });
+    expect(r.proposal?.detail).toContain('The message gives the reason as “damage deducted”.');
+  });
 });
 
 describe("staff, suppliers and greetings", () => {

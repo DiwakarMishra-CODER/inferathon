@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
       shopName: settings.name,
       idempotencyKey: order.idempotencyKey,
     });
-    await recordAttempt({ storeId, orderId: order.orderId, upiRequestId: payment.id, source: "STORE" });
+    await recordAttempt({ storeId, orderId: order.orderId, upiRequestId: payment.id, amountCents: order.amountCents, source: "STORE" });
     return NextResponse.redirect(new URL(`/store/pay/${encodeURIComponent(payment.id)}`, request.url), 303);
   } catch (error) {
     console.error("[store] checkout failed:", error instanceof Error ? error.message : error);

@@ -10,24 +10,30 @@ export type AttemptStatus = "CREATED" | "PAID" | "FAILED" | "DECLINED" | "REFUND
 
 export interface PaymentState {
   attempt: { status: AttemptStatus; utr: string | null; grossCents: Cents | null; feeCents: Cents | null; netCents: Cents | null };
-  order: { status: OrderStatus; failedAttempts: number; feeCents: Cents | null; netCents: Cents | null; upiRequestId: string | null; utr: string | null };
+  order: { status: OrderStatus; totalCents: Cents; failedAttempts: number; feeCents: Cents | null; netCents: Cents | null; upiRequestId: string | null; utr: string | null };
   /** Money already in the ledger for this order: sales by UTR, refunds by refund id. */
   ledger: { sales: { utr: string; netCents: Cents }[]; refunds: { refundId: string; amountCents: Cents }[] };
 }
 
 const settled = (s: AttemptStatus) => s === "PAID" || s === "REFUNDED";
 
+export function isValidPaymentAmount(paymentCents: Cents, totalCents: Cents, receivedCents: Cents): boolean {
+  const remainingCents = totalCents - receivedCents;
+  return Number.isSafeInteger(paymentCents) && paymentCents > 0 && remainingCents > 0 && paymentCents <= remainingCents;
+}
+
 /** The customer paid: the order is paid, and what arrived goes in the ledger once (UPI to a shop has no fee). */
 export function afterPaid(s: PaymentState, upiRequestId: string, payment: UpiPayment): PaymentState {
   if (settled(s.attempt.status)) return s;
   const sales = s.ledger.sales.some((x) => x.utr === payment.utr) ? s.ledger.sales : [...s.ledger.sales, { utr: payment.utr, netCents: payment.netCents }];
+  const receivedCents = sales.reduce((total, sale) => total + sale.netCents, 0);
   return {
     attempt: { status: "PAID", utr: payment.utr, grossCents: payment.grossCents, feeCents: payment.feeCents, netCents: payment.netCents },
     order: {
       ...s.order,
-      status: s.order.status === "REFUNDED" ? "REFUNDED" : "PAID",
+      status: s.order.status === "REFUNDED" ? "REFUNDED" : receivedCents >= s.order.totalCents ? "PAID" : "PARTIALLY_PAID",
       feeCents: payment.feeCents,
-      netCents: payment.netCents,
+      netCents: receivedCents,
       upiRequestId,
       utr: payment.utr,
     },
@@ -40,7 +46,8 @@ export function afterPaid(s: PaymentState, upiRequestId: string, payment: UpiPay
 export function afterFailed(s: PaymentState): PaymentState {
   if (settled(s.attempt.status) || s.attempt.status === "FAILED") return s;
   const paid = s.order.status === "PAID" || s.order.status === "REFUNDED";
-  return { ...s, attempt: { ...s.attempt, status: "FAILED" }, order: { ...s.order, failedAttempts: s.order.failedAttempts + 1, status: paid ? s.order.status : "FAILED" } };
+  const partial = s.order.status === "PARTIALLY_PAID";
+  return { ...s, attempt: { ...s.attempt, status: "FAILED" }, order: { ...s.order, failedAttempts: s.order.failedAttempts + 1, status: paid || partial ? s.order.status : "FAILED" } };
 }
 
 /** The customer declined the request in their UPI app. Nothing was paid; the order stays as it was (still unpaid). */

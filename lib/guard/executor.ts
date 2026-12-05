@@ -56,15 +56,17 @@ export function createExecutor(db: PrismaClient) {
   async function sendReminder(p: Proposal<"SEND_REMINDER">): Promise<ExecutionResult> {
     const order = await db.order.findFirst({ where: { id: p.params.orderId, storeId: p.storeId }, include: { customer: true, store: { select: { name: true } } } });
     if (!order) throw new ExecutionError("That order isn't there any more, so no reminder was sent.");
+    const amountCents = Math.max(0, order.totalCents - (order.netCents ?? 0));
+    if (amountCents <= 0 || amountCents !== p.amountCents) throw new ExecutionError("The amount still owed changed, so no reminder was sent. Check Recovery again.");
     const shop = order.store.name;
     // A fresh UPI payment link for the unpaid order, made now (never in the seed), with the amount fixed.
     const request = await viaUpi(() =>
-      createPaymentRequest({ storeId: p.storeId, orderId: order.id, orderNumber: order.number, amountCents: order.totalCents, shopName: shop, idempotencyKey: p.idempotencyKey }),
+      createPaymentRequest({ storeId: p.storeId, orderId: order.id, orderNumber: order.number, amountCents, shopName: shop, idempotencyKey: p.idempotencyKey }),
     );
-    const draft = p.draftText ?? reminderTemplate(order.customer.name, shop, order.number, order.totalCents);
+    const draft = p.draftText ?? reminderTemplate(order.customer.name, shop, order.number, amountCents);
     const body = withPaymentLink(draft, request.payUrl ?? request.intentUri);
     await db.$transaction(async (tx) => {
-      await recordAttempt({ storeId: p.storeId, orderId: order.id, upiRequestId: request.id, source: "REMINDER" }, tx);
+      await recordAttempt({ storeId: p.storeId, orderId: order.id, upiRequestId: request.id, amountCents, source: "REMINDER" }, tx);
       await tx.outboxMessage.create({
         data: {
           storeId: p.storeId,
@@ -80,7 +82,7 @@ export function createExecutor(db: PrismaClient) {
       });
     });
     return {
-      detail: `Reminder to ${order.customer.name} put in Sent reminders (simulated), with a UPI payment link for ${formatCents(order.totalCents)}.`,
+      detail: `Reminder to ${order.customer.name} put in Sent reminders (simulated), with a UPI payment link for ${formatCents(amountCents)}.`,
       paymentIds: [request.id],
     };
   }
@@ -158,6 +160,10 @@ export function createExecutor(db: PrismaClient) {
     if (!order) throw new ExecutionError("That order isn't there any more, so nothing was refunded.");
     const utr = p.params.utr ?? order.utr;
     if (!utr || order.status !== "PAID") throw new ExecutionError(`Order #${order.number} has no UPI payment to refund.`);
+    const payment = await db.paymentAttempt.findFirst({ where: { storeId: p.storeId, orderId: order.id, utr, status: "PAID" } });
+    if (!payment || payment.netCents === null || p.amountCents > payment.netCents) {
+      throw new ExecutionError("The refund is more than this UPI payment. Nothing was refunded.");
+    }
     const { refundId } = await viaUpi(() => refundPayment({ utr, amountCents: p.amountCents, idempotencyKey: p.idempotencyKey }));
     await db.$transaction([
       db.ledgerEntry.create({

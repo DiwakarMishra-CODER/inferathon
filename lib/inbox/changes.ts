@@ -17,7 +17,7 @@ import { createPromise, getForecastEligiblePromises } from "@/lib/promises";
  * money, so it doesn't go to the Margin Guard, whose rules are for money moving. Paying, reminding and loans still do.
  */
 
-const KEEPABLE = ["UPDATE_PAYMENT", "ADD_PAYMENT", "EXPECT_MONEY", "ADD_GOAL"] as const;
+const KEEPABLE = ["UPDATE_PAYMENT", "ADD_PAYMENT", "EXPECT_MONEY", "ADD_GOAL", "SHORT_PAYMENT"] as const;
 export type KeepableKind = (typeof KEEPABLE)[number];
 
 export function isKeepable(proposal: InboxProposal | null): proposal is InboxProposal & { kind: KeepableKind } {
@@ -62,6 +62,16 @@ export function checkKeep(change: StoredChange, ctx: InboxContext): KeepCheck {
       if (!order) return { ok: false, reason: "That order is already paid, or isn't there any more, so nothing was changed." };
       if (amount === null || !change.date) return { ok: false, reason: "The promise has no amount or day, so nothing was changed." };
       return { ok: true, summary: `${formatRupees(amount)} from ${order.customerName} is counted on ${formatDay(change.date)}, as promised.` };
+    }
+    case "SHORT_PAYMENT": {
+      const order = ctx.openOrders.find((o) => o.id === change.orderId);
+      if (!order || order.status !== "PARTIALLY_PAID" || amount === null || change.fromAmountCents === null) {
+        return { ok: false, reason: "That order or payment has changed, so nothing was changed. Forward the payment again." };
+      }
+      if (order.totalCents !== change.fromAmountCents || order.receivedCents !== amount || amount >= order.totalCents) {
+        return { ok: false, reason: "The amount owed changed after the message was read, so nothing was changed. Forward the payment again." };
+      }
+      return { ok: true, summary: `${formatRupees(order.totalCents - amount)} remains owed by ${order.customerName}.` };
     }
     case "ADD_GOAL":
       return { ok: true, summary: `${change.label ?? "It"} is on your Want to do list${amount ? `, ${formatRupees(amount)}` : ""}.` };
@@ -121,6 +131,7 @@ export async function keepChange(storeId: StoreId, changeId: string): Promise<De
     orderId: row.orderId,
     label: row.label,
   };
+  if (change.kind === "SHORT_PAYMENT") return { ok: false, message: "Choose whether to accept the deduction or ask for the remainder." };
   const check = checkKeep(change, await loadInboxContext(storeId));
   if (!check.ok) return { ok: false, message: check.reason };
 
@@ -163,7 +174,7 @@ export async function keepChange(storeId: StoreId, changeId: string): Promise<De
     throw error;
   }
 
-  // A kept promise is the authoritative commitment: create the Promise record in addition to the PlanChange audit trail.
+  // A kept promise is authoritative for the forecast: create it in addition to the PlanChange audit trail.
   if (change.kind === "EXPECT_MONEY" && change.orderId && change.amountCents !== null && change.date) {
     const order = await db.order.findFirst({ where: { id: change.orderId, storeId }, include: { customer: { select: { id: true, name: true } } } });
     if (order) {
@@ -184,6 +195,131 @@ export async function keepChange(storeId: StoreId, changeId: string): Promise<De
   }
 
   return { ok: true, message: check.summary };
+}
+
+export type ShortPaymentDecision = "ACCEPT_SHORT" | "ASK_REST";
+
+class StaleShortPayment extends Error {}
+
+/** Records the owner's choice without contacting the customer. Asking for the balance leaves it recoverable. */
+export async function decideShortPayment(storeId: StoreId, changeId: string, decision: ShortPaymentDecision): Promise<Decision> {
+    if (!isDatabaseConfigured()) return { ok: false, message: "This decision needs the database, which isn't connected." };
+    const db = getDb();
+    const row = await db.planChange.findFirst({ where: { id: changeId, storeId, sender: { not: null }, kind: "SHORT_PAYMENT" } });
+    if (!row) return { ok: false, message: "That short payment isn't in your inbox." };
+    if (row.status !== "PROPOSED") return { ok: false, message: "That short payment was already decided." };
+
+    const change: StoredChange = {
+      kind: "SHORT_PAYMENT",
+      amountCents: row.amountCents,
+      date: null,
+      fromDate: null,
+      fromAmountCents: row.fromAmountCents,
+      dueId: null,
+      payeeId: null,
+      orderId: row.orderId,
+      label: row.label,
+    };
+    const check = checkKeep(change, await loadInboxContext(storeId));
+    if (!check.ok) return { ok: false, message: check.reason };
+    const receivedCents = change.amountCents!;
+    const totalCents = change.fromAmountCents!;
+    const shortfallCents = totalCents - receivedCents;
+    const source = `From ${row.sender}: "${(row.message ?? "").slice(0, 180)}"`;
+
+    try {
+      await db.$transaction(async (tx) => {
+        const claimed = await tx.planChange.updateMany({
+          where: { id: changeId, storeId, status: "PROPOSED" },
+          data: { status: "KEPT", decidedAt: realNow() },
+        });
+        if (claimed.count === 0) throw new AlreadyDecided();
+
+        const orderUpdate = await tx.order.updateMany({
+          where: { id: row.orderId!, storeId, status: "PARTIALLY_PAID", totalCents, netCents: receivedCents },
+          data: decision === "ACCEPT_SHORT" ? { status: "PAID" } : { netCents: receivedCents },
+        });
+        if (orderUpdate.count === 0) throw new StaleShortPayment();
+
+        if (decision === "ACCEPT_SHORT") {
+          await tx.financialAdjustment.create({
+            data: {
+              id: `${storeId}_adj_${randomUUID().replace(/-/g, "").slice(0, 12)}`,
+              storeId,
+              type: "ACCEPTED_DEDUCTION",
+              amountCents: shortfallCents,
+              obligationId: row.orderId,
+              obligationType: "ORDER",
+              reason: `Owner accepted the short payment. ${row.note ?? ""}`.slice(0, 500),
+              approvedBy: "OWNER",
+              approvedAt: realNow(),
+            },
+          });
+          const promise = await tx.promise.findFirst({
+            where: { storeId, obligationId: row.orderId, obligationType: "ORDER", status: { in: ["OPEN", "PARTIALLY_FULFILLED"] } },
+            orderBy: { createdAt: "desc" },
+          });
+          if (promise) {
+            const allocation = await tx.settlementAllocation.aggregate({
+              where: { storeId, promiseId: promise.id },
+              _sum: { amountCents: true },
+            });
+            const settledCents = allocation._sum.amountCents ?? 0;
+            const newVersion = promise.version + 1;
+            const status = settledCents >= receivedCents ? "FULFILLED" : "PARTIALLY_FULFILLED";
+            const updated = await tx.promise.updateMany({
+              where: { id: promise.id, storeId, version: promise.version },
+              data: { promisedAmountCents: receivedCents, status, version: newVersion, updatedAt: realNow() },
+            });
+            if (updated.count === 0) throw new StaleShortPayment();
+            await tx.promiseHistory.create({
+              data: {
+                id: `${promise.id}_h_${newVersion}`,
+                promiseId: promise.id,
+                storeId,
+                revisionType: "OWNER_CONFIRMATION",
+                previousAmountCents: promise.promisedAmountCents,
+                newAmountCents: receivedCents,
+                previousDate: promise.promisedDate,
+                newDate: promise.promisedDate,
+                reason: `Owner accepted a ${shortfallCents}-paise short payment.`,
+                evidence: source,
+              },
+            });
+          }
+        }
+
+        const title = decision === "ACCEPT_SHORT"
+          ? `Accepted short payment: ${row.title}`
+          : `Remainder still owed: ${row.title}`;
+        await tx.planChange.update({ where: { id: changeId }, data: { title } });
+        await tx.financialAuditEvent.create({
+          data: {
+            storeId,
+            entityType: "PlanChange",
+            entityId: changeId,
+            action: decision,
+            actor: "OWNER",
+            before: { orderStatus: "PARTIALLY_PAID", totalCents, receivedCents },
+            after: {
+              orderStatus: decision === "ACCEPT_SHORT" ? "PAID" : "PARTIALLY_PAID",
+              totalCents,
+              shortfallCents,
+              source,
+            },
+          },
+        });
+      });
+    } catch (error) {
+      if (error instanceof AlreadyDecided) return { ok: false, message: "Already decided." };
+      if (error instanceof StaleShortPayment) return { ok: false, message: "The payment changed while you were deciding. Nothing was changed; forward it again." };
+      throw error;
+    }
+
+  if (decision === "ACCEPT_SHORT") {
+    return { ok: true, message: `Accepted the ${formatRupees(shortfallCents)} deduction. The order is settled.` };
+  }
+  return { ok: true, message: `${formatRupees(shortfallCents)} remains owed. No message was sent; the balance stays in Recovery.` };
 }
 
 /** The owner discards a proposed change. Nothing in the month changes. */
@@ -211,7 +347,7 @@ export async function listCountedPromises(storeId: StoreId, today: IsoDate): Pro
     .filter((p) => p.obligationType === "ORDER" && p.obligationId)
     .map((p) => p.obligationId as string);
   const unpaid = orderObligationIds.length
-    ? new Set((await db.order.findMany({ where: { storeId, id: { in: orderObligationIds }, status: { in: ["ABANDONED", "FAILED", "PENDING"] } }, select: { id: true } })).map((o) => o.id))
+    ? new Set((await db.order.findMany({ where: { storeId, id: { in: orderObligationIds }, status: { in: ["ABANDONED", "FAILED", "PENDING", "PARTIALLY_PAID"] } }, select: { id: true } })).map((o) => o.id))
     : new Set<string>();
   const rows = eligible.flatMap((p) => {
     if (p.obligationType === "ORDER" && p.obligationId && !unpaid.has(p.obligationId)) return [];

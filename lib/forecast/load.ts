@@ -29,11 +29,12 @@ export async function readStoreRows(storeId: StoreId, today: IsoDate, retried = 
     db.setAside.findMany({ where: { storeId, active: true } }),
     db.gapLoan.findMany({ where: { storeId } }),
     db.order.findMany({
-      where: { storeId, status: "PENDING" },
+      where: { storeId, status: { in: ["PENDING", "PARTIALLY_PAID"] } },
       select: {
         id: true,
         number: true,
         totalCents: true,
+        netCents: true,
         riskHold: true,
         failedAttempts: true,
         placedOn: true,
@@ -59,7 +60,7 @@ export async function readStoreRows(storeId: StoreId, today: IsoDate, retried = 
     .filter((p) => p.obligationType === "ORDER" && p.obligationId)
     .map((p) => p.obligationId as string);
   const unpaid = orderObligationIds.length
-    ? new Set((await db.order.findMany({ where: { storeId, id: { in: orderObligationIds }, status: { in: ["ABANDONED", "FAILED", "PENDING"] } }, select: { id: true } })).map((o) => o.id))
+    ? new Set((await db.order.findMany({ where: { storeId, id: { in: orderObligationIds }, status: { in: ["ABANDONED", "FAILED", "PENDING", "PARTIALLY_PAID"] } }, select: { id: true } })).map((o) => o.id))
     : new Set<string>();
   const promiseRows = eligible.flatMap((p) => {
     if (p.obligationType === "ORDER" && p.obligationId && !unpaid.has(p.obligationId)) return [];
@@ -86,7 +87,7 @@ export async function readStoreRows(storeId: StoreId, today: IsoDate, retried = 
 export const loadStoreRows = cache((storeId: StoreId, today: IsoDate) => readStoreRows(storeId, today));
 
 function pendingOrder(
-  o: { id: string; number: number; totalCents: number; riskHold?: boolean; failedAttempts?: number; placedOn: string },
+  o: { id: string; number: number; totalCents: number; netCents?: number | null; riskHold?: boolean; failedAttempts?: number; placedOn: string },
   extra: { cleared: boolean; customerFirstSeenOn: string; customerPaidOrders: number },
 ): PendingOrder {
   // Not paid yet. UPI payments to a shop carry no fee, so the full amount is what would arrive.
@@ -94,7 +95,7 @@ function pendingOrder(
     id: o.id,
     number: o.number,
     totalCents: o.totalCents,
-    netCents: o.totalCents,
+    netCents: Math.max(0, o.totalCents - (o.netCents ?? 0)),
     riskHold: o.riskHold ?? false,
     failedAttempts: o.failedAttempts ?? 0,
     placedOn: o.placedOn,

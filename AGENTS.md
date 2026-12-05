@@ -489,10 +489,10 @@ README's "New for Infer-a-thon" list and, if the inbox agent handles it, a few c
    with numbers from code: "Shubh Vivah still owes ₹48,000, due Tue 1 Dec. Ask for half in advance before you
    start." What a customer owes is already in the inbox agent's context (`owes` in `pipeline.ts`); add how late
    their past orders were paid.
-3. [ ] **Short payment.** A payment less than the order (₹27,000 against ₹30,000): code works out the ₹3,000 gap; the
-   agent reads why from the message ("kata hua", "damage", "discount", "TDS") and asks the owner whether to accept the
-   gap or ask for the rest. It never decides by itself. Today a wrong amount only becomes a question (`payment_made`
-   in `pipeline.ts`).
+3. [x] **Short payment.** A verified part payment keeps the unpaid balance open; code works out the gap and the agent
+   reads a stated reason (such as kata hua, damage, discount or TDS). The owner chooses to accept the deduction or leave
+   the remainder in Recovery. No message is sent automatically; any reminder and follow-up payment still go through the
+   Guard. Tests cover a ₹27,000 payment against a ₹30,000 order.
 4. [ ] **What-if in Ask.** "Sharma ko 10 din aur de dun?", "What if Shubh Vivah pays on the 15th?": a new read-only
    tool in `lib/ai/ask.ts` that moves that money and returns the new forecast from `previewAdjustments`
    (`lib/forecast`): the first short day and by how much. Moving money coming in may need a new `Adjustment` kind in

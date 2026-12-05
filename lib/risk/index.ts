@@ -32,7 +32,7 @@ async function scoredOrders(storeId: StoreId): Promise<Scored[]> {
   const db = getDb();
   const [orders, paid] = await Promise.all([
     db.order.findMany({
-      where: { storeId, status: { in: ["PENDING", "FAILED"] } },
+      where: { storeId, status: { in: ["PENDING", "PARTIALLY_PAID", "FAILED"] } },
       include: { customer: { select: { name: true, firstSeenOn: true, _count: { select: { orders: { where: { status: "PAID" } } } } } } },
       orderBy: { number: "asc" },
     }),

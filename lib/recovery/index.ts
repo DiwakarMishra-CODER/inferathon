@@ -26,7 +26,7 @@ export async function findRecoveryCandidates(storeId: StoreId): Promise<Recovery
   const since = new Date(realNow().getTime() - CONTACT_WINDOW_MS);
   const day = await todayForStore(storeId);
   const orders = await db.order.findMany({
-    where: { storeId, status: { in: ["ABANDONED", "FAILED"] }, OR: [{ dueOn: null }, { dueOn: { lte: day } }] },
+    where: { storeId, status: { in: ["ABANDONED", "FAILED", "PARTIALLY_PAID"] }, OR: [{ dueOn: null }, { dueOn: { lte: day } }] },
     include: { customer: { select: { name: true, contactConsent: true } }, _count: { select: { outbox: { where: { sentAt: { gte: since } } } } } },
   });
   return orders
@@ -36,7 +36,7 @@ export async function findRecoveryCandidates(storeId: StoreId): Promise<Recovery
       customerId: o.customerId,
       customerName: o.customer.name,
       status: o.status as RecoveryCandidate["status"],
-      amountCents: o.totalCents,
+      amountCents: Math.max(0, o.totalCents - (o.netCents ?? 0)),
       lastActivityOn: o.placedOn,
       contactConsent: o.customer.contactConsent,
       remindersSentLast48h: o._count.outbox,
@@ -51,12 +51,14 @@ export async function proposeReminder(storeId: StoreId, orderId: string): Promis
     include: { customer: { select: { name: true } }, store: { select: { name: true } }, items: { include: { product: { select: { name: true } } } } },
   });
   if (!order) throw new Error(`Order ${orderId} isn't in store ${storeId}.`);
+  const amountCents = Math.max(0, order.totalCents - (order.netCents ?? 0));
+  if (amountCents <= 0) throw new Error(`Order ${order.number} has no outstanding balance.`);
   const { idempotencyKey, sequence } = await nextProposalKey(storeId, "SEND_REMINDER", order.id);
   const draft = await draftReminder({
     shopName: order.store.name,
     customerName: order.customer.name,
     orderNumber: order.number,
-    amountCents: order.totalCents,
+    amountCents,
     items: order.items.map((i) => i.product.name),
     sequence,
   });
@@ -65,7 +67,7 @@ export async function proposeReminder(storeId: StoreId, orderId: string): Promis
     storeId,
     type: "SEND_REMINDER",
     target: { kind: "ORDER", id: order.id, label: `Order #${order.number}, ${order.customer.name}` },
-    amountCents: order.totalCents,
+    amountCents,
     proposedBy: { kind: "AGENT", agent: "RECOVERY" },
     idempotencyKey,
     sequence,

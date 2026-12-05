@@ -98,10 +98,11 @@ export const RULES: readonly RuleDef[] = [
     check: (_p, { order, upi }) => {
       if (!order) return ["FAIL", `Couldn't find the order to check, ${SAFETY}`];
       if (upi.kind === "UNREACHABLE") return ["FAIL", `Couldn't check the UPI payments for ${orderName(order)}, ${SAFETY}`];
-      if (upi.kind === "CHECKED" && (upi.status === "PAID" || upi.status === "REFUNDED")) {
+      if (order.status !== "PARTIALLY_PAID" && upi.kind === "CHECKED" && (upi.status === "PAID" || upi.status === "REFUNDED")) {
         return ["FAIL", `UPI shows ${orderName(order)} already paid${upi.utr ? ` (UTR ${upi.utr})` : ""}.`];
       }
       if (order.status === "PAID" || order.status === "REFUNDED") return ["FAIL", `${cap(orderName(order))} is already paid.`];
+      if (order.status === "PARTIALLY_PAID") return ["PASS", `${orderName(order)} still has an unpaid balance after a part payment.`];
       if (upi.kind === "CHECKED") return ["PASS", `UPI shows ${orderName(order)} not paid yet.`];
       return ["PASS", `${cap(orderName(order))} hasn't been paid.`];
     },

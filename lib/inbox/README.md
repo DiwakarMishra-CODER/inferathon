@@ -34,6 +34,9 @@ inbox, waiting for you"). Nothing in the forecast changes yet.
   and writes a `FinancialAuditEvent`. A bill's new amount or day updates that payment (`source: INBOX`, with the
   message); a promise to pay counts in the forecast on its day while the order stays unpaid; a staff request becomes a
   Want-to-do goal. Pressing twice keeps it once.
+- A **short payment** has two owner choices. Accepting it records an `ACCEPTED_DEDUCTION` for the verified balance
+  and settles the order. Asking for the rest leaves the balance outstanding in Recovery; it does not contact the
+  customer. Any later reminder and payment link still go through the Guard and request only the amount still owed.
 - **Discard** marks it discarded. Nothing changes.
 - A kept change records a fact the owner confirmed (the dairy's new bill); it moves no money, so it doesn't go to the
   Margin Guard, whose rules are for money moving. Paying, reminding and loans still go through the Guard.
@@ -44,7 +47,7 @@ inbox, waiting for you"). Nothing in the forecast changes yet.
 |------|---------|---------------------|
 | Supplier bill | "doodh ka bill 62k ho gaya hai, guruvar tak bhej dena" | Finds the milk payment on Thu 10 Dec, ₹60,000 to ₹62,000: "₹7,000 short becomes ₹9,000 short". |
 | Promise to pay | "48000 ka payment kal pakka kar denge" | Finds Shubh Vivah's unpaid order; counted as promised, it covers Thu 10 Dec. |
-| Payment made | "Paid Rs 48,000, UTR 612345678901", or a payment screenshot | Checks the money went to the shop's own UPI ID, then looks the UTR up in the UPI records. Not there: "Don't treat it as paid, or hand over goods, until it shows up. A screenshot can be edited; your UPI records can't." |
+| Payment made | "Paid Rs 48,000, UTR 612345678901", or a payment screenshot | Checks the money went to the shop's own UPI ID, then checks the UTR and received amount against UPI records. A verified part payment shows the amount received, remaining balance and any stated reason. The owner chooses to accept the deduction or leave the remainder owed. |
 | Bill photo | A printed tax invoice, or a hand-written parchi | Reads the bill's own total line (never an item line or the sub total), checks the bill adds up (sub total + GST, or the "=" lines), and takes the day from its "due by" or "tak dena" line. A supplier named at the top of the bill is found even when someone else forwards it. |
 | Bill passed on by staff | Raju: "dairy wale bol rahe the 20 tareek wala bill 63,000 hoga" | Finds Doodhwala Dairy in the message and proposes the 20 Dec payment at ₹63,000, asking the owner to check with the dairy first. |
 | Payment moved | "18 ki jagah 22 tareek tak de dena" | No new amount: the planned ₹42,000 moves from Fri 18 Dec to Tue 22 Dec. |
@@ -65,7 +68,7 @@ limit: 15 messages in 10 minutes, 1,500 a day).
 `pipeline.test.ts` runs the whole agent on the demo shop with SIE replaced by replies written down in the test:
 **recorded** ones from our live SIE test on 2 Dec 2026, and marked **stand-in** ones, as in the SIE cookbook's
 self-checks. No key, no credit. `documents.test.ts` and the photo stories in `pipeline.test.ts` use OCR replies recorded from SIE for the demo's four
-images (`recorded-ocr.ts`). `changes.test.ts` covers Keep's re-checks. `numbers.test.ts`, `dates.test.ts` and `people.test.ts` cover the code
+images (`recorded-ocr.ts`). `changes.test.ts` covers Keep's re-checks and stale short-payment decisions. `numbers.test.ts`, `dates.test.ts` and `people.test.ts` cover the code
 checks. How accurate the whole agent is, against plain Gemini: `evals/inbox` (`npm run accuracy`).
 
 ## Cost and speed (live, 2 Dec 2026)

@@ -18,12 +18,17 @@ export interface OpenOrder {
   customerId: string;
   customerName: string;
   totalCents: Cents;
+  receivedCents: Cents;
   dueOn: IsoDate | null;
   status: OrderStatus;
 }
 
 export interface PaidOrder {
+  orderId: string;
   orderNumber: number;
+  orderTotalCents: Cents;
+  totalReceivedCents: Cents;
+  paymentAmountCents: Cents;
   amountCents: Cents;
   customerName: string;
   paidOn: IsoDate;
@@ -48,7 +53,7 @@ export interface InboxContext {
   preview(adjustments: readonly Adjustment[]): Promise<Forecast>;
 }
 
-const OPEN: OrderStatus[] = ["ABANDONED", "FAILED", "PENDING"];
+const OPEN: OrderStatus[] = ["ABANDONED", "FAILED", "PENDING", "PARTIALLY_PAID"];
 
 function staffFrom(requests: { fromName: string; fromRole: string }[], team: { id: string; name: string; role: string }[]): Contact[] {
   const staff = new Map<string, Contact>();
@@ -73,7 +78,7 @@ export function demoInboxContext(): InboxContext {
   const customers = new Map(seed.customers.map((c) => [c.id, c]));
   const openOrders: OpenOrder[] = seed.orders
     .filter((o) => OPEN.includes(o.status as OrderStatus))
-    .map((o) => ({ id: o.id, number: o.number, customerId: o.customerId, customerName: customers.get(o.customerId)?.name ?? "A customer", totalCents: o.totalCents, dueOn: o.dueOn ?? null, status: o.status as OrderStatus }));
+    .map((o) => ({ id: o.id, number: o.number, customerId: o.customerId, customerName: customers.get(o.customerId)?.name ?? "A customer", totalCents: o.totalCents, receivedCents: o.netCents ?? 0, dueOn: o.dueOn ?? null, status: o.status as OrderStatus }));
   const paid = seed.orders.filter((o) => o.status === "PAID" && o.utr);
   return {
     storeId: "st_preview",
@@ -90,7 +95,7 @@ export function demoInboxContext(): InboxContext {
     openOrders,
     async findPaidByUtr(utr) {
       const o = paid.find((x) => x.utr === utr);
-      return o ? { orderNumber: o.number, amountCents: o.totalCents, customerName: customers.get(o.customerId)?.name ?? "A customer", paidOn: o.placedOn } : null;
+      return o ? { orderId: o.id, orderNumber: o.number, orderTotalCents: o.totalCents, totalReceivedCents: o.netCents ?? o.totalCents, paymentAmountCents: o.netCents ?? o.totalCents, amountCents: o.netCents ?? o.totalCents, customerName: customers.get(o.customerId)?.name ?? "A customer", paidOn: o.placedOn } : null;
     },
     forecast: store.forecast,
     async preview(adjustments) {
@@ -122,10 +127,21 @@ export async function loadInboxContext(storeId: StoreId): Promise<InboxContext> 
     contacts: [...suppliersFrom(payees), ...customers.map((c) => ({ kind: "CUSTOMER" as const, id: c.id, name: c.name, role: null })), ...staffFrom(requests, team)],
     payees,
     dues,
-    openOrders: orders.map((o) => ({ id: o.id, number: o.number, customerId: o.customerId, customerName: o.customer.name, totalCents: o.totalCents, dueOn: o.dueOn, status: o.status })),
+    openOrders: orders.map((o) => ({ id: o.id, number: o.number, customerId: o.customerId, customerName: o.customer.name, totalCents: o.totalCents, receivedCents: o.netCents ?? 0, dueOn: o.dueOn, status: o.status })),
     async findPaidByUtr(utr) {
-      const o = await db.order.findFirst({ where: { storeId, utr, status: { in: ["PAID", "REFUNDED"] } }, include: { customer: { select: { name: true } } } });
-      return o ? { orderNumber: o.number, amountCents: o.totalCents, customerName: o.customer.name, paidOn: o.placedOn } : null;
+      const attempt = await db.paymentAttempt.findFirst({ where: { storeId, utr, status: "PAID" }, include: { order: { include: { customer: { select: { name: true } } } } } });
+      if (!attempt || attempt.netCents === null) return null;
+      const order = attempt.order;
+      return {
+        orderId: order.id,
+        orderNumber: order.number,
+        orderTotalCents: order.totalCents,
+        totalReceivedCents: order.netCents ?? attempt.netCents,
+        paymentAmountCents: attempt.netCents,
+        amountCents: attempt.netCents,
+        customerName: order.customer.name,
+        paidOn: order.placedOn,
+      };
     },
     forecast,
     async preview(adjustments) {

@@ -9,6 +9,12 @@ owner taps OK; nothing moves on its own.
 
 Built for **Infer-a-thon** (Geek Room and Superlinked), Track 1: Agentic Businesses in India.
 
+## New for Infer-a-thon
+
+- **Short payments:** tmrw verifies the UPI amount, shows the unpaid balance and any stated deduction reason, then
+  lets the owner accept the deduction or leave the remainder in Recovery. It never accepts a shortfall or contacts
+  the customer on its own.
+
 > Work in progress. This README grows with the build: setup steps, how Superlinked SIE is used, and how accurate
 > the agent is will be added here as each part lands.
 

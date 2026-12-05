@@ -390,6 +390,7 @@ model PaymentAttempt {
   storeId      String
   orderId      String
   upiRequestId String               @unique
+  requestedCents Int?
   source       String
   status       PaymentAttemptStatus @default(CREATED)
   utr          String?
@@ -672,6 +673,7 @@ enum OrderStatus {
   ABANDONED
   FAILED
   PENDING
+  PARTIALLY_PAID
   PAID
   REFUNDED
 }
@@ -777,6 +779,7 @@ enum PlanChangeKind {
   MOVE_GOAL
   UPDATE_PAYMENT
   EXPECT_MONEY
+  SHORT_PAYMENT
 }
 
 enum PlanChangeStatus {

@@ -39,6 +39,17 @@ describe("keeping what the inbox proposed", () => {
     expect(checkKeep({ ...promise, orderId: "paid_or_gone" }, ctx)).toEqual({ ok: false, reason: "That order is already paid, or isn't there any more, so nothing was changed." });
   });
 
+  it("offers a short-payment choice only while the same partial balance is still open", () => {
+    const partialCtx = {
+      ...ctx,
+      openOrders: ctx.openOrders.map((o) => o.id === shubh.id ? { ...o, status: "PARTIALLY_PAID" as const, receivedCents: 27_000_00 } : o),
+    };
+    const short = change({ kind: "SHORT_PAYMENT", amountCents: 27_000_00, fromAmountCents: 48_000_00, orderId: shubh.id, date: null, dueId: null, payeeId: null });
+    expect(checkKeep(short, partialCtx)).toEqual({ ok: true, summary: "₹21,000 remains owed by Shubh Vivah Caterers." });
+    expect(checkKeep({ ...short, amountCents: 28_000_00 }, partialCtx)).toMatchObject({ ok: false });
+    expect(checkKeep({ ...short, orderId: "gone" }, partialCtx)).toMatchObject({ ok: false });
+  });
+
   it("refuses a day that has passed", () => {
     expect(checkKeep(change({ date: "2026-12-01" }), ctx)).toEqual({ ok: false, reason: "Tue 1 Dec has passed, so nothing was changed." });
   });
@@ -51,6 +62,7 @@ describe("keeping what the inbox proposed", () => {
   it("only saves proposals that change the month: not notes", () => {
     const base = { title: "x", detail: "x", amountCents: null, date: null, payeeId: null, dueId: null, orderId: null };
     expect(isKeepable({ ...base, kind: "UPDATE_PAYMENT" })).toBe(true);
+    expect(isKeepable({ ...base, kind: "SHORT_PAYMENT" })).toBe(true);
     expect(isKeepable({ ...base, kind: "NOTE" })).toBe(false);
     expect(isKeepable(null)).toBe(false);
   });

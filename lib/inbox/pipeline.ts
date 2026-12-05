@@ -140,7 +140,7 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
   }
   // What a customer owes, from the shop's records: "Pooja Sharma (a customer, owes ₹360)" helps sort "360 ka hisaab".
   const owing = from.kind === "CUSTOMER" ? ctx.openOrders.filter((o) => o.customerId === from.id) : [];
-  const owes = owing.length > 0 ? `owes ${formatRupees(owing.reduce((sum, o) => sum + o.totalCents, 0))}` : null;
+  const owes = owing.length > 0 ? `owes ${formatRupees(owing.reduce((sum, o) => sum + Math.max(0, o.totalCents - o.receivedCents), 0))}` : null;
   const who = describeSender(from, ctx.contacts, owes);
   byCode(
     "match",
@@ -244,8 +244,12 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
     notes.push(`Cost up to ${formatRupees(amount.cents)}, the top of "${distinct[0]!.text}".`);
   } else if (distinct.length > 1) {
     // Several amounts and nothing in the message says which: code asks, and never takes the model's pick.
-    questions.push(`Which amount: ${distinct.map((a) => formatRupees(a.cents)).join(" or ")}?`);
-    notes.push(`More than one amount (${distinct.map((a) => `"${a.text}"`).join(", ")}), so the owner chooses.`);
+    if (kind !== "payment_made" || !utr) {
+      questions.push(`Which amount: ${distinct.map((a) => formatRupees(a.cents)).join(" or ")}?`);
+      notes.push(`More than one amount (${distinct.map((a) => `"${a.text}"`).join(", ")}), so the owner chooses.`);
+    } else {
+      notes.push(`Several amounts are in the message (${distinct.map((a) => `"${a.text}"`).join(", ")}); code checks the payment amount against the UPI record.`);
+    }
   } else if (fields.amount) {
     notes.push(`"${fields.amount}" isn't an amount code can read.`);
   }
@@ -378,13 +382,14 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
         say(`${from.name} has no unpaid order on record.`, false);
         break;
       }
-      const promised = amount?.cents ?? order.totalCents;
+      const outstanding = Math.max(0, order.totalCents - order.receivedCents);
+      const promised = amount?.cents ?? outstanding;
       if (!date) {
         questions.push(`When will ${from.name} pay?`);
         say("The promise has no day, so it isn't counted.", false);
         break;
       }
-      const part = promised < order.totalCents ? ` That's part of order #${order.number}'s ${formatRupees(order.totalCents)}.` : "";
+      const part = promised < outstanding ? ` That's part of order #${order.number}'s ${formatRupees(outstanding)} still owed.` : "";
       proposal = {
         kind: "EXPECT_MONEY",
         title: `Expect ${formatRupees(promised)} from ${from.name} on ${formatDay(date)}`,
@@ -432,23 +437,52 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
         say(`Looked for UTR ${utr} in your UPI records: not found.`, false);
         break;
       }
-      if (amount && amount.cents !== paid.amountCents) {
-        questions.push(`The message says ${formatRupees(amount.cents)}, but UTR ${utr} paid ${formatRupees(paid.amountCents)} for order #${paid.orderNumber}.`);
+      const reportedPayment = amount ?? distinct.find((candidate) => candidate.cents === paid.paymentAmountCents) ?? null;
+      if (reportedPayment && reportedPayment.cents !== paid.paymentAmountCents) {
+        questions.push(`The message says ${formatRupees(reportedPayment.cents)}, but UTR ${utr} paid ${formatRupees(paid.paymentAmountCents)} for order #${paid.orderNumber}.`);
         say("The UTR is real, but the amount doesn't match.", false);
         break;
       }
+      if (!reportedPayment && distinct.length > 0) {
+        questions.push(`The message doesn't show the amount in UTR ${utr}, which is ${formatRupees(paid.paymentAmountCents)}. Check the payment amount.`);
+        say("The UTR is real, but the amount in the message doesn't match it.", false);
+        break;
+      }
+      if (!amount && reportedPayment) amount = reportedPayment;
       matchesExisting = true;
-      proposal = {
-        kind: "NOTE",
-        title: `Paid: order #${paid.orderNumber}, ${formatRupees(paid.amountCents)}`,
-        detail: `UTR ${utr} is in your UPI records, from ${paid.customerName}${ids.includes(ctx.shopUpiId) ? `, paid to ${ctx.shopUpiId}` : ""}.`,
-        amountCents: paid.amountCents,
-        date: paid.paidOn,
-        payeeId: null,
-        dueId: null,
-        orderId: null,
-      };
-      say(`UTR ${utr} matches order #${paid.orderNumber} in your UPI records${ids.includes(ctx.shopUpiId) ? `, and the money went to ${ctx.shopUpiId}` : ""}.`);
+      const shortfall = paid.orderTotalCents - paid.totalReceivedCents;
+      if (shortfall > 0) {
+        matchesExisting = false;
+        const reasonSpan = fields.reason?.trim();
+        const reason = reasonSpan && original.toLocaleLowerCase().includes(reasonSpan.toLocaleLowerCase()) ? reasonSpan : null;
+        const reasonLine = reason ? ` The message gives the reason as “${clip(reason, 80)}”.` : " The message doesn't state why the amount is short.";
+        proposal = {
+          kind: "SHORT_PAYMENT",
+          title: `Short payment: ${formatRupees(paid.totalReceivedCents)} of ${formatRupees(paid.orderTotalCents)} for order #${paid.orderNumber}`,
+          detail: `${formatRupees(shortfall)} remains. UTR ${utr} confirms ${formatRupees(paid.paymentAmountCents)} arrived.${reasonLine} Choose whether to accept the deduction or leave the balance owed.`,
+          label: paid.customerName,
+          amountCents: paid.totalReceivedCents,
+          date: paid.paidOn,
+          payeeId: null,
+          dueId: null,
+          orderId: paid.orderId,
+          fromAmountCents: paid.orderTotalCents,
+        };
+        questions.push(`Accept the ${formatRupees(shortfall)} deduction, or ask ${paid.customerName} for the rest?`);
+        say(`The UTR is in your UPI records. ${formatRupees(shortfall)} of order #${paid.orderNumber} remains unpaid; the owner must decide.`);
+      } else {
+        proposal = {
+          kind: "NOTE",
+          title: `Paid: order #${paid.orderNumber}, ${formatRupees(paid.orderTotalCents)}`,
+          detail: `UTR ${utr} is in your UPI records, from ${paid.customerName}${ids.includes(ctx.shopUpiId) ? `, paid to ${ctx.shopUpiId}` : ""}.`,
+          amountCents: paid.orderTotalCents,
+          date: paid.paidOn,
+          payeeId: null,
+          dueId: null,
+          orderId: null,
+        };
+        say(`UTR ${utr} matches order #${paid.orderNumber} in your UPI records${ids.includes(ctx.shopUpiId) ? `, and the money went to ${ctx.shopUpiId}` : ""}.`);
+      }
       break;
     }
 
@@ -534,7 +568,7 @@ function pickDue(upcoming: Due[], date: IsoDate | null): Due | null {
 /** The order a promise is about: the one with that total, else the oldest still unpaid. */
 function pickOrder(orders: OpenOrder[], cents: number | null): OpenOrder | null {
   if (orders.length === 0) return null;
-  return orders.find((o) => cents !== null && o.totalCents === cents) ?? [...orders].sort((a, b) => (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999"))[0]!;
+  return orders.find((o) => cents !== null && o.totalCents - o.receivedCents === cents) ?? [...orders].sort((a, b) => (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999"))[0]!;
 }
 
 /** The day that matters (the short day, or the payment's own day) before and after. */

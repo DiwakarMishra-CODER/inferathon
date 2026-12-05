@@ -132,7 +132,7 @@ export interface Product {
   costCents: Cents;
 }
 
-export type OrderStatus = "ABANDONED" | "FAILED" | "PENDING" | "PAID" | "REFUNDED";
+export type OrderStatus = "ABANDONED" | "FAILED" | "PENDING" | "PARTIALLY_PAID" | "PAID" | "REFUNDED";
 
 export interface Order {
   id: string;
@@ -406,7 +406,7 @@ export interface RecoveryCandidate {
   orderNumber: number;
   customerId: string;
   customerName: string;
-  status: "ABANDONED" | "FAILED";
+  status: "ABANDONED" | "FAILED" | "PARTIALLY_PAID";
   amountCents: Cents;
   lastActivityOn: IsoDate;
   contactConsent: boolean;
@@ -612,7 +612,7 @@ export interface InboxTraceStep {
 
 /** The change to the month the agent proposes. Kept or discarded by the owner. */
 export interface InboxProposal {
-  kind: "UPDATE_PAYMENT" | "ADD_PAYMENT" | "EXPECT_MONEY" | "ADD_GOAL" | "NOTE";
+  kind: "UPDATE_PAYMENT" | "ADD_PAYMENT" | "EXPECT_MONEY" | "ADD_GOAL" | "SHORT_PAYMENT" | "NOTE";
   title: string;
   detail: string;
   /** The thing itself, for the month page: "Doodhwala Dairy", "New kadhai". */
@@ -654,7 +654,7 @@ export interface InboxResult {
   confidence: number | null;
   runnerUp: { kind: InboxKind; confidence: number } | null;
   /** The spans the field model returned, word for word. */
-  fields: Partial<Record<"amount" | "when" | "what" | "reference", string>>;
+  fields: Partial<Record<"amount" | "when" | "what" | "reference" | "reason", string>>;
   amountCents: Cents | null;
   date: IsoDate | null;
   from: InboxContact;
@@ -672,7 +672,7 @@ export interface InboxResult {
 /** A change the inbox agent proposed, as saved: waiting, kept or discarded. */
 export interface InboxChange {
   id: string;
-  kind: "UPDATE_PAYMENT" | "ADD_PAYMENT" | "EXPECT_MONEY" | "ADD_GOAL";
+  kind: "UPDATE_PAYMENT" | "ADD_PAYMENT" | "EXPECT_MONEY" | "ADD_GOAL" | "SHORT_PAYMENT";
   status: "PROPOSED" | "KEPT" | "DISCARDED";
   title: string;
   detail: string | null;

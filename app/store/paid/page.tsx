@@ -5,7 +5,7 @@ import { formatCents } from "@/lib/shared/money";
 
 export const metadata: Metadata = { title: "Paid" };
 
-/** After the customer pays: what was paid by UPI, and its UTR. UPI has no fee, so the shop gets all of it. */
+/** After a UPI payment: what arrived and its UTR. A part payment leaves the balance outstanding. */
 export default async function PaidPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const orderId = (await searchParams).order;
   const paid = typeof orderId === "string" ? await getPaidOrder(orderId).catch(() => null) : null;
@@ -14,19 +14,22 @@ export default async function PaidPage({ searchParams }: { searchParams: Promise
       <main className="mx-auto max-w-[560px] space-y-6">
         {paid ? (
           <>
-            <h1 className="font-serif text-[2.5rem] leading-tight text-ink">Paid. Dhanyavaad.</h1>
+            <h1 className="font-serif text-[2.5rem] leading-tight text-ink">{paid.remainingCents > 0 ? "Part payment received." : "Paid. Dhanyavaad."}</h1>
             <div className="rounded-card bg-surface p-6">
-              <p className="text-[15px] text-ink-muted">Order #{paid.orderNumber}, paid by UPI (simulated)</p>
+              <p className="text-[15px] text-ink-muted">Order #{paid.orderNumber}, payment by UPI (simulated)</p>
               <dl className="mt-3 space-y-2 text-[16px] leading-6">
                 <Row term="You paid" value={formatCents(paid.grossCents)} />
                 <Row term="UPI fee" value={formatCents(paid.feeCents)} />
                 <Row term="The shop receives" value={formatCents(paid.netCents)} strong />
+                {paid.remainingCents > 0 ? <Row term="Still owed" value={formatCents(paid.remainingCents)} strong /> : null}
               </dl>
               <p className="mt-4 text-[13px] leading-5 break-all text-ink-muted">
                 UTR {paid.utr} - request {paid.upiRequestId}
               </p>
             </div>
-            <p className="text-[16px] leading-7 text-ink-muted">tmrw&apos;s forecast now counts the {formatCents(paid.netCents)} that arrived.</p>
+            <p className="text-[16px] leading-7 text-ink-muted">
+              tmrw&apos;s forecast now counts the {formatCents(paid.netCents)} that arrived{paid.remainingCents > 0 ? ` and keeps ${formatCents(paid.remainingCents)} outstanding` : ""}.
+            </p>
           </>
         ) : (
           <>
