@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { NextResponse, type NextRequest } from "next/server";
 import { handleCallback, verifyCallback } from "@/lib/upi";
 import { applyPaymentEvent } from "@/lib/store";
+import { triggerMonitor } from "@/lib/monitor";
 
 /**
  * The UPI provider's payment callbacks (AGENTS.md section 6): check the signature first (a bad one changes nothing),
@@ -15,8 +16,11 @@ export async function POST(request: NextRequest) {
     {
       verify: verifyCallback,
       apply: async (event, payload) => {
-        const { result } = await applyPaymentEvent(event, payload);
-        if (result === "applied") revalidatePath("/", "layout");
+        const { result, storeId } = await applyPaymentEvent(event, payload);
+        if (result === "applied") {
+          revalidatePath("/", "layout");
+          if (event.kind === "PAYMENT_SUCCESS" && storeId) void triggerMonitor(storeId, event.eventId);
+        }
         return result;
       },
     },

@@ -1,7 +1,7 @@
 import type { Cents, Due, Forecast, IsoDate, OrderStatus, RecurringPayee, StoreId } from "@/types";
 import { buildDemoSeed } from "@/lib/demo";
 import { getDues, getForecast, getRecurringPayees, previewAdjustments, previewDemoStore, type Adjustment } from "@/lib/forecast";
-import { today as clockToday } from "@/lib/shared/clock";
+import { todayForStore } from "@/lib/shared/clock";
 import { getDb, isDatabaseConfigured } from "@/lib/shared/db";
 import { shopUpiIdFor } from "@/lib/shared/upi-id";
 import type { Contact } from "./people";
@@ -30,6 +30,8 @@ export interface PaidOrder {
 }
 
 export interface InboxContext {
+  /** Visitor's store id, when known; used for store-scoped evidence retrieval. */
+  storeId?: StoreId;
   today: IsoDate;
   shopName: string;
   /** Where customers pay the shop: a payment screenshot must show this as "paid to". */
@@ -74,6 +76,7 @@ export function demoInboxContext(): InboxContext {
     .map((o) => ({ id: o.id, number: o.number, customerId: o.customerId, customerName: customers.get(o.customerId)?.name ?? "A customer", totalCents: o.totalCents, dueOn: o.dueOn ?? null, status: o.status as OrderStatus }));
   const paid = seed.orders.filter((o) => o.status === "PAID" && o.utr);
   return {
+    storeId: "st_preview",
     today: day,
     shopName: seed.store.name,
     shopUpiId: shopUpiIdFor(seed.store.name),
@@ -112,7 +115,8 @@ export async function loadInboxContext(storeId: StoreId): Promise<InboxContext> 
   ]);
   const shopName = store?.name ?? "Your shop";
   return {
-    today: clockToday(),
+    today: await todayForStore(storeId),
+    storeId,
     shopName,
     shopUpiId: shopUpiIdFor(shopName),
     contacts: [...suppliersFrom(payees), ...customers.map((c) => ({ kind: "CUSTOMER" as const, id: c.id, name: c.name, role: null })), ...staffFrom(requests, team)],

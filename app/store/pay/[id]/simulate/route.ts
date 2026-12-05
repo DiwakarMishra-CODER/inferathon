@@ -4,6 +4,7 @@ import { z } from "zod";
 import { handleCallback, simulatePaymentCallback, verifyCallback } from "@/lib/upi";
 import { applyPaymentEvent, findAttempt } from "@/lib/store";
 import { realNow } from "@/lib/shared/clock";
+import { triggerMonitor } from "@/lib/monitor";
 
 const OUTCOME = z.enum(["SUCCESS", "FAILED", "DECLINED"]);
 
@@ -27,11 +28,19 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     outcome: outcome.data,
     attempt: Math.floor(realNow().getTime() / 5_000),
   });
+  let appliedStoreId: string | null = attempt.storeId;
+  let wasApplied = false;
   const { status } = await handleCallback(callback, {
     verify: verifyCallback,
-    apply: async (event, payload) => (await applyPaymentEvent(event, payload)).result,
+    apply: async (event, payload) => {
+      const r = await applyPaymentEvent(event, payload);
+      if (r.result === "applied") wasApplied = true;
+      if (r.storeId) appliedStoreId = r.storeId;
+      return r.result;
+    },
   });
   if (status !== 200) return to("/store?error=1");
   revalidatePath("/", "layout");
+  if (wasApplied && outcome.data === "SUCCESS" && appliedStoreId) void triggerMonitor(appliedStoreId);
   return outcome.data === "SUCCESS" ? to(`/store/paid?order=${encodeURIComponent(attempt.orderId)}`) : to(`/store/pay/${encodeURIComponent(requestId)}`);
 }

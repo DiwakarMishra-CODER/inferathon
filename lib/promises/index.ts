@@ -5,6 +5,7 @@ import type {
   PromiseRevision,
   PromiseRevisionType,
   PromiseStatus,
+  FinancialAdjustmentRecord,
   SettlementAllocationRecord,
   SettlementRecord,
   StoreId,
@@ -77,6 +78,12 @@ export async function createPromise(input: CreatePromiseInput): Promise<string> 
       },
     });
   });
+  try {
+    const { triggerMonitor } = await import("@/lib/monitor/trigger");
+    await triggerMonitor(input.storeId);
+  } catch {
+    // best-effort
+  }
   return id;
 }
 
@@ -139,6 +146,12 @@ export async function revisePromise(input: RevisePromiseInput): Promise<number |
     });
   });
 
+  try {
+    const { triggerMonitor } = await import("@/lib/monitor/trigger");
+    await triggerMonitor(input.storeId);
+  } catch {
+    // best-effort
+  }
   return newVersion;
 }
 
@@ -167,10 +180,11 @@ export async function updatePromiseStatus(
     "OWNER_CONFIRMATION";
 
   await db.$transaction(async (tx) => {
-    await tx.promise.update({
-      where: { id: promiseId },
+    const { count } = await tx.promise.updateMany({
+      where: { id: promiseId, storeId },
       data: { status: newStatus, version: { increment: 1 }, updatedAt: realNow() },
     });
+    if (count === 0) throw new Error("Promise not found.");
     await tx.promiseHistory.create({
       data: {
         id: `${promiseId}_h_${promise.version + 1}`,
@@ -203,25 +217,39 @@ export interface RecordSettlementInput {
   occurredOn: IsoDate;
 }
 
-/** Record a settlement (verified payment). Returns the settlement ID. Duplicate transactionRef is rejected. */
+/** Record a settlement (verified payment). Returns the settlement ID. A repeated transactionRef reuses the existing settlement. */
 export async function recordSettlement(input: RecordSettlementInput): Promise<string> {
   if (!isDatabaseConfigured()) throw new Error("Database not configured.");
   const db = getDb();
+  // Idempotency: if a settlement with this transactionRef already exists, reuse it.
+  if (input.transactionRef) {
+    const existing = await db.settlement.findFirst({ where: { storeId: input.storeId, transactionRef: input.transactionRef } });
+    if (existing) return existing.id;
+  }
   const id = `${input.storeId}_set_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
-  await db.settlement.create({
-    data: {
-      id,
-      storeId: input.storeId,
-      amountCents: input.amountCents,
-      method: input.method,
-      transactionRef: input.transactionRef ?? null,
-      sourceType: input.sourceType,
-      verified: input.verified ?? false,
-      evidence: input.evidence ?? null,
-      occurredOn: input.occurredOn,
-    },
-  });
-  return id;
+  try {
+    await db.settlement.create({
+      data: {
+        id,
+        storeId: input.storeId,
+        amountCents: input.amountCents,
+        method: input.method,
+        transactionRef: input.transactionRef ?? null,
+        sourceType: input.sourceType,
+        verified: input.verified ?? false,
+        evidence: input.evidence ?? null,
+        occurredOn: input.occurredOn,
+      },
+    });
+    return id;
+  } catch (error) {
+    // Race: another request created it first; reuse.
+    if (input.transactionRef) {
+      const existing = await db.settlement.findFirst({ where: { storeId: input.storeId, transactionRef: input.transactionRef } });
+      if (existing) return existing.id;
+    }
+    throw error;
+  }
 }
 
 export interface AllocateSettlementInput {
@@ -287,13 +315,13 @@ export async function allocateSettlement(input: AllocateSettlementInput): Promis
           });
           const allocated = totalAllocatedToPromise._sum.amountCents ?? 0;
           if (allocated >= promise.promisedAmountCents) {
-            await tx.promise.update({
-              where: { id: alloc.promiseId },
+            await tx.promise.updateMany({
+              where: { id: alloc.promiseId, storeId: input.storeId },
               data: { status: "FULFILLED", version: { increment: 1 }, updatedAt: realNow() },
             });
           } else if (allocated > 0) {
-            await tx.promise.update({
-              where: { id: alloc.promiseId },
+            await tx.promise.updateMany({
+              where: { id: alloc.promiseId, storeId: input.storeId },
               data: { status: "PARTIALLY_FULFILLED", version: { increment: 1 }, updatedAt: realNow() },
             });
           }
@@ -301,6 +329,12 @@ export async function allocateSettlement(input: AllocateSettlementInput): Promis
       }
     }
   });
+  try {
+    const { triggerMonitor } = await import("@/lib/monitor/trigger");
+    await triggerMonitor(input.storeId);
+  } catch {
+    // best-effort
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -459,6 +493,68 @@ export async function getForecastEligiblePromises(storeId: StoreId, today: IsoDa
     (p.status === "OPEN" || p.status === "PARTIALLY_FULFILLED") &&
     p.promisedDate >= today
   );
+}
+
+/** Financial adjustments recorded against a store, optionally filtered by obligation. */
+export async function getAdjustments(storeId: StoreId, obligationId?: string | null): Promise<FinancialAdjustmentRecord[]> {
+  if (!isDatabaseConfigured()) return [];
+  const db = getDb();
+  const rows = await db.financialAdjustment.findMany({
+    where: { storeId, ...(obligationId ? { obligationId } : {}) },
+    orderBy: { approvedAt: "desc" },
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    storeId: r.storeId,
+    type: r.type as FinancialAdjustmentRecord["type"],
+    amountCents: r.amountCents,
+    obligationId: r.obligationId,
+    obligationType: r.obligationType as FinancialAdjustmentRecord["obligationType"],
+    reason: r.reason,
+    approvedBy: r.approvedBy,
+    approvedAt: r.approvedAt.toISOString(),
+    createdAt: r.createdAt.toISOString(),
+  }));
+}
+
+/** Settlement allocations recorded against one promise, with the settlement they came from. */
+export async function getPromiseAllocations(
+  promiseId: string,
+  storeId: StoreId,
+): Promise<Array<{ allocation: SettlementAllocationRecord; settlement: SettlementRecord | null }>> {
+  if (!isDatabaseConfigured()) return [];
+  const db = getDb();
+  const rows = await db.settlementAllocation.findMany({
+    where: { promiseId, storeId },
+    include: { Settlement: true },
+    orderBy: { createdAt: "desc" },
+  });
+  return rows.map((r) => ({
+    allocation: {
+      id: r.id,
+      storeId: r.storeId,
+      settlementId: r.settlementId,
+      promiseId: r.promiseId,
+      obligationId: r.obligationId,
+      obligationType: r.obligationType as SettlementAllocationRecord["obligationType"],
+      amountCents: r.amountCents,
+      createdAt: r.createdAt.toISOString(),
+    },
+    settlement: r.Settlement
+      ? {
+          id: r.Settlement.id,
+          storeId: r.Settlement.storeId,
+          amountCents: r.Settlement.amountCents,
+          method: r.Settlement.method as SettlementRecord["method"],
+          transactionRef: r.Settlement.transactionRef,
+          sourceType: r.Settlement.sourceType,
+          verified: r.Settlement.verified,
+          evidence: r.Settlement.evidence,
+          occurredOn: r.Settlement.occurredOn,
+          createdAt: r.Settlement.createdAt.toISOString(),
+        }
+      : null,
+  }));
 }
 
 // ---------------------------------------------------------------------------

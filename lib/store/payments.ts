@@ -68,7 +68,7 @@ async function writeState(tx: Tx, row: AttemptRow, before: PaymentState, after: 
   if (after === before) return false;
   await tx.paymentAttempt.update({ where: { id: row.id }, data: after.attempt });
   await tx.order.update({ where: { id: row.orderId }, data: after.order });
-  const day = today();
+  const day = await today(row.storeId as StoreId);
   for (const sale of after.ledger.sales.filter((x) => !before.ledger.sales.some((b) => b.utr === x.utr))) {
     await tx.ledgerEntry.create({
       data: { id: `${row.storeId}_led_upi_${sale.utr}`, storeId: row.storeId, occurredOn: day, direction: "IN", amountCents: sale.netCents, category: "SALE", description: `Order #${row.order.number}, paid by UPI`, orderId: row.orderId, paymentRef: sale.utr },
@@ -121,7 +121,7 @@ export async function startStoreCheckout(storeId: StoreId, sku: string): Promise
         ]);
         if (!store) throw new Error(`Store ${storeId} has no data yet.`);
         if (!product) throw new Error(`No product ${sku} in store ${storeId}.`);
-        const day = today();
+        const day = await today(storeId);
         const customer = await tx.customer.upsert({
           where: { id: `${storeId}_cust_guest` },
           update: {},
@@ -175,14 +175,18 @@ export async function getPaidOrder(orderId: string): Promise<{ orderNumber: numb
  * A UPI payment event. In one transaction: store the event id (a repeat is ignored), then apply it to the visitor's
  * copy found through the request id (or, for a refund, the UTR). Events for a copy that no longer exists are ignored.
  */
-export async function applyPaymentEvent(event: PaymentEvent, payload: unknown): Promise<{ result: "applied" | "duplicate" | "ignored" }> {
-  if (event.kind === "OTHER") return { result: "ignored" };
+export async function applyPaymentEvent(event: PaymentEvent, payload: unknown): Promise<{ result: "applied" | "duplicate" | "ignored"; storeId: string | null }> {
+  if (event.kind === "OTHER") return { result: "ignored", storeId: null };
   const db = getDb();
   const where: Prisma.PaymentAttemptWhereInput | null =
     event.kind === "REFUND_SUCCESS" ? (event.utr ? { utr: event.utr } : null) : { upiRequestId: event.upiRequestId };
   const found = where ? await attemptRow(db, where) : null;
   const storeId = event.storeId ?? found?.storeId ?? null;
-  if (!storeId || !(await db.store.count({ where: { id: storeId } }))) return { result: "ignored" };
+  if (!storeId || !(await db.store.count({ where: { id: storeId } }))) return { result: "ignored", storeId };
+  // Security: the paid amount must match the order's amount. A mismatched callback is ignored, not recorded.
+  if (event.kind === "PAYMENT_SUCCESS" && found && event.payment.netCents !== found.order.totalCents) {
+    return { result: "ignored", storeId };
+  }
   const resourceId = event.kind === "PAYMENT_SUCCESS" ? event.payment.utr : event.kind === "REFUND_SUCCESS" ? event.refundId : event.upiRequestId;
 
   let applied: "applied" | "duplicate";
@@ -210,7 +214,7 @@ export async function applyPaymentEvent(event: PaymentEvent, payload: unknown): 
     }, TX);
     applied = r;
   } catch (error) {
-    if (isUnique(error)) return { result: "duplicate" };
+    if (isUnique(error)) return { result: "duplicate", storeId };
     throw error;
   }
 
@@ -224,7 +228,7 @@ export async function applyPaymentEvent(event: PaymentEvent, payload: unknown): 
       sourceType: "UPI_CALLBACK",
       verified: true,
       evidence: `upiRequestId=${event.upiRequestId}`,
-      occurredOn: today(),
+      occurredOn: await today(storeId as StoreId),
     });
     const promise = await db.promise.findFirst({ where: { storeId, obligationId: found.orderId, obligationType: "ORDER" }, orderBy: { createdAt: "desc" } });
     if (promise) {
@@ -237,5 +241,5 @@ export async function applyPaymentEvent(event: PaymentEvent, payload: unknown): 
     }
   }
 
-  return { result: applied };
+  return { result: applied, storeId };
 }
