@@ -208,7 +208,7 @@ Lives in `lib/guard/`. Plain TypeScript. No AI. Fully unit-tested.
 | 3 | Contact frequency | SEND_REMINDER | 2 reminders were already sent for this order in the last 48 hours. | BLOCK |
 | 4 | Risk hold | SEND_REMINDER, REFUND | The order is under risk hold. No recovery or refund on it without the owner. | ESCALATE |
 | 5 | Duplicate action | All | An action with the same idempotency key already exists. | BLOCK |
-| 6 | Minimum balance | PAY_SUPPLIER, REFUND, MOVE_PAYMENT, GAP_LOAN, SET_ASIDE | After the action, some day in the 14-day forecast is below the owner's minimum balance **and** lower than it was before the action. | BLOCK |
+| 6 | Minimum balance | PAY_SUPPLIER, REFUND, MOVE_PAYMENT, GAP_LOAN, SET_ASIDE | After the action, some day in the 30-day forecast is below the owner's minimum balance **and** lower than it was before the action. | BLOCK |
 | 7 | Set-aside cap | SET_ASIDE | The daily set-aside is more than 30% of that day's expected sales. | BLOCK |
 | 8 | Owner approval | GAP_LOAN, MOVE_PAYMENT, REFUND always; any action whose amount is over ₹10,000 (a reminder about a bigger order: a big customer, so the owner sees it first) | (always triggers when it applies) | ESCALATE |
 | 9 | Total spending | PAY_SUPPLIER, REFUND, GAP_LOAN | With this action, the money these actions moved or asked for in the last 7 days (approved, done, or waiting for the owner) comes to more than ₹50,000. Many small actions can't add up unnoticed. | ESCALATE |

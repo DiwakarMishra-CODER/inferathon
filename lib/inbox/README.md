@@ -46,14 +46,15 @@ inbox, waiting for you"). Nothing in the forecast changes yet.
 | Kind | Example | What the agent does |
 |------|---------|---------------------|
 | Supplier bill | "doodh ka bill 62k ho gaya hai, guruvar tak bhej dena" | Finds the milk payment on Thu 10 Dec, ₹60,000 to ₹62,000: "₹7,000 short becomes ₹9,000 short". |
-| Promise to pay | "48000 ka payment kal pakka kar denge" | Finds Shubh Vivah's unpaid order; counted as promised, it covers Thu 10 Dec. |
+| Promise to pay | "48000 ka payment kal pakka kar denge" | Finds Shubh Vivah's unpaid order; counted as promised, it covers Thu 10 Dec. With two unpaid orders and no amount that fits one ("woh shaadi wala order"), SIE's reranker (`Qwen/Qwen3-Reranker-0.6B`) scores each order, described by code from its items (`link.ts`); code links only a clear winner, and close scores become "Which order?". |
 | Payment made | "Paid Rs 48,000, UTR 612345678901", or a payment screenshot | Checks the money went to the shop's own UPI ID, then checks the UTR and received amount against UPI records. A verified part payment shows the amount received, remaining balance and any stated reason. The owner chooses to accept the deduction or leave the remainder owed. |
 | Bill photo | A printed tax invoice, or a hand-written parchi | Reads the bill's own total line (never an item line or the sub total), checks the bill adds up (sub total + GST, or the "=" lines), and takes the day from its "due by" or "tak dena" line. A supplier named at the top of the bill is found even when someone else forwards it. |
 | Bill passed on by staff | Raju: "dairy wale bol rahe the 20 tareek wala bill 63,000 hoga" | Finds Doodhwala Dairy in the message and proposes the 20 Dec payment at ₹63,000, asking the owner to check with the dairy first. |
 | Payment moved | "18 ki jagah 22 tareek tak de dena" | No new amount: the planned ₹42,000 moves from Fri 18 Dec to Tue 22 Dec. |
 | Staff request | "nayi kadhai lagegi, 8-9 hazaar" | Want to do, up to ₹9,000: what buying it today does to Thu 10 Dec, and the first day it fits. |
 | Price change | "ghee rate goes up by 5%"; "is Saturday se 9000 ki jagah 9,600" | Works out the next bill on the usual amount: about ₹44,100. A new amount changes the next payment (gas on Sat 5 Dec: ₹9,600). No number: "by how much?" |
-| Customer order | "20 kg kaju katli chahiye 15 tareek ko" | Notes the order and its day; an advance is checked against UPI first. |
+| Customer order | "20 kg kaju katli chahiye 15 tareek ko" | Code prices it from the price list (`order.ts`: 20 kg of a 500 g box is 40 boxes, ₹26,000); kept, it becomes a real unpaid order, owed from that day, and a new customer is added with reminders off. An item not on the list, no day, or 2.3 kg of a 500 g box: a question. An advance is checked against UPI first. |
+| Money off a bill | "10 litre doodh kharab tha, agle bill mein ₹4,000 adjust kar denge" | Recorded, not counted (`credits.ts`). When that supplier's next bill arrives, code looks for a line taking the ₹4,000 off; a lower total with no line saying why is a question; no sign of it is a warning to ask before paying. |
 
 ## Files
 

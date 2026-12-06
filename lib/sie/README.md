@@ -1,7 +1,7 @@
 # lib/sie/
 
 The **Superlinked Inference Engine** (SIE), the hackathon's sponsor tool: small open models behind one API. This is
-the only module that imports the SIE SDK (`@superlinked/sie-sdk`, ESLint enforces it). It offers five calls, each
+the only module that imports the SIE SDK (`@superlinked/sie-sdk`, ESLint enforces it). It offers eight calls, each
 returning what it cost and how long it took, for the agent's work panel:
 
 | Call | SIE operation | Used for |
@@ -11,6 +11,9 @@ returning what it cost and how long it took, for the agent's work panel:
 | `chat` | `chatCompletions` | Hinglish and Hindi to plain English (Qwen) |
 | `decide` | `extract` with a typed choice | What a message asks for, with a probability per option (GLiNER2.5-Decide) |
 | `fields` | `extract` with a schema | Amount, day, item, reference as spans of the text (gliner2) |
+| `rerank` | `score` | Which of a customer's orders a vague promise is about (Qwen3-Reranker) |
+| `embed` | `encode` | Earlier messages found by meaning (Qwen3-Embedding) |
+| `findPersonal` | `extract` | Names, phone numbers and UPI IDs to hide from Gemini (`superlinked/pii-redact`, `lib/ai/shield.ts`) |
 
 **Errors** follow the SIE cookbook's rule. A refusal every call would repeat (bad key, no credit, spend limit, unknown
 model) is `SieStopped`: the caller stops and says so. Anything that may pass (a timeout, a busy or loading model, a
