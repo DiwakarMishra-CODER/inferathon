@@ -33,11 +33,12 @@ describe("the month page", () => {
     ]);
   });
 
-  it("adds up what comes in: about ₹7.45 lakh with what customers owe, leaving about ₹3.32 lakh for plans", () => {
+  it("adds up what comes in: about ₹7.57 lakh with what customers owe, leaving about ₹3.44 lakh for plans", () => {
     const owed = month.comingIn.owed;
     expect(owed[0]).toMatchObject({ customerName: "Shubh Vivah Caterers", amountCents: 48_000_00, dueOn: "2026-12-01", canRemind: true });
     expect(owed.filter((o) => o.dueOn === "2026-12-31")).toHaveLength(12);
-    expect(Math.round(month.totals.comingInCents / 1_000_00)).toBe(745);
+    expect(Math.round(month.totals.comingInCents / 1_000_00)).toBe(757);
+    expect(Math.round(month.totals.leftForPlansCents / 1_000_00)).toBe(344);
     expect(month.totals.leftForPlansCents).toBe(month.totals.comingInCents - month.totals.mustPayCents);
   });
 

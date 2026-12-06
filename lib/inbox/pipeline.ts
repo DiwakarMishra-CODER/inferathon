@@ -1,6 +1,6 @@
 import type { Due, Forecast, InboxContact, InboxImpact, InboxKind, InboxProposal, InboxResult, InboxStatus, InboxTraceStep, IsoDate } from "@/types";
 import { buildHeadline, type Adjustment } from "@/lib/forecast";
-import { SieUnsure, type SieApi, type SieCallInfo, resolveObligationFromEvidence } from "@/lib/sie";
+import { SieUnsure, type SieApi, type SieCallInfo, searchEvidence } from "@/lib/sie";
 import { addDays, daysBetween, formatDay } from "@/lib/shared/dates";
 import { formatRupees, formatShortfall } from "@/lib/shared/money";
 import type { InboxContext, OpenOrder } from "./context";
@@ -9,7 +9,8 @@ import { billAddsUp, billTotal, dueLine, plainLines, upiIdsIn, utrIn, withoutIte
 import { amountOf, amountsIn, normalizeDigits, replacedAmount, type FoundAmount } from "./numbers";
 import { orderTotal, pricedLines, quantitiesInMessage, readOrder } from "./order";
 import { describeSender, findNamedContact, matchContact } from "./people";
-import { AIMED_AT_AGENT, FIELDS, HINGLISH, KIND_WORDS, KINDS, KINDS_BY_SENDER, MODELS, SORT_QUESTION, THRESHOLDS, TIDY_SYSTEM } from "./rules";
+import { decideLink, describeOrder, scoreWords } from "./link";
+import { AIMED_AT_AGENT, FIELDS, HINGLISH, KIND_WORDS, KINDS, KINDS_BY_SENDER, LINK_INSTRUCTION, MODELS, SORT_QUESTION, THRESHOLDS, TIDY_SYSTEM } from "./rules";
 
 /**
  * The inbox agent, as a workflow in the SIE cookbook's style: small models read, code checks, the owner decides.
@@ -356,28 +357,41 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
     }
 
     case "payment_promise": {
-      const customerOrders = ctx.openOrders.filter((o) => o.customerId === from.id);
-      let order: OpenOrder | null = null;
-      // Ambiguous reference to an existing obligation ("shaadi wala order"): use stored evidence
-      // (embeddings + reranker) instead of guessing; ask when two are plausible.
-      if (from.kind === "CUSTOMER" && customerOrders.length > 1 && ctx.storeId) {
+      const customerOrders = from.kind === "CUSTOMER" ? ctx.openOrders.filter((o) => o.customerId === from.id) : [];
+      // Code links first: the customer's only unpaid order, or the one whose amount still owed is the amount promised.
+      const byAmount = amount ? customerOrders.filter((o) => o.totalCents - o.receivedCents === amount!.cents) : [];
+      let order: OpenOrder | null = customerOrders.length === 1 ? customerOrders[0]! : byAmount.length === 1 ? byAmount[0]! : null;
+      let earlier = "";
+      if (!order && customerOrders.length > 1) {
+        // Only then SIE: its reranker scores each order, described by code from its items, against the message; code
+        // links only a clear winner ("woh shaadi wala order": the wedding mithai, not the gift boxes) and asks otherwise.
+        const query = english ? `${original}\n${english}` : original;
         try {
-          const candidates = await resolveObligationFromEvidence(ctx.storeId, from.id, readable);
-          const sup = (candidates as { supportingMessages?: { text: string }[] }[])[0]?.supportingMessages ?? [];
-          if (sup.length) notes.push(`Supporting messages: ${sup.map((s) => `"${clip(s.text, 60)}"`).join("; ")}.`);
-          if (candidates.ambiguous) {
-            questions.push(`Which order is this payment for: ${candidates.slice(0, 3).map((c) => c.description).join(" or ")}?`);
-            say("More than one unpaid order matches; asking instead of guessing.", false);
+          const r = await sie.rerank(MODELS.link, query, customerOrders.map((o) => ({ id: o.id, text: describeOrder(o) })), LINK_INSTRUCTION);
+          const decision = decideLink(customerOrders, r.ranked);
+          const scores = scoreWords(customerOrders, r.ranked);
+          fromSie("match", "Found which order it's about", r.info, decision.kind === "linked" ? `Order #${decision.order.number} (${scores}).` : `No clear winner (${scores}), so it asks.`, decision.kind === "linked");
+          if (decision.kind === "ask") {
+            questions.push(decision.question);
+            say(`${from.name} has ${customerOrders.length} unpaid orders and the message doesn't make clear which; asking instead of guessing.`, false);
             break;
           }
-          if (candidates.length > 0) {
-            order = customerOrders.find((o) => o.id === candidates[0].id) ?? null;
-          }
-        } catch {
-          // fall through to the usual pick
+          order = decision.order;
+        } catch (error) {
+          trace.push({ step: "match", title: "Couldn't check which order", model: MODELS.link, ms: 0, credits: null, detail: error instanceof Error ? error.message : "SIE didn't answer.", ok: false });
+          questions.push(`Which order is this about? ${from.name} has ${customerOrders.length} unpaid orders.`);
+          say("Couldn't check which order just now; asking instead of guessing.", false);
+          break;
+        }
+        // Earlier messages from this customer that back the link up, found by meaning (saved when the owner kept them).
+        if (ctx.storeId && ctx.demoRunId !== undefined) {
+          const looking = Date.now();
+          const hits = await searchEvidence(ctx.storeId, ctx.demoRunId, from.id, query, 3, sie).catch(() => []);
+          const useful = hits.filter((h) => h.text.trim() !== original.trim()).slice(0, 2);
+          trace.push({ step: "match", title: "Found earlier messages about it", model: MODELS.evidence, ms: Date.now() - looking, credits: null, detail: useful.length > 0 ? useful.map((h) => `"${clip(h.text, 80)}"`).join("; ") : "No earlier messages from them saved yet.", ok: true });
+          if (useful.length > 0) earlier = ` Earlier: ${useful.map((h) => `"${clip(h.text, 80)}"`).join("; ")}.`;
         }
       }
-      if (!order) order = pickOrder(customerOrders, amount?.cents ?? null);
       if (from.kind !== "CUSTOMER" || !order) {
         questions.push("Which order is this payment for?");
         say(`${from.name} has no unpaid order on record.`, false);
@@ -394,7 +408,7 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
       proposal = {
         kind: "EXPECT_MONEY",
         title: `Expect ${formatRupees(promised)} from ${from.name} on ${formatDay(date)}`,
-        detail: `Promised for order #${order.number}, not paid yet: counted as promised, and checked against your UPI records when it arrives.${part}`,
+        detail: `Promised for order #${order.number}, not paid yet: counted as promised, and checked against your UPI records when it arrives.${part}${earlier}`,
         label: from.name,
         amountCents: promised,
         date,
@@ -616,12 +630,6 @@ function pickDue(upcoming: Due[], date: IsoDate | null): Due | null {
   if (upcoming.length === 0) return null;
   if (!date) return upcoming[0]!;
   return upcoming.find((d) => d.dueOn === date) ?? upcoming.find((d) => Math.abs(daysBetween(d.dueOn, date)) <= 7) ?? null;
-}
-
-/** The order a promise is about: the one with that total, else the oldest still unpaid. */
-function pickOrder(orders: OpenOrder[], cents: number | null): OpenOrder | null {
-  if (orders.length === 0) return null;
-  return orders.find((o) => cents !== null && o.totalCents - o.receivedCents === cents) ?? [...orders].sort((a, b) => (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999"))[0]!;
 }
 
 /** The day that matters (the short day, or the payment's own day) before and after. */

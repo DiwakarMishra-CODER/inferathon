@@ -147,12 +147,12 @@ big plan this month. Everything else comes from history.
 | People | Lakshmi, the owner, minds the money. Mohan, the head halwai, minds the kitchen. Raju works the counter |
 | Milk supplier | Doodhwala Dairy, about ₹60,000 every 10 days (10, 20, 30 Dec); found from history, not confirmed |
 | Ghee and sugar | Ghee Shakkar Traders, ₹42,000 on the 18th, on 30-day credit (up from ₹39,000) |
-| Customer who owes | Shubh Vivah Caterers, a wedding caterer; owes ₹48,000 for 40 kg of mithai, due Tue 1 Dec (overdue) |
+| Customer who owes | Shubh Vivah Caterers, a wedding caterer; owes ₹48,000 for 40 kg of mithai, due Tue 1 Dec (overdue), and ₹12,000 for 10 gift boxes for an engagement, due Mon 14 Dec |
 | Khata | Twelve households, ₹5,350 in all, settling on Thu 31 Dec |
 | Bills | Staff pay ₹90,000 on the 7th - rent ₹35,000 on the 10th - gas cylinders ₹9,000 every Saturday - electricity ₹9,000 (auto-debit) on the 5th - bhatti loan EMI ₹6,500 (auto-debit) on the 15th - GST ₹14,000 on the 20th - UPI soundbox ₹499 (auto-debit) on the 13th |
 | Short day | Thu 10 Dec: rent + milk = ₹95,000 due, three days after staff pay; ₹88,000 ready above the ₹50,000 minimum, so ₹7,000 short |
 | Fixes | Remind Shubh Vivah (fully covers it), move the milk bill to Sat 12 Dec, or a ₹7,000 loan at a 2% fee (₹7,140 back on Sat 12 Dec) |
-| December | Must pay ₹4,12,999; about ₹7.45 lakh coming in; about ₹3.32 lakh left for plans. Sales about ₹19,500 a day on weekdays, ₹31,000 at weekends |
+| December | Must pay ₹4,12,999; about ₹7.57 lakh coming in; about ₹3.44 lakh left for plans. Sales about ₹19,500 a day on weekdays, ₹31,000 at weekends |
 
 Today in the demo is Thu 3 Dec 2026. The seed (`lib/demo/seed.ts`) tells this story; `DEMO.md` has every number.
 Names carry meaning (suppliers say what they sell); no real brands for suppliers or customers. UPI IDs end in

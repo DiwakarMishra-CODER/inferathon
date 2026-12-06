@@ -32,7 +32,9 @@ interface Script {
   english?: string;
   kinds?: Record<string, number>;
   fields?: Record<string, string>;
-  fail?: Partial<Record<"transcribe" | "chat" | "decide" | "fields", Error>>;
+  /** The reranker's score for each order, by order id. */
+  ranks?: Record<string, number>;
+  fail?: Partial<Record<"transcribe" | "chat" | "decide" | "fields" | "rerank", Error>>;
 }
 
 function stand(script: Script) {
@@ -66,7 +68,9 @@ function stand(script: Script) {
       return { vectors: texts.map(() => []), info: info(model) };
     },
     async rerank(model, query, items) {
-      return { ranked: items.map((it, i) => ({ id: it.id, score: 0, rank: i })), info: info(model) };
+      calls.push("rerank");
+      if (script.fail?.rerank) throw script.fail.rerank;
+      return { ranked: items.map((it, i) => ({ id: it.id, score: script.ranks?.[it.id] ?? 0, rank: i })), info: info(model) };
     },
   };
   return { sie, calls };
@@ -222,6 +226,36 @@ describe("staff, suppliers and greetings", () => {
     const r = await readMessage({ sender: "Jwala Gas Agency", text: "Happy Diwali from all of us at Jwala Gas Agency!" }, sie, ctx);
     expect(r.status).toBe("NO_ACTION");
     expect(calls).toEqual(["decide"]);
+  });
+});
+
+describe("which order a vague promise is about: SIE's reranker, then code decides", () => {
+  const [wedding, giftBoxes] = ctx.openOrders.filter((o) => o.customerName === "Shubh Vivah Caterers");
+  const vague = { english: "Brother, I will clear that wedding order on Monday.", kinds: spread(["payment_promise", 0.8], ["customer_order", 0.1]), fields: { when: "Monday" } }; // STAND-IN
+  const text = "Bhai woh shaadi wala order Monday ko clear kar dunga";
+
+  it("links 'woh shaadi wala order' to the wedding mithai, not the engagement gift boxes", async () => {
+    const { sie, calls } = stand({ ...vague, ranks: { [wedding!.id]: 0.93, [giftBoxes!.id]: 0.06 } });
+    const r = await readMessage({ sender: "Shubh Vivah Caterers", text }, sie, ctx);
+    expect(calls).toEqual(["chat", "decide", "fields", "rerank"]);
+    expect(r).toMatchObject({ status: "CHECKS_PASSED", date: "2026-12-07", proposal: { kind: "EXPECT_MONEY", orderId: wedding!.id, amountCents: 48_000_00, date: "2026-12-07" } });
+    expect(r.trace.find((t) => t.title === "Found which order it's about")).toMatchObject({ model: "Qwen/Qwen3-Reranker-0.6B", ok: true, detail: `Order #${wedding!.number} (#${wedding!.number} 0.93, #${giftBoxes!.number} 0.06).` });
+  });
+
+  it("asks which order when the scores are close, and when the reranker can't answer", async () => {
+    const close = await readMessage({ sender: "Shubh Vivah Caterers", text }, stand({ ...vague, ranks: { [wedding!.id]: 0.6, [giftBoxes!.id]: 0.52 } }).sie, ctx);
+    expect(close).toMatchObject({ status: "QUESTION", proposal: null });
+    expect(close.questions[0]).toMatch(/^Which order is this about: #\d+ \(40 × Wedding mithai, per kg, ₹48,000\) or #\d+ \(10 × Festive gift box, 1 kg, ₹12,000\)\?$/);
+
+    const down = await readMessage({ sender: "Shubh Vivah Caterers", text }, stand({ ...vague, fail: { rerank: new Error("SIE is busy") } }).sie, ctx);
+    expect(down).toMatchObject({ status: "QUESTION", proposal: null, questions: ["Which order is this about? Shubh Vivah Caterers has 2 unpaid orders."] });
+  });
+
+  it("doesn't call SIE when the amount already picks the order", async () => {
+    const { sie, calls } = stand({ english: "I will pay 12,000 on Monday.", kinds: spread(["payment_promise", 0.8], ["customer_order", 0.1]), fields: { amount: "12,000", when: "Monday" } }); // STAND-IN
+    const r = await readMessage({ sender: "Shubh Vivah Caterers", text: "12,000 Monday ko de dunga" }, sie, ctx);
+    expect(calls).not.toContain("rerank");
+    expect(r.proposal).toMatchObject({ kind: "EXPECT_MONEY", orderId: giftBoxes!.id, amountCents: 12_000_00 });
   });
 });
 

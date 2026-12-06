@@ -22,6 +22,8 @@ export interface OpenOrder {
   receivedCents: Cents;
   dueOn: IsoDate | null;
   status: OrderStatus;
+  /** What was ordered, so a message like "woh shaadi wala order" can be matched to it by meaning. */
+  lines: { sku: string; name: string; quantity: number }[];
 }
 
 export interface PaidOrder {
@@ -38,6 +40,8 @@ export interface PaidOrder {
 export interface InboxContext {
   /** Visitor's store id, when known; used for store-scoped evidence retrieval. */
   storeId?: StoreId;
+  /** This copy's demo run: earlier messages saved for SIE search are looked up within it. Unset without a database. */
+  demoRunId?: string | null;
   today: IsoDate;
   shopName: string;
   /** Where customers pay the shop: a payment screenshot must show this as "paid to". */
@@ -81,9 +85,12 @@ export function demoInboxContext(): InboxContext {
   const day = store.today;
   const seed = buildDemoSeed("st_preview", day, "run_preview");
   const customers = new Map(seed.customers.map((c) => [c.id, c]));
+  const productById = new Map(seed.products.map((p) => [p.id, p]));
+  const linesOf = (orderId: string) =>
+    seed.orderItems.filter((i) => i.orderId === orderId).map((i) => ({ sku: productById.get(i.productId)?.sku ?? "", name: productById.get(i.productId)?.name ?? "An item", quantity: i.quantity }));
   const openOrders: OpenOrder[] = seed.orders
     .filter((o) => OPEN.includes(o.status as OrderStatus))
-    .map((o) => ({ id: o.id, number: o.number, customerId: o.customerId, customerName: customers.get(o.customerId)?.name ?? "A customer", totalCents: o.totalCents, receivedCents: o.netCents ?? 0, dueOn: o.dueOn ?? null, status: o.status as OrderStatus }));
+    .map((o) => ({ id: o.id, number: o.number, customerId: o.customerId, customerName: customers.get(o.customerId)?.name ?? "A customer", totalCents: o.totalCents, receivedCents: o.netCents ?? 0, dueOn: o.dueOn ?? null, status: o.status as OrderStatus, lines: linesOf(o.id) }));
   const paid = seed.orders.filter((o) => o.status === "PAID" && o.utr);
   return {
     storeId: "st_preview",
@@ -116,12 +123,16 @@ export async function loadInboxContext(storeId: StoreId): Promise<InboxContext> 
   if (!isDatabaseConfigured()) return demoInboxContext();
   const db = getDb();
   const [store, payees, dues, forecast, customers, orders, team, requests, products] = await Promise.all([
-    db.store.findUnique({ where: { id: storeId }, select: { name: true } }),
+    db.store.findUnique({ where: { id: storeId }, select: { name: true, demoRunId: true } }),
     getRecurringPayees(storeId),
     getDues(storeId),
     getForecast(storeId),
     db.customer.findMany({ where: { storeId }, select: { id: true, name: true, contactConsent: true } }),
-    db.order.findMany({ where: { storeId, status: { in: OPEN } }, include: { customer: { select: { name: true } } }, orderBy: { number: "asc" } }),
+    db.order.findMany({
+      where: { storeId, status: { in: OPEN } },
+      include: { customer: { select: { name: true } }, items: { select: { quantity: true, product: { select: { sku: true, name: true } } } } },
+      orderBy: { number: "asc" },
+    }),
     db.teamMember.findMany({ where: { storeId }, select: { id: true, name: true, role: true } }),
     db.teamRequest.findMany({ where: { storeId }, select: { fromName: true, fromRole: true } }),
     db.product.findMany({ where: { storeId, active: true }, select: { id: true, sku: true, name: true, priceCents: true }, orderBy: { sku: "asc" } }),
@@ -130,12 +141,13 @@ export async function loadInboxContext(storeId: StoreId): Promise<InboxContext> 
   return {
     today: await todayForStore(storeId),
     storeId,
+    demoRunId: store?.demoRunId ?? null,
     shopName,
     shopUpiId: shopUpiIdFor(shopName),
     contacts: [...suppliersFrom(payees), ...customers.map((c) => ({ kind: "CUSTOMER" as const, id: c.id, name: c.name, role: null })), ...staffFrom(requests, team)],
     payees,
     dues,
-    openOrders: orders.map((o) => ({ id: o.id, number: o.number, customerId: o.customerId, customerName: o.customer.name, totalCents: o.totalCents, receivedCents: o.netCents ?? 0, dueOn: o.dueOn, status: o.status })),
+    openOrders: orders.map((o) => ({ id: o.id, number: o.number, customerId: o.customerId, customerName: o.customer.name, totalCents: o.totalCents, receivedCents: o.netCents ?? 0, dueOn: o.dueOn, status: o.status, lines: o.items.map((i) => ({ sku: i.product.sku, name: i.product.name, quantity: i.quantity })) })),
     products,
     remindersAllowed: new Set(customers.filter((c) => c.contactConsent).map((c) => c.id)),
     async findPaidByUtr(utr) {

@@ -17,6 +17,13 @@ export const MODELS = {
   sort: "fastino/GLiNER2.5-Decide",
   /** Amount, day, item and payment reference, as spans of the text. */
   fields: "fastino/gliner2-large-v1",
+  /**
+   * Which of a customer's unpaid orders a message is about ("woh shaadi wala order"), when code can't tell from the
+   * amount: scores each order, described by code from its items, against the message.
+   */
+  link: "Qwen/Qwen3-Reranker-0.6B",
+  /** Earlier messages from the same customer that back the link up, found by meaning. */
+  evidence: "Qwen/Qwen3-Embedding-0.6B",
 } as const;
 
 export const THRESHOLDS = {
@@ -30,7 +37,14 @@ export const THRESHOLDS = {
   maxTextChars: 1_500,
   /** The tidy step's answer budget. */
   tidyMaxTokens: 400,
+  /** Linking a message to one of a customer's orders: the best order must score at least this... */
+  minLinkScore: 0.5,
+  /** ...and this far ahead of the next one. Otherwise the agent asks which order. A wrong link is worse than a question. */
+  minLinkMargin: 0.2,
 } as const;
+
+/** What the reranker is told "relevant" means when it links a message to an order. */
+export const LINK_INSTRUCTION = "A customer of a sweet shop wrote this message about one of their unpaid orders. Judge whether the order is the one the message is about.";
 
 export const SORT_QUESTION = "What does this message to a sweet shop owner ask for?";
 

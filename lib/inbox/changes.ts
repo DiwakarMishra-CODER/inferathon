@@ -272,6 +272,7 @@ export async function keepChange(storeId: StoreId, changeId: string): Promise<De
         sourceType: "INBOX",
       });
       void (async () => { const { triggerMonitor } = await import("@/lib/monitor/trigger"); await triggerMonitor(storeId, `promise:${change.orderId}`); })();
+      void indexKeptMessage(storeId, order.customer.id, row.message);
     }
   }
 

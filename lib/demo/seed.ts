@@ -294,6 +294,10 @@ export function buildDemoSeed(storeId: StoreId, today: IsoDate, demoRunId: strin
   addOrder({ customerIndex: aman, date: yesterday, time: "21:10", lines: [{ key: "rasgulla", quantity: 2 }], status: "FAILED", failedAttempts: 3 });
   // A regular customer suddenly ordering fifteen boxes of kaju katli: an unusual amount for the risk check.
   addOrder({ customerIndex: customerIndex("Rakesh Gupta"), date: yesterday, time: "22:41", lines: [{ key: "kaju", quantity: 15 }], status: "PENDING" });
+  // Shubh Vivah's second, smaller order: 10 gift boxes for an engagement (sagai), ₹12,000 due Mon 14 Dec. With two
+  // unpaid orders, "woh shaadi wala order" needs SIE's reranker to find the wedding one. Added last, so no other order
+  // number changes.
+  addOrder({ customerIndex: caterer, date: addDays(today, -3), time: "16:20", lines: [{ key: "giftbox", quantity: 10 }], status: "ABANDONED", dueOn: addDays(today, 11) });
 
   // --- Payees, past payments, future dues ------------------------------------
   const payees: Prisma.PayeeCreateManyInput[] = PAYEES.map((p) => ({

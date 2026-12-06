@@ -44,7 +44,9 @@ Keeps at least **₹50,000** in the account. A day within ₹25,000 above that i
   projected.
 - **Money owed to the shop:**
   - **Shubh Vivah Caterers**, a wedding caterer: 40 kg of wedding mithai, **₹48,000**, delivered Mon 23 Nov, due
-    Tue 1 Dec, not paid. They allowed contact, so tmrw may remind them.
+    Tue 1 Dec, not paid. They allowed contact, so tmrw may remind them. A second, smaller order: 10 gift boxes for an
+    engagement (sagai), **₹12,000**, due Mon 14 Dec, so "woh shaadi wala order" needs SIE's reranker to find the
+    wedding one.
   - **Twelve households on the khata** (the credit book): ₹5,350 in all, settling on Thu 31 Dec.
   - **Kavita Joshi**: an unpaid ₹420 gulab jamun order. She never allowed contact, so the Guard blocks a reminder.
 - **Risky orders**, for the risk check: Rohit Malhotra, a brand-new buyer, 20 gift boxes (₹24,000) at 11:58 pm,
@@ -108,7 +110,7 @@ days. Thu 10 Dec is covered too, when rent and the milk bill go out."
 
 - **Verdict:** "The month adds up. The 10th doesn't."
 - **Must pay:** ₹4,12,999 (14 payments, three of them the milk bill).
-- **Coming in:** about ₹7.45 lakh, counting what customers owe. **Left for plans:** about ₹3.32 lakh.
+- **Coming in:** about ₹7.57 lakh, counting what customers owe. **Left for plans:** about ₹3.44 lakh.
 - **Today panel:** ₹0 safe to spend ("The 10th is ₹7,000 short."); ₹88,000 of ₹95,000 ready on the 10th; Shubh
   Vivah owes ₹48,000; the bhatti fund ₹32,000 of ₹1,20,000, "Not on track for the 19th yet".
 - **After Shubh Vivah pays:** every day covered, ₹41,000 safe to spend, the bhatti "On track for the 19th".
