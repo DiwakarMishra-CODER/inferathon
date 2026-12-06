@@ -72,6 +72,10 @@ function stand(script: Script) {
       if (script.fail?.rerank) throw script.fail.rerank;
       return { ranked: items.map((it, i) => ({ id: it.id, score: script.ranks?.[it.id] ?? 0, rank: i })), info: info(model) };
     },
+    async findPersonal(model) {
+      calls.push("findPersonal");
+      return { spans: [], info: info(model) };
+    },
   };
   return { sie, calls };
 }

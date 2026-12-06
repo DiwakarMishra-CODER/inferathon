@@ -85,7 +85,8 @@ async function draftWith(input: DraftInput, model: LanguageModel): Promise<Remin
   const fallback = reminderTemplate(input);
   const amount = formatRupees(input.amountCents);
   const facts = { customer: input.customerName, greeting: greetingName(input.customerName), orderNumber: input.orderNumber, amount, items: input.items, sequence: input.sequence };
-  const draft = await aiObject(model, DRAFT, system(input.shopName), JSON.stringify(facts));
+  // A person's name is hidden from Gemini (placeholders, put back after); a business's name isn't personal data.
+  const draft = await aiObject(model, DRAFT, system(input.shopName), JSON.stringify(facts), { known: BUSINESS.test(input.customerName) ? [] : [input.customerName] });
   if (!draft) return fallback;
   const text = `${draft.subject} ${draft.body}`;
   const firstWord = input.customerName.trim().split(/\s+/)[0] ?? input.customerName;

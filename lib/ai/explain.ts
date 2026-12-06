@@ -103,7 +103,7 @@ export async function explainRisk(r: RiskFacts, model: LanguageModel | null): Pr
   if (!model) return template;
   const facts = { order: `#${r.orderNumber}`, customer: r.customerName, amount: formatRupees(r.amountCents), reasons: r.flags.map((f) => f.detail) };
   return riskMemo(JSON.stringify(facts), async () => {
-    const text = await aiText(model, `${STYLE} Say why this order looks risky, calmly, without accusing the customer.`, JSON.stringify(facts));
+    const text = await aiText(model, `${STYLE} Say why this order looks risky, calmly, without accusing the customer.`, JSON.stringify(facts), { known: [r.customerName] });
     return text && problemWith(text, allowedFrom([facts])) === null ? text : template;
   }, (text) => text !== template);
 }

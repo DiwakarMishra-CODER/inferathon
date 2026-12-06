@@ -5,6 +5,7 @@ import type { RecentPayment } from "@/lib/forecast";
 import { addDays, eachDay, formatDay, formatDayWithYear, isIsoDate, weekdayIndex } from "@/lib/shared/dates";
 import { rupeesToCents, formatRupees, formatShortfall } from "@/lib/shared/money";
 import { allowedFrom, problemWith } from "./checks";
+import { shieldFor } from "./shield";
 
 /**
  * Ask chat (AGENTS.md section 5). The model may only answer through four read-only tools, each returning numbers
@@ -280,8 +281,11 @@ export async function answerWith(question: string, data: AskData, model: Languag
   };
   if (!model || note) return plain();
 
+  // The privacy shield: names, phone numbers and UPI IDs in the question (and anything the tools return) reach Gemini
+  // as placeholders, and the answer gets the real values back.
+  const { shield, report } = await shieldFor([question]);
   const used: Used[] = [];
-  const record = (u: Used) => (used.push(u), u.output);
+  const record = (u: Used) => (used.push(u), shield.hideDeep(u.output));
   const tools = {
     getForecast: tool({
       description: "The 30-day forecast: each day's ending balance, the first short day and why, the minimum balance.",
@@ -312,15 +316,15 @@ export async function answerWith(question: string, data: AskData, model: Languag
   };
 
   try {
-    const result = await generateText({ model, system: system(data.today), prompt: question, tools, stopWhen: isStepCount(5), timeout: 30_000, maxRetries: 1, temperature: 0.2 });
-    const text = result.text.trim();
+    const result = await generateText({ model, system: system(data.today), prompt: shield.hide(question), tools, stopWhen: isStepCount(5), timeout: 30_000, maxRetries: 1, temperature: 0.2 });
+    const text = shield.restore(result.text.trim());
     const allowed = allowedFrom([question, calendar(data.today), ...used.map((u) => u.output)], used.flatMap((u) => u.cents));
     const problem = used.length === 0 ? "no tool was used" : problemWith(text, allowed);
     if (problem) {
       console.warn(`[ai] answer replaced by the plain one: ${problem}`);
       return plain();
     }
-    return { question, answer: text, facts: facts(used), toolsUsed: [...new Set(used.map((u) => u.name))], source: "ai" };
+    return { question, answer: text, facts: facts(used), toolsUsed: [...new Set(used.map((u) => u.name))], source: "ai", privacy: report.note };
   } catch (error) {
     console.error("[ai] ask failed:", error instanceof Error ? error.message : error);
     return plain();

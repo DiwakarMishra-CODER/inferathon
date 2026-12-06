@@ -59,6 +59,17 @@ export interface SieApi {
   embed(model: string, texts: string[], isQuery?: boolean): Promise<{ vectors: number[][]; info: SieCallInfo }>;
   /** Rerank candidate texts against a query. */
   rerank(model: string, query: string, items: { id: string; text: string }[], instruction?: string): Promise<{ ranked: { id: string; score: number; rank: number }[]; info: SieCallInfo }>;
+  /** Personal details in a text (names, phone numbers, UPI IDs and emails), as labelled spans with their offsets. */
+  findPersonal(model: string, text: string): Promise<{ spans: PersonalSpan[]; info: SieCallInfo }>;
+}
+
+/** A personal detail the PII model found: "Ramesh Agarwal", label "person", characters 24 to 38. */
+export interface PersonalSpan {
+  text: string;
+  label: string;
+  score: number;
+  start: number;
+  end: number;
 }
 
 /** When the field model finds nothing, SIE Serverless answers HTTP 500 with this message (SIE cookbook). */
@@ -160,6 +171,19 @@ export function liveSie(): SieApi {
         probabilities[label] = value;
       }
       return { probabilities, info };
+    },
+
+    async findPersonal(model, text) {
+      try {
+        const { result, info } = await timed(model, () => client.extract(model, { text }), credits);
+        const spans = result.entities.flatMap((e) =>
+          typeof e.start === "number" && typeof e.end === "number" ? [{ text: e.text, label: e.label, score: e.score, start: e.start, end: e.end }] : [],
+        );
+        return { spans, info };
+      } catch (error) {
+        if (error instanceof SieUnsure && error.message.includes(NOTHING_FOUND)) return { spans: [], info: { model, ms: 0, credits: null } };
+        throw error;
+      }
     },
 
     async fields(model, text, fields) {

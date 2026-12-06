@@ -125,6 +125,7 @@ function AnswerCard({ answer, compact = false }: { answer: ChatAnswer; compact?:
       ) : null}
       <p className="mt-3 text-[13px] text-ink-muted">
         {answer.source === "ai" ? "Written for you from your forecast, and checked: every number comes from your store's data." : "Worked out from your forecast. Every number comes from your store's data."}
+        {answer.privacy ? ` ${answer.privacy}` : ""}
       </p>
     </section>
   );

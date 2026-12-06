@@ -1,5 +1,6 @@
 import { generateText, Output, type LanguageModel } from "ai";
 import type { z } from "zod";
+import { shieldFor } from "./shield";
 
 /**
  * The two ways tmrw calls a model: a short text, or a zod-checked object. Both give up quietly (null) on any
@@ -12,20 +13,28 @@ import type { z } from "zod";
  */
 const TIME_LIMIT_MS = 20_000;
 
-export async function aiText(model: LanguageModel, system: string, prompt: string): Promise<string | null> {
+/** Names code already knows are personal (the customer a reminder is for): always hidden from Gemini. */
+export interface AiOptions {
+  known?: readonly string[];
+}
+
+/** Every prompt goes through the privacy shield (`shield.ts`): Gemini sees placeholders, the caller gets real values. */
+export async function aiText(model: LanguageModel, system: string, prompt: string, options: AiOptions = {}): Promise<string | null> {
   try {
-    const { text } = await generateText({ model, system, prompt, timeout: TIME_LIMIT_MS, maxRetries: 1, temperature: 0.3 });
-    return text.trim() || null;
+    const { shield } = await shieldFor([prompt], { known: options.known });
+    const { text } = await generateText({ model, system, prompt: shield.hide(prompt), timeout: TIME_LIMIT_MS, maxRetries: 1, temperature: 0.3 });
+    return shield.restore(text.trim()) || null;
   } catch (error) {
     console.error("[ai] text failed:", error instanceof Error ? error.message : error);
     return null;
   }
 }
 
-export async function aiObject<T>(model: LanguageModel, schema: z.ZodType<T>, system: string, prompt: string): Promise<T | null> {
+export async function aiObject<T>(model: LanguageModel, schema: z.ZodType<T>, system: string, prompt: string, options: AiOptions = {}): Promise<T | null> {
   try {
-    const { output } = await generateText({ model, system, prompt, output: Output.object({ schema }), timeout: TIME_LIMIT_MS, maxRetries: 1, temperature: 0.4 });
-    const checked = schema.safeParse(output);
+    const { shield } = await shieldFor([prompt], { known: options.known });
+    const { output } = await generateText({ model, system, prompt: shield.hide(prompt), output: Output.object({ schema }), timeout: TIME_LIMIT_MS, maxRetries: 1, temperature: 0.4 });
+    const checked = schema.safeParse(shield.restoreDeep(output));
     return checked.success ? checked.data : null;
   } catch (error) {
     console.error("[ai] structured output failed:", error instanceof Error ? error.message : error);

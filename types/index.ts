@@ -534,6 +534,8 @@ export interface ChatAnswer {
   toolsUsed: string[];
   /** "fallback" when the AI call failed and the app answered from a template. */
   source: "ai" | "fallback";
+  /** What the privacy shield hid from Gemini for this answer: "Hidden from Gemini: 1 name (superlinked/pii-redact on SIE)." */
+  privacy?: string;
 }
 
 // ---------------------------------------------------------------------------
