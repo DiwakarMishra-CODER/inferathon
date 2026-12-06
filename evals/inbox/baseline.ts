@@ -1,7 +1,7 @@
 import { generateText, Output, type LanguageModel, type ModelMessage } from "ai";
 import { z } from "zod";
 import type { InboxContext } from "@/lib/inbox";
-import { formatDay } from "@/lib/shared/dates";
+import { daysBetween, formatDay } from "@/lib/shared/dates";
 import { formatRupees } from "@/lib/shared/money";
 import { CHANGE_VALUES, KIND_VALUES, STATUS_VALUES, type Answer } from "./score";
 
@@ -30,6 +30,12 @@ export function shopRecords(ctx: InboxContext, receipts: UpiReceipt[]): string {
   for (const d of ctx.dues) lines.push(`- ${d.dueOn} (${formatDay(d.dueOn)}): ${d.payeeName}, ${formatRupees(d.amountCents)}`);
   lines.push("", "Unpaid customer orders:");
   for (const o of ctx.openOrders) lines.push(`- Order #${o.number}: ${o.customerName}, ${formatRupees(o.totalCents)}${o.dueOn ? `, due ${o.dueOn}` : ""}`);
+  lines.push("", "Paid customer orders with recorded due dates:");
+  for (const o of ctx.paidOrderHistory) {
+    const daysLate = daysBetween(o.dueOn, o.paidOn);
+    const timing = daysLate > 0 ? ` (${daysLate} days late)` : daysLate < 0 ? ` (${Math.abs(daysLate)} days early)` : " (on time)";
+    lines.push(`- Order #${o.orderNumber}: ${formatRupees(o.totalCents)}, due ${o.dueOn}, paid ${o.paidOn}${timing}`);
+  }
   const owing = new Set(ctx.openOrders.map((o) => o.customerName));
   lines.push("", `Other customers: ${ctx.contacts.filter((c) => c.kind === "CUSTOMER" && !owing.has(c.name)).map((c) => c.name).join(", ")}.`);
   lines.push(`Staff: ${ctx.contacts.filter((c) => c.kind === "STAFF").map((c) => `${c.name} (${c.role ?? "staff"})`).join(", ")}.`);

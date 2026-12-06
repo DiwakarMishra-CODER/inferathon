@@ -485,7 +485,7 @@ README's "New for Infer-a-thon" list and, if the inbox agent handles it, a few c
    risk check still applies (a new buyer's big first order is held, not counted). Then the Recovery agent
    (`lib/recovery`) reminds them when it's due and unpaid, and the payment marks it paid. Demo: order, not paid,
    reminder, paid.
-2. [ ] **Udhaar check.** When an order comes from a customer who still owes money or has paid late before, say so
+2. [x] **Udhaar check.** When an order comes from a customer who still owes money or has paid late before, say so
    with numbers from code: "Shubh Vivah still owes ₹48,000, due Tue 1 Dec. Ask for half in advance before you
    start." What a customer owes is already in the inbox agent's context (`owes` in `pipeline.ts`); add how late
    their past orders were paid.
@@ -579,7 +579,7 @@ routes, CI workflow.
 Docker (`Dockerfile` + `compose.yaml` present; clean-machine run not verified; no `.dockerignore`), README (stub), real samples (synthetic Mac TTS), monitoring crash/stale-worker behaviour (unit-level only), SIE live calls (no `SIE_API_KEY`), DB integration/concurrency tests (not run), partial-payment amount validation (newly added, unit-tested only), independent code review (security review done; full code review payload did not arrive).
 
 ### Not implemented
-Hosting, hidden inbox test set, demo video/slides, WhatsApp order -> real `Order` creation, udhaar late-payment analysis, short-payment accept flow, supplier-language AI drafts, damaged-goods/cashback schemes,
+Hosting, hidden inbox test set, demo video/slides, WhatsApp order -> real `Order` creation, short-payment accept flow, supplier-language AI drafts, damaged-goods/cashback schemes,
 Bolo voice button, privacy shield, whole-chat import, old-message search UI, WhatsApp share target, real WhatsApp
 webhook, vague-date/UTR-reuse extras, pitch-fact verification, SIE model wake-up.
 

@@ -331,6 +331,31 @@ describe("a WhatsApp order becomes a real order (B1)", () => {
     expect(r.trace.find((t) => t.title === "Priced the order from your price list")).toMatchObject({ model: null, ok: true });
   });
 
+  it("shows a known customer's outstanding balances and code-calculated late-payment history", async () => {
+    const customer = ctx.contacts.find((contact) => contact.name === "Shubh Vivah Caterers")!;
+    const withHistory = {
+      ...ctx,
+      paidOrderHistory: [
+        { customerId: customer.id!, orderNumber: 901, totalCents: 8_000_00, dueOn: "2026-11-25", paidOn: "2026-11-30" },
+        { customerId: customer.id!, orderNumber: 902, totalCents: 4_000_00, dueOn: "2026-10-29", paidOn: "2026-11-01" },
+        { customerId: customer.id!, orderNumber: 903, totalCents: 2_000_00, dueOn: "2026-11-25", paidOn: "2026-11-25" },
+      ],
+    };
+    const r = await readMessage(
+      { sender: "Shubh Vivah Caterers", text },
+      stand(order).sie,
+      withHistory,
+    );
+
+    expect(r.proposal?.detail).toContain(
+      "Credit check: Shubh Vivah Caterers still owes ₹60,000 across 2 unpaid orders: ₹48,000 due Tue 1 Dec; ₹12,000 due Mon 14 Dec.",
+    );
+    expect(r.proposal?.detail).toContain(
+      "Past payment history: 2 orders were paid late; most recently order #901 (₹8,000) was paid 5 days late (due Wed 25 Nov, paid Mon 30 Nov); average 4 days late.",
+    );
+    expect(r.proposal?.detail).toContain("Ask for ₹2,140 (half this order) in advance before you start.");
+  });
+
   it("says when a customer hasn't agreed to reminders, and adds a new customer with reminders off", async () => {
     const noConsent = ctx.contacts.find((c) => c.kind === "CUSTOMER" && !ctx.remindersAllowed.has(c.id))!;
     const quiet = await readMessage({ sender: noConsent.name, text }, stand(order).sie, ctx);

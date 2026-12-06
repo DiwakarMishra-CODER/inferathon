@@ -38,6 +38,14 @@ export interface PaidOrder {
   paidOn: IsoDate;
 }
 
+export interface PaidOrderHistory {
+  customerId: string;
+  orderNumber: number;
+  totalCents: Cents;
+  dueOn: IsoDate;
+  paidOn: IsoDate;
+}
+
 export interface InboxContext {
   /** Visitor's store id, when known; used for store-scoped evidence retrieval. */
   storeId?: StoreId;
@@ -52,6 +60,8 @@ export interface InboxContext {
   /** Payments from today on, including the next one of each found payee. */
   dues: Due[];
   openOrders: OpenOrder[];
+  /** Paid orders with a recorded due date and sale date, used to identify late payments. */
+  paidOrderHistory: PaidOrderHistory[];
   /** The shop's price list: an order read from a message is priced from it, by code. */
   products: PriceListItem[];
   /** Customers who agreed to payment reminders (Guard rule 2). */
@@ -95,6 +105,19 @@ export function demoInboxContext(): InboxContext {
     .filter((o) => OPEN.includes(o.status as OrderStatus))
     .map((o) => ({ id: o.id, number: o.number, customerId: o.customerId, customerName: customers.get(o.customerId)?.name ?? "A customer", totalCents: o.totalCents, receivedCents: o.netCents ?? 0, dueOn: o.dueOn ?? null, status: o.status as OrderStatus, lines: linesOf(o.id) }));
   const paid = seed.orders.filter((o) => o.status === "PAID" && o.utr);
+  const paidOnByOrder = new Map<string, IsoDate>();
+  for (const entry of seed.ledgerEntries) {
+    if (entry.orderId && entry.category === "SALE" && entry.direction === "IN") {
+      const current = paidOnByOrder.get(entry.orderId);
+      if (!current || entry.occurredOn > current) paidOnByOrder.set(entry.orderId, entry.occurredOn);
+    }
+  }
+  const paidOrderHistory: PaidOrderHistory[] = seed.orders.flatMap((order) => {
+    const paidOn = paidOnByOrder.get(order.id);
+    return order.status === "PAID" && order.dueOn && paidOn
+      ? [{ customerId: order.customerId, orderNumber: order.number, totalCents: order.totalCents, dueOn: order.dueOn, paidOn }]
+      : [];
+  });
   return {
     storeId: "st_preview",
     today: day,
@@ -108,6 +131,7 @@ export function demoInboxContext(): InboxContext {
     payees: store.payees,
     dues: store.dues,
     openOrders,
+    paidOrderHistory,
     products: seed.products.filter((p) => p.active !== false).map((p) => ({ id: p.id, sku: p.sku, name: p.name, priceCents: p.priceCents })),
     remindersAllowed: new Set(seed.customers.filter((c) => c.contactConsent).map((c) => c.id)),
     supplierCredits: [],
@@ -126,7 +150,7 @@ export function demoInboxContext(): InboxContext {
 export async function loadInboxContext(storeId: StoreId): Promise<InboxContext> {
   if (!isDatabaseConfigured()) return demoInboxContext();
   const db = getDb();
-  const [store, payees, dues, forecast, customers, orders, team, requests, products, credits] = await Promise.all([
+  const [store, payees, dues, forecast, customers, orders, paidOrderRows, team, requests, products, credits] = await Promise.all([
     db.store.findUnique({ where: { id: storeId }, select: { name: true, demoRunId: true } }),
     getRecurringPayees(storeId),
     getDues(storeId),
@@ -136,6 +160,21 @@ export async function loadInboxContext(storeId: StoreId): Promise<InboxContext> 
       where: { storeId, status: { in: OPEN } },
       include: { customer: { select: { name: true } }, items: { select: { quantity: true, product: { select: { sku: true, name: true } } } } },
       orderBy: { number: "asc" },
+    }),
+    db.order.findMany({
+      where: { storeId, status: "PAID", dueOn: { not: null } },
+      select: {
+        customerId: true,
+        number: true,
+        totalCents: true,
+        dueOn: true,
+        ledgerEntries: {
+          where: { storeId, category: "SALE", direction: "IN" },
+          select: { occurredOn: true },
+          orderBy: { occurredOn: "desc" },
+          take: 1,
+        },
+      },
     }),
     db.teamMember.findMany({ where: { storeId }, select: { id: true, name: true, role: true } }),
     db.teamRequest.findMany({ where: { storeId }, select: { fromName: true, fromRole: true } }),
@@ -153,6 +192,12 @@ export async function loadInboxContext(storeId: StoreId): Promise<InboxContext> 
     payees,
     dues,
     openOrders: orders.map((o) => ({ id: o.id, number: o.number, customerId: o.customerId, customerName: o.customer.name, totalCents: o.totalCents, receivedCents: o.netCents ?? 0, dueOn: o.dueOn, status: o.status, lines: o.items.map((i) => ({ sku: i.product.sku, name: i.product.name, quantity: i.quantity })) })),
+    paidOrderHistory: paidOrderRows.flatMap((order) => {
+      const paidOn = order.ledgerEntries[0]?.occurredOn;
+      return order.dueOn && paidOn
+        ? [{ customerId: order.customerId, orderNumber: order.number, totalCents: order.totalCents, dueOn: order.dueOn, paidOn }]
+        : [];
+    }),
     products,
     remindersAllowed: new Set(customers.filter((c) => c.contactConsent).map((c) => c.id)),
     supplierCredits: credits.map((c) => ({ id: c.id, payeeId: c.payeeId, payeeName: c.payeeName, amountCents: c.amountCents, reason: c.reason, promisedOn: c.promisedOn })),

@@ -49,6 +49,50 @@ function percent(p: number): string {
   return `${Math.round(p * 100)}%`;
 }
 
+function customerCreditNote(ctx: InboxContext, customerId: string, customerName: string, newOrderCents: number): string {
+  const outstanding = ctx.openOrders
+    .filter((order) => order.customerId === customerId)
+    .map((order) => ({ ...order, amountCents: Math.max(0, order.totalCents - order.receivedCents) }))
+    .filter((order) => order.amountCents > 0);
+  const notes: string[] = [];
+
+  if (outstanding.length > 0) {
+    const byDueDate = new Map<IsoDate | null, number>();
+    for (const order of outstanding) {
+      byDueDate.set(order.dueOn, (byDueDate.get(order.dueOn) ?? 0) + order.amountCents);
+    }
+    const dueDetails = [...byDueDate.entries()]
+      .sort(([a], [b]) => (a ?? "9999-12-31").localeCompare(b ?? "9999-12-31"))
+      .map(([dueOn, amountCents]) => `${formatRupees(amountCents)}${dueOn ? ` due ${formatDay(dueOn)}` : " with no due date recorded"}`)
+      .join("; ");
+    const total = outstanding.reduce((sum, order) => sum + order.amountCents, 0);
+    const count = outstanding.length;
+    notes.push(`${customerName} still owes ${formatRupees(total)}${count > 1 ? ` across ${count} unpaid orders` : ""}: ${dueDetails}.`);
+  }
+
+  const latePayments = ctx.paidOrderHistory
+    .filter((order) => order.customerId === customerId)
+    .map((order) => ({ ...order, daysLate: daysBetween(order.dueOn, order.paidOn) }))
+    .filter((order) => order.daysLate > 0)
+    .sort((a, b) => b.paidOn.localeCompare(a.paidOn) || b.orderNumber - a.orderNumber);
+  if (latePayments.length > 0) {
+    const latest = latePayments[0]!;
+    const averageDaysLate = Math.round(latePayments.reduce((sum, order) => sum + order.daysLate, 0) / latePayments.length);
+    const count = latePayments.length;
+    notes.push(
+      `Past payment history: ${count} ${count === 1 ? "order was" : "orders were"} paid late; most recently order #${latest.orderNumber} (${formatRupees(latest.totalCents)}) was paid ${latest.daysLate} ${latest.daysLate === 1 ? "day" : "days"} late (due ${formatDay(latest.dueOn)}, paid ${formatDay(latest.paidOn)}); average ${averageDaysLate} ${averageDaysLate === 1 ? "day" : "days"} late.`,
+    );
+  }
+
+  if (outstanding.length > 0 || latePayments.length > 0) {
+    // Round half the order up to a whole rupee for the advance suggestion.
+    const advanceCents = Math.ceil(newOrderCents / 200) * 100;
+    notes.push(`Ask for ${formatRupees(advanceCents)} (half this order) in advance before you start.`);
+  }
+
+  return notes.length ? ` Credit check: ${notes.join(" ")}` : "";
+}
+
 export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxContext): Promise<InboxResult> {
   const trace: InboxTraceStep[] = [];
   const questions: string[] = [];
@@ -553,6 +597,7 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
       const total = orderTotal(reading.lines);
       const customerKnown = from.kind === "CUSTOMER" && from.id !== null;
       const newCustomer = from.kind === "UNKNOWN" && input.sender.trim() !== "";
+      const creditNote = customerKnown ? customerCreditNote(ctx, from.id!, from.name, total) : "";
       const asks = [
         ...(customerKnown || newCustomer ? [] : ["Who is this order from?"]),
         ...reading.problems,
@@ -569,7 +614,7 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
       questions.push(...asks);
       if (asks.length > 0 || reading.lines.length === 0 || !date) {
         const sofar = reading.lines.length > 0 ? ` So far: ${pricedLines(reading.lines)}` : "";
-        proposal = { kind: "NOTE", title: `New order from ${from.name}: ${what}${date ? ` for ${formatDay(date)}` : ""}`, detail: `Read from the message.${sofar}${advance}`, amountCents: amount?.cents ?? null, date, payeeId: null, dueId: null, orderId: null };
+        proposal = { kind: "NOTE", title: `New order from ${from.name}: ${what}${date ? ` for ${formatDay(date)}` : ""}`, detail: `Read from the message.${sofar}${creditNote}${advance}`, amountCents: amount?.cents ?? null, date, payeeId: null, dueId: null, orderId: null };
         say("Not saved as an order until the questions are answered.", false);
         break;
       }
@@ -582,7 +627,7 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
       proposal = {
         kind: "ADD_ORDER",
         title: `New order from ${from.name}: ${formatRupees(total)}, for ${formatDay(date)}`,
-        detail: `${pricedLines(reading.lines)} Priced from your price list. Saved as owed, due ${formatDay(date)}; not counted as money coming in until it's paid or ${from.name} promises a day.${consent}${advance}`,
+        detail: `${pricedLines(reading.lines)} Priced from your price list. Saved as owed, due ${formatDay(date)}; not counted as money coming in until it's paid or ${from.name} promises a day.${creditNote}${consent}${advance}`,
         label: from.name,
         amountCents: total,
         date,
