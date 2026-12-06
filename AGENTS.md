@@ -518,11 +518,20 @@ README's "New for Infer-a-thon" list and, if the inbox agent handles it, a few c
 7. [ ] **Supplier owes you: cashback and schemes.** "December scheme: 100 kg ghee before 15 Dec, 5% cashback": save
    the scheme's terms; code adds up that supplier's bills; once the shop qualifies, work out what's owed (₹2,100 on a
    ₹42,000 bill) and check it arrives (a credit note, or a lower bill). Same table as item 6.
-8. [ ] **Bolo: a voice button.** The owner holds a mic button and speaks in Hindi or Hinglish. SIE Whisper writes it
+8. [x] **Bolo: a voice button.** The owner holds a mic button and speaks in Hindi or Hinglish. SIE Whisper writes it
    down; SIE's sorting model decides whether it's a question (to Ask), news (to the inbox agent) or a request (a
    reminder or a moved payment: a proposal to the Guard). The answer shows on screen and is read out loud with the
    browser's own voice (`speechSynthesis`, `hi-IN`). Recording uses the browser's `MediaRecorder`: no new library.
    Speaking never moves money.
+   Done (Task 4, branch `person2/b5-b8`): hold-to-speak (plus a keyboard Start/Stop toggle and a typed fallback) in
+   `components/bolo/`, embedded in Ask; `POST /api/bolo/transcribe` reads the recording with the existing SIE
+   Whisper model (`lib/bolo/`), rate-limited per visitor and per IP; the transcript is shown editable, then
+   `POST /api/bolo` answers read-only through the existing Ask engine, with code-built owed answers, unknown-name
+   clarification, and a refusal for spoken commands (nothing is sent or moved from Bolo). The answer is read aloud
+   with `speechSynthesis` (`hi-IN` only for Devanagari text; Roman Hinglish uses the default English voice).
+   Not done: there is no sorting-model routing to the inbox agent or to Guard proposals - every voice question goes
+   to Ask, and commands are refused with a pointer to the app screens. Live Whisper, a real microphone and a real
+   Hindi voice are unverified (no `SIE_API_KEY` here; tests mock the browser APIs and the two routes).
 9. [ ] **Privacy shield.** Before a message or question goes to Gemini, SIE's PII model (`superlinked/pii-redact`:
    test it on Hindi names first) hides phone numbers, UPI IDs and names; the answer puts them back. Show it in the
    work panel.
