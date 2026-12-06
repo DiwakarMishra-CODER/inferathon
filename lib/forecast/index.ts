@@ -3,7 +3,7 @@
  * Deterministic code only: no AI. All money in integer cents; "today" only from lib/shared/clock.
  * The maths is pure (engine.ts, detect.ts); this file reads the store's rows and writes the owner's answers.
  */
-import type { ActionProposal, AffordabilityCheck, Cents, Due, FixOption, Forecast, IsoDate, RecurringPayee, StoreId } from "@/types";
+import type { ActionProposal, AffordabilityCheck, Cents, Due, FixOption, Forecast, IsoDate, PromiseRecord, RecurringPayee, StoreId } from "@/types";
 import { randomUUID } from "node:crypto";
 import { nowIso, today, todayForStore } from "@/lib/shared/clock";
 import { addDays, formatDay } from "@/lib/shared/dates";
@@ -31,7 +31,7 @@ import { monthPlanFrom, type MonthGoal, type MonthOwed, type MonthPlan } from ".
 
 import { buildDemoSeed } from "@/lib/demo";
 import { isDatabaseConfigured } from "@/lib/shared/db";
-import { getPromises } from "@/lib/promises";
+import { getForecastEligiblePromises, getPromises } from "@/lib/promises";
 import { promiseImpact } from "./impact";
 
 export { buildHeadline } from "./headline";
@@ -54,6 +54,36 @@ export type { PatternEvidence, RecentPayment } from "./history";
 async function inputFor(storeId: StoreId) {
   const day = await todayForStore(storeId);
   return inputFromRows(await loadStoreRows(storeId, day), storeId, day);
+}
+
+export interface IncomingPromise {
+  orderId: string;
+  counterpartyName: string;
+  amountCents: Cents;
+  date: IsoDate;
+}
+
+/** Incoming promises the current forecast actually counts, with the name needed for Ask to identify one. */
+export async function getIncomingPromises(storeId: StoreId): Promise<IncomingPromise[]> {
+  const day = await todayForStore(storeId);
+  const [rows, eligible] = await Promise.all([loadStoreRows(storeId, day), getForecastEligiblePromises(storeId, day)]);
+  const forecastPromises = inputFromRows(rows, storeId, day).promises ?? [];
+  const counted = new Set(
+    forecastPromises.map((p) => `${p.orderId}\u0000${p.date}\u0000${p.amountCents}`),
+  );
+  const ordered = [...eligible].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const latest = new Map<string, PromiseRecord>();
+  for (const promise of ordered) {
+    const orderId = promise.obligationId ?? promise.id;
+    const current = latest.get(orderId);
+    if (!current || promise.promisedDate >= current.promisedDate) latest.set(orderId, promise);
+  }
+  return [...latest].flatMap(([orderId, promise]) => {
+    const key = `${orderId}\u0000${promise.promisedDate}\u0000${promise.promisedAmountCents}`;
+    return counted.has(key)
+      ? [{ orderId, counterpartyName: promise.counterpartyName, amountCents: promise.promisedAmountCents, date: promise.promisedDate }]
+      : [];
+  });
 }
 
 /** The 30-day forecast starting today, with the first shortfall and a confidence level. */

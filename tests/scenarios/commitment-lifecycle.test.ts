@@ -48,7 +48,7 @@ describe("Commitment lifecycle", () => {
       promises: [{ orderId: "ord_future", date: "2026-12-10", amountCents: 2500000 }],
     };
     const input = inputFromRows(rows, "st_test", TODAY);
-    expect(input.extraIn.get("2026-12-10")).toBe(2500000);
+    expect(input.promises).toEqual([{ orderId: "ord_future", date: "2026-12-10", amountCents: 2500000 }]);
   });
 
   it("reserve violation (action makes a day worse) is BLOCK, while an already-short day that the action doesn't worsen is allowed", () => {

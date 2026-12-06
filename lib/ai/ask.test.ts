@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MockLanguageModelV4 } from "ai/test";
-import { previewDemoStore, type DemoScenario } from "@/lib/forecast";
+import { previewDemoStore, type Adjustment, type DemoScenario, type IncomingPromise } from "@/lib/forecast";
 import { formatRupees } from "@/lib/shared/money";
 import { amountFrom, answerWith, dateFrom, plainAnswer, type AskData } from "./ask";
 
@@ -8,9 +8,43 @@ import { amountFrom, answerWith, dateFrom, plainAnswer, type AskData } from "./a
 const START: DemoScenario = {};
 const FIXED: DemoScenario = { recovered: true };
 
-function data(scenario: DemoScenario): AskData {
+function data(
+  scenario: DemoScenario,
+  options: {
+    incomingPromises?: IncomingPromise[];
+    previewAdjustments?: AskData["previewAdjustments"];
+  } = {},
+): AskData {
   const s = previewDemoStore(scenario);
-  return { today: s.today, forecast: async () => s.forecast, dues: async () => s.dues, canAfford: async (a, d) => s.canAfford(a, d), recentPayments: async () => s.recentPayments };
+  return {
+    today: s.today,
+    forecast: async () => s.forecast,
+    dues: async () => s.dues,
+    canAfford: async (a, d) => s.canAfford(a, d),
+    recentPayments: async () => s.recentPayments,
+    incomingPromises: async () => options.incomingPromises ?? [],
+    previewAdjustments: options.previewAdjustments ?? (async () => ({ before: s.forecast, after: s.forecast })),
+  };
+}
+
+const SHUBH_PROMISE: IncomingPromise = {
+  orderId: "order_shubh",
+  counterpartyName: "Shubh Vivah Caterers",
+  amountCents: 48_000_00,
+  date: "2026-12-10",
+};
+
+function movedPromiseData() {
+  let receivedAdjustments: readonly Adjustment[] = [];
+  const d = data(START, {
+    incomingPromises: [SHUBH_PROMISE],
+    previewAdjustments: async (adjustments) => {
+      receivedAdjustments = adjustments;
+      const forecast = previewDemoStore(START).forecast;
+      return { before: forecast, after: { ...forecast, firstShortfall: null } };
+    },
+  });
+  return { data: d, adjustments: () => receivedAdjustments };
 }
 
 const usage = { inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined }, outputTokens: { total: 5, text: 5, reasoning: undefined } };
@@ -86,8 +120,35 @@ describe("reading a question", () => {
   it("finds the date, in English or Hindi day names", () => {
     const today = "2026-12-03";
     expect(
-      ["on Monday", "somvar ko", "on Thursday", "tomorrow", "parso", "on 16 Dec", "Dec 20", "2026-12-30", "shanivar"].map((q) => dateFrom(q, today)),
-    ).toEqual(["2026-12-07", "2026-12-07", "2026-12-10", "2026-12-04", "2026-12-05", "2026-12-16", "2026-12-20", "2026-12-30", "2026-12-05"]);
+      ["on Monday", "somvar ko", "on Thursday", "tomorrow", "parso", "on 16 Dec", "Dec 20", "2026-12-30", "shanivar", "on the 15th"].map((q) => dateFrom(q, today)),
+    ).toEqual(["2026-12-07", "2026-12-07", "2026-12-10", "2026-12-04", "2026-12-05", "2026-12-16", "2026-12-20", "2026-12-30", "2026-12-05", "2026-12-15"]);
+  });
+
+  it("uses the requested number of extra days from the promise date, not from today", async () => {
+    const test = movedPromiseData();
+    const a = await answerWith("Shubh Vivah ko 10 din aur de dun?", test.data, null);
+    expect(a).toMatchObject({
+      source: "fallback",
+      toolsUsed: ["whatIfPromise"],
+      answer: "If Shubh Vivah Caterers pays ₹48,000 on Sun 20 Dec, no day is short in the next 30 days.",
+    });
+    expect(test.adjustments()).toEqual([{ kind: "MOVE_PROMISE", orderId: "order_shubh", toOn: "2026-12-20" }]);
+  });
+
+  it("uses the named incoming promise and date for a what-if", async () => {
+    const test = movedPromiseData();
+    const a = await answerWith("What if Shubh Vivah pays on the 15th?", test.data, null);
+    expect(a.answer).toBe("If Shubh Vivah Caterers pays ₹48,000 on Tue 15 Dec, no day is short in the next 30 days.");
+    expect(a.facts).toContainEqual({ label: "Payment from Shubh Vivah Caterers, moved to Tue 15 Dec", cents: 48_000_00, date: "2026-12-15" });
+    expect(test.adjustments()).toEqual([{ kind: "MOVE_PROMISE", orderId: "order_shubh", toOn: "2026-12-15" }]);
+  });
+
+  it("asks which payment when a customer has multiple incoming promises", async () => {
+    const a = await answerWith("What if Shubh Vivah pays on the 15th?", data(START, {
+      incomingPromises: [SHUBH_PROMISE, { ...SHUBH_PROMISE, orderId: "order_shubh_2", amountCents: 12_000_00, date: "2026-12-14" }],
+    }), null);
+    expect(a.answer).toBe("I found more than one incoming promise for that name. Ask which payment you mean.");
+    expect(a.toolsUsed).toEqual([]);
   });
 });
 
@@ -102,6 +163,17 @@ describe("with the AI", () => {
   it("keeps a Hinglish answer when its numbers come from the tool", async () => {
     const m = model([call("canAfford", { amountRupees: 20000, date: "2026-12-07" })], [say("Abhi nahi. Order ke baad Mon 7 Dec ko ₹60,074 bachenge, par Thu 10 Dec ko ₹27,000 kam padenge.")]);
     expect((await answerWith("Kya main somvar ko 20k ka order le sakti hoon?", data(START), m)).source).toBe("ai");
+  });
+
+  it("uses the read-only what-if tool and accepts only its calculated result", async () => {
+    const test = movedPromiseData();
+    const m = model(
+      [call("whatIfPromise", {})],
+      [say("If Shubh Vivah Caterers pays ₹48,000 on Tue 15 Dec, no day is short in the next 30 days.")],
+    );
+    const a = await answerWith("What if Shubh Vivah pays on the 15th?", test.data, m);
+    expect(a).toMatchObject({ source: "ai", toolsUsed: ["whatIfPromise"] });
+    expect(test.adjustments()).toEqual([{ kind: "MOVE_PROMISE", orderId: "order_shubh", toOn: "2026-12-15" }]);
   });
 
   it("replaces an answer with a number no tool gave", async () => {

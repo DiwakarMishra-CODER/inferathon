@@ -1,7 +1,7 @@
 import { generateText, isStepCount, tool, type LanguageModel } from "ai";
 import { z } from "zod";
 import type { AffordabilityCheck, Cents, ChatAnswer, ChatFact, Due, Forecast, IsoDate } from "@/types";
-import type { RecentPayment } from "@/lib/forecast";
+import type { Adjustment, IncomingPromise, RecentPayment } from "@/lib/forecast";
 import { addDays, eachDay, formatDay, formatDayWithYear, isIsoDate, weekdayIndex } from "@/lib/shared/dates";
 import { rupeesToCents, formatRupees, formatShortfall } from "@/lib/shared/money";
 import { allowedFrom, problemWith } from "./checks";
@@ -20,6 +20,8 @@ export interface AskData {
   dues(): Promise<Due[]>;
   canAfford(amountCents: Cents, date: IsoDate): Promise<AffordabilityCheck>;
   recentPayments(): Promise<RecentPayment[]>;
+  incomingPromises(): Promise<IncomingPromise[]>;
+  previewAdjustments(adjustments: readonly Adjustment[]): Promise<{ before: Forecast; after: Forecast }>;
 }
 
 export const SUGGESTED_QUESTIONS = [
@@ -29,7 +31,7 @@ export const SUGGESTED_QUESTIONS = [
   "How much do I usually pay Doodhwala Dairy?",
 ] as const;
 
-type ToolName = "getForecast" | "listDues" | "canAfford" | "listRecentPayments";
+type ToolName = "getForecast" | "listDues" | "canAfford" | "listRecentPayments" | "whatIfPromise";
 interface Used {
   name: ToolName;
   output: unknown;
@@ -122,6 +124,82 @@ function paymentsTool(list: RecentPayment[], today: IsoDate, days: number): Used
   };
 }
 
+const PROMISE_NAME_STOP_WORDS = new Set(["agency", "caterer", "caterers", "dairy", "shop", "store", "supplier", "traders"]);
+
+function promiseNameMentioned(question: string, name: string): boolean {
+  const words = name.toLowerCase().match(/[a-z0-9]+/g)?.filter((word) => !PROMISE_NAME_STOP_WORDS.has(word)) ?? [];
+  const q = question.toLowerCase();
+  return words.length > 0 && words.every((word) => new RegExp(`\\b${word}\\b`).test(q));
+}
+
+function daysLaterFrom(question: string): number | null {
+  const patterns = [
+    /\b(\d{1,2})\s+days?\s+(?:more|later|extra)\b/,
+    /\bin\s+(\d{1,2})\s+days?\b/,
+    /\b(\d{1,2})\s+din\s+(?:aur|baad|extra)\b/,
+    /\baur\s+(\d{1,2})\s+din\b/,
+  ];
+  for (const pattern of patterns) {
+    const match = pattern.exec(question.toLowerCase());
+    if (match) return Number(match[1]);
+  }
+  return null;
+}
+
+function isPromiseWhatIf(question: string): boolean {
+  return /\bwhat if\b|\bwhat happens if\b|\bdefer\b|\b(?:pays?|payment)\s+(?:on|by|in)\b|\b\d+\s+days?\s+(?:more|later)\b|\b\d+\s+din\b/i.test(question);
+}
+
+function promiseDateFrom(question: string, promise: IncomingPromise, today: IsoDate): IsoDate | null {
+  const daysLater = daysLaterFrom(question);
+  if (daysLater !== null) return daysLater > 0 ? addDays(promise.date, daysLater) : null;
+  return dateFrom(question, today);
+}
+
+function firstShortfall(forecast: Forecast): { day: string; date: IsoDate; shortBy: string; cents: Cents } | null {
+  const shortfall = forecast.firstShortfall;
+  return shortfall
+    ? { day: formatDay(shortfall.date), date: shortfall.date, shortBy: formatShortfall(shortfall.amountCents), cents: shortfall.amountCents }
+    : null;
+}
+
+async function promiseWhatIf(question: string, data: AskData): Promise<{ used: Used; answer: string } | { error: string }> {
+  if (!isPromiseWhatIf(question)) return { error: "This tool is only for a question about changing an incoming payment date." };
+  const matches = (await data.incomingPromises()).filter((promise) => promiseNameMentioned(question, promise.counterpartyName));
+  if (matches.length === 0) return { error: "I couldn't find a current incoming promise for that name." };
+  if (matches.length > 1) return { error: "I found more than one incoming promise for that name. Ask which payment you mean." };
+  const promise = matches[0]!;
+  const date = promiseDateFrom(question, promise, data.today);
+  if (!date) return { error: "Which date should I move the payment to? Try a date like 15 Dec or '10 days more'." };
+  const lastForecastDay = addDays(data.today, 29);
+  if (date < data.today || date > lastForecastDay) return { error: "Choose a date within the next 30 days so I can check its effect on the forecast." };
+
+  const preview = await data.previewAdjustments([{ kind: "MOVE_PROMISE", orderId: promise.orderId, toOn: date }]);
+  const before = firstShortfall(preview.before);
+  const after = firstShortfall(preview.after);
+  const used: Used = {
+    name: "whatIfPromise",
+    output: {
+      counterparty: promise.counterpartyName,
+      paymentAmount: formatRupees(promise.amountCents),
+      movedFrom: formatDay(promise.date),
+      movedTo: formatDay(date),
+      firstShortDayBefore: before ? { day: before.day, date: before.date, shortBy: before.shortBy } : null,
+      firstShortDayAfter: after ? { day: after.day, date: after.date, shortBy: after.shortBy } : null,
+    },
+    cents: [promise.amountCents, ...(before ? [before.cents] : []), ...(after ? [after.cents] : [])],
+    facts: [
+      { label: `Payment from ${promise.counterpartyName}, moved to ${formatDay(date)}`, cents: promise.amountCents, date },
+      ...(before ? [{ label: `Before: short on ${before.day}`, cents: before.cents, date: before.date }] : []),
+      ...(after ? [{ label: `After: short on ${after.day}`, cents: after.cents, date: after.date }] : []),
+    ],
+  };
+  const answer = after
+    ? `If ${promise.counterpartyName} pays ${formatRupees(promise.amountCents)} on ${formatDay(date)}, the first short day is ${after.day}: ${after.shortBy} short.`
+    : `If ${promise.counterpartyName} pays ${formatRupees(promise.amountCents)} on ${formatDay(date)}, no day is short in the next 30 days.`;
+  return { used, answer };
+}
+
 // ---------------------------------------------------------------------------
 // Reading a question without AI (for the plain answers)
 // ---------------------------------------------------------------------------
@@ -162,6 +240,21 @@ export function dateFrom(question: string, today: IsoDate): IsoDate | null {
       if (isIsoDate(date)) return date;
     }
   }
+  const ordinal = /\b(\d{1,2})(?:st|nd|rd|th)\b/.exec(q);
+  if (ordinal) {
+    let month = Number(today.slice(5, 7));
+    let year = Number(today.slice(0, 4));
+    let date = `${year}-${String(month).padStart(2, "0")}-${ordinal[1]!.padStart(2, "0")}`;
+    if (isIsoDate(date) && date < today) {
+      month++;
+      if (month > 12) {
+        month = 1;
+        year++;
+      }
+      date = `${year}-${String(month).padStart(2, "0")}-${ordinal[1]!.padStart(2, "0")}`;
+    }
+    if (isIsoDate(date)) return date;
+  }
   const weekday = WEEKDAYS.findIndex((w, i) => [w, ...WEEKDAYS_HINDI[i]!].some((name) => new RegExp(`\\b${name}\\b`).test(q)));
   if (weekday >= 0) {
     for (let i = 1; i <= 7; i++) if (weekdayIndex(addDays(today, i)) === weekday) return addDays(today, i);
@@ -173,6 +266,12 @@ export function dateFrom(question: string, today: IsoDate): IsoDate | null {
 export async function plainAnswer(question: string, data: AskData): Promise<{ answer: string; used: Used[] }> {
   const q = question.toLowerCase();
   const amount = amountFrom(question);
+
+  if (isPromiseWhatIf(question)) {
+    const result = await promiseWhatIf(question, data);
+    if ("error" in result) return { answer: result.error, used: [] };
+    return { answer: result.answer, used: [result.used] };
+  }
 
   if (amount !== null && /afford|buy|spend|order|pay for|purchase|kharid|le sakt|kar sakt/.test(q)) {
     const date = dateFrom(question, data.today) ?? data.today;
@@ -261,6 +360,7 @@ function system(today: IsoDate): string {
     "Always call a tool before answering, and answer only from tool results.",
     "Every amount and date you write must appear in a tool result, written exactly as there. Never add, subtract or estimate amounts yourself.",
     "For 'can I afford' questions, call canAfford with the amount in rupees (2 lakh is 200000) and the date (YYYY-MM-DD).",
+    "For a what-if about moving an incoming payment, call whatIfPromise. It finds the named commitment and works out the date and forecast itself; do not calculate the date or money.",
     "If the tools can't answer the question, say you can't answer that from the shop's numbers.",
     "One to three short sentences, plain words, like a calm shop manager. Write dates like 'Thu 10 Dec'. No exclamation marks, no emoji.",
     "The owner may ask in English, Hindi or Hinglish. Answer in the same language, in simple words.",
@@ -312,6 +412,14 @@ export async function answerWith(question: string, data: AskData, model: Languag
       description: "Money that already moved: payments out and total sales (UPI and cash). Optional: how many days back (default 30).",
       inputSchema: z.object({ days: z.number().int().min(1).max(30).optional() }),
       execute: async ({ days }) => record(paymentsTool(await data.recentPayments(), data.today, days ?? 30)),
+    }),
+    whatIfPromise: tool({
+      description: "Read-only: when the owner asks what happens if a named customer pays later, move that currently counted incoming promise to the date or number of days later stated in the question, then return the first short day and amount. Takes no arguments; code resolves the customer and date from the original question.",
+      inputSchema: z.object({}),
+      execute: async () => {
+        const result = await promiseWhatIf(question, data);
+        return "error" in result ? result : record(result.used);
+      },
     }),
   };
 

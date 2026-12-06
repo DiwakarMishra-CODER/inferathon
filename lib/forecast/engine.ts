@@ -204,6 +204,8 @@ export interface ForecastInput {
   confidenceReason: string;
   /** Extra money in by date: money that already arrived today, a gap loan. */
   extraIn: ReadonlyMap<IsoDate, Cents>;
+  /** Incoming promises counted by the forecast, kept separate so what-ifs can move them without duplication. */
+  promises?: readonly { orderId: string; date: IsoDate; amountCents: Cents }[];
   /** Every known payment out from today on, within MAX_HORIZON_DAYS. readyCents is filled in by the run. */
   outs: readonly Due[];
   setAsides: readonly SetAside[];
@@ -303,10 +305,9 @@ export function inputFromRows(rows: StoreRows, storeId: StoreId, today: IsoDate)
    * Two kept promises for the same order must not both be counted. Keep only the latest one per order
    * (by date, then by creation order: the one appearing later in the array wins on a tie).
    */
-  const deduped = deduplicatePromises(rows.promises ?? []);
-  for (const p of deduped) {
-    if (p.date >= today && p.date <= lastDay) addIn(p.date, p.amountCents);
-  }
+  const promises = deduplicatePromises(rows.promises ?? [])
+    .filter((p) => p.date >= today && p.date <= lastDay)
+    .map((p) => ({ ...p, date: p.date as IsoDate, amountCents: p.amountCents as Cents }));
   const historyStart = rows.store.openingBalanceOn;
   const { confidence, reason } = salesConfidence(salesByDay, historyStart, today);
 
@@ -320,6 +321,7 @@ export function inputFromRows(rows: StoreRows, storeId: StoreId, today: IsoDate)
     confidence,
     confidenceReason: reason,
     extraIn,
+    promises,
     outs,
     setAsides: rows.setAsides,
     heldByDate: heldToday > 0 ? new Map([[today, heldToday]]) : new Map(),
@@ -473,10 +475,14 @@ export function runForecast(input: ForecastInput, dayCount = FORECAST_DAYS): For
   const outs = applySetAsides(input.outs, input.setAsides);
   const byDate = new Map<IsoDate, Due[]>();
   for (const d of outs) byDate.set(d.dueOn, [...(byDate.get(d.dueOn) ?? []), d]);
+  const promisedIn = new Map<IsoDate, Cents>();
+  for (const promise of input.promises ?? []) {
+    promisedIn.set(promise.date, (promisedIn.get(promise.date) ?? 0) + promise.amountCents);
+  }
 
   let opening = input.startBalanceCents;
   const days = eachDay(input.today, dayCount).map((date): ForecastDay => {
-    const expectedIn = input.expectedByWeekday[weekdayIndex(date)]! + (input.extraIn.get(date) ?? 0);
+    const expectedIn = input.expectedByWeekday[weekdayIndex(date)]! + (input.extraIn.get(date) ?? 0) + (promisedIn.get(date) ?? 0);
     let available = Math.max(0, opening + expectedIn - input.minimumBalanceCents);
     const dues = (byDate.get(date) ?? []).sort(byReadiness).map((d) => {
       const ready = d.status === "PAID" ? d.amountCents : Math.min(d.amountCents, available);
@@ -537,6 +543,7 @@ export type Adjustment =
   | { kind: "EXTRA_OUT"; date: IsoDate; amountCents: Cents; payeeName: string; label: string }
   | { kind: "SET_ASIDE"; dailyAmountCents: Cents; startOn: IsoDate; endOn: IsoDate; forDate: IsoDate }
   | { kind: "MOVE_DUE"; dueId: string; toOn: IsoDate }
+  | { kind: "MOVE_PROMISE"; orderId: string; toOn: IsoDate }
   /** A payment's amount changes (a supplier's new bill): same payee, same day, new amount. */
   | { kind: "SET_DUE_AMOUNT"; dueId: string; amountCents: Cents }
   | { kind: "PAY_DUE_NOW"; dueId: string }
@@ -547,6 +554,7 @@ export function withAdjustments(input: ForecastInput, adjustments: readonly Adju
   const extraIn = new Map(input.extraIn);
   const addIn = (date: IsoDate, cents: Cents) => extraIn.set(date, (extraIn.get(date) ?? 0) + cents);
   let outs = [...input.outs];
+  const promises = [...(input.promises ?? [])];
   const setAsides = [...input.setAsides];
   const find = (dueId: string) => {
     const due = outs.find((d) => d.id === dueId && d.status !== "PAID");
@@ -583,6 +591,12 @@ export function withAdjustments(input: ForecastInput, adjustments: readonly Adju
         outs = outs.map((d) => (d === due ? { ...d, dueOn: a.toOn, movedFromOn: due.dueOn, status: "MOVED", simulated: true } : d));
         break;
       }
+      case "MOVE_PROMISE": {
+        const index = promises.findIndex((promise) => promise.orderId === a.orderId);
+        if (index < 0) throw new Error(`No incoming promise with id ${a.orderId}`);
+        promises[index] = { ...promises[index]!, date: a.toOn };
+        break;
+      }
       case "SET_DUE_AMOUNT": {
         assertCents(a.amountCents, "amountCents");
         const due = find(a.dueId);
@@ -600,7 +614,7 @@ export function withAdjustments(input: ForecastInput, adjustments: readonly Adju
         break;
     }
   });
-  return { ...input, extraIn, outs, setAsides };
+  return { ...input, extraIn, outs, promises, setAsides };
 }
 
 /** What a Guard proposal would change in the forecast. Reminders and holds move no money now. */

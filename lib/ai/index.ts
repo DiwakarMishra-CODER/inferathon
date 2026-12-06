@@ -5,7 +5,7 @@
  * calculated numbers or a template when the model is off, slow, wrong or failing.
  */
 import type { ChatAnswer, Forecast, RecurringPayee, ReminderDraft, StoreId } from "@/types";
-import { canAfford, getDues, getForecast, getPatternEvidence, listRecentPayments, type PatternEvidence } from "@/lib/forecast";
+import { canAfford, getDues, getForecast, getIncomingPromises, getPatternEvidence, listRecentPayments, previewAdjustments, type PatternEvidence } from "@/lib/forecast";
 import { today } from "@/lib/shared/clock";
 import { answerWith, type AskData } from "./ask";
 import { explainRegularPayment as explainPayee, explainRisk as explainRiskWith, explainShortfall as explainGap, type RiskFacts } from "./explain";
@@ -26,6 +26,8 @@ async function liveData(storeId: StoreId): Promise<AskData> {
     dues: () => getDues(storeId),
     canAfford: (amountCents, date) => canAfford(storeId, amountCents, date),
     recentPayments: () => listRecentPayments(storeId),
+    incomingPromises: () => getIncomingPromises(storeId),
+    previewAdjustments: (adjustments) => previewAdjustments(storeId, adjustments),
   };
 }
 

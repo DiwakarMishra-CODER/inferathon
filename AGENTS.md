@@ -493,7 +493,7 @@ README's "New for Infer-a-thon" list and, if the inbox agent handles it, a few c
    reads a stated reason (such as kata hua, damage, discount or TDS). The owner chooses to accept the deduction or leave
    the remainder in Recovery. No message is sent automatically; any reminder and follow-up payment still go through the
    Guard. Tests cover a ₹27,000 payment against a ₹30,000 order.
-4. [ ] **What-if in Ask.** "Sharma ko 10 din aur de dun?", "What if Shubh Vivah pays on the 15th?": a new read-only
+4. [x] **What-if in Ask.** "Sharma ko 10 din aur de dun?", "What if Shubh Vivah pays on the 15th?": a new read-only
    tool in `lib/ai/ask.ts` that moves that money and returns the new forecast from `previewAdjustments`
    (`lib/forecast`): the first short day and by how much. Moving money coming in may need a new `Adjustment` kind in
    `lib/forecast/engine.ts`. Code answers; the AI only explains.
@@ -549,13 +549,16 @@ Concise status for future agents. Full detail lives in the Task 1-3 reports and 
 - **Task 3 (integrated agent):** authoritative Promise accounting in the forecast (no legacy `EXPECT_MONEY` income), settlement allocation on real payment routes (partial payments), SIE evidence wired into inbox resolution, multi-option recovery planner + supplier negotiation lifecycle + bounded auto-replanning, Promise Memory and Recovery UI, per-store clock wiring, security hardening (callback amount check, cross-tenant filters, demo-only cleanup, crypto store IDs, timing-safe cron, sanitized health). Verification: `npm run check` (51 files, 361 tests), `npm run build`, `npm run e2e` (24 passed). 16 local commits ahead of `origin/main`.
 
 ### Completed and verified
-Promise Memory accounting, revision history, settlement allocation, forecast double-counting prevention, per-store clock, monitoring leases, event triggers, SIE evidence indexing/retrieval, Promise Impact Chain UI, recovery planner, recovery lifecycle, automatic replanning, Margin Guard (9 rules), Promise Memory UI, Recovery UI, judge-facing demo routes, CI workflow.
+Promise Memory accounting, revision history, settlement allocation, forecast double-counting prevention, per-store clock, monitoring leases, event triggers, SIE evidence indexing/retrieval, Promise Impact Chain UI, recovery planner, recovery lifecycle, automatic replanning, Margin Guard (9 rules), Promise Memory UI, Recovery UI, Ask what-if previews, judge-facing demo
+routes, CI workflow.
 
 ### Implemented but partially verified
 Docker (`Dockerfile` + `compose.yaml` present; clean-machine run not verified; no `.dockerignore`), README (stub), real samples (synthetic Mac TTS), monitoring crash/stale-worker behaviour (unit-level only), SIE live calls (no `SIE_API_KEY`), DB integration/concurrency tests (not run), partial-payment amount validation (newly added, unit-tested only), independent code review (security review done; full code review payload did not arrive).
 
 ### Not implemented
-Hosting, hidden inbox test set, demo video/slides, WhatsApp order -> real `Order` creation, udhaar late-payment analysis, short-payment accept flow, Ask what-if tool, supplier-language AI drafts, damaged-goods/cashback schemes, Bolo voice button, privacy shield, whole-chat import, old-message search UI, WhatsApp share target, real WhatsApp webhook, vague-date/UTR-reuse extras, pitch-fact verification, SIE model wake-up.
+Hosting, hidden inbox test set, demo video/slides, WhatsApp order -> real `Order` creation, udhaar late-payment analysis, short-payment accept flow, supplier-language AI drafts, damaged-goods/cashback schemes,
+Bolo voice button, privacy shield, whole-chat import, old-message search UI, WhatsApp share target, real WhatsApp
+webhook, vague-date/UTR-reuse extras, pitch-fact verification, SIE model wake-up.
 
 ### Blocked
 Live SIE and Gemini verification (missing `SIE_API_KEY` / `GOOGLE_GENERATIVE_AI_API_KEY`); hosted deployment (no Supabase/Render project yet); official brief/scoring update (Sat 5 Dec briefs not yet read).

@@ -77,6 +77,9 @@ history shows when):
   (`superlinked/pii-redact`) finds names, phone numbers and UPI IDs, in Hindi and Hinglish too; code swaps them for
   placeholders (PERSON_1, PHONE_1) and puts the real values back in Gemini's answer. Code always hides phone numbers,
   UPI IDs and the customer's own name, so a slow or missing model never lets them through.
+- **What-if in Ask** ([`lib/ai/ask.ts`](lib/ai/ask.ts)). Ask what happens if a customer delays a tracked payment.
+  Code moves that incoming promise in a read-only forecast preview and reports the first short day and amount; it
+  saves nothing.
 - **Short payments.** tmrw verifies the UPI amount, shows the unpaid balance and any stated deduction reason, then
   lets the owner accept the deduction or leave the remainder in Recovery. It never accepts a shortfall or contacts
   the customer on its own.

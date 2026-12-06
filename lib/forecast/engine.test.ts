@@ -282,6 +282,27 @@ describe("promises to pay, kept from the inbox", () => {
     expect(after.days[2]!.expectedInCents - before.days[2]!.expectedInCents).toBe(48_000);
     expect(after.days.at(-1)!.closingCents - before.days.at(-1)!.closingCents).toBe(48_000);
   });
+
+  it("moves an incoming promise between dates without duplicating its amount", () => {
+    const input = inputFromRows(
+      { ...rows(), promises: [{ orderId: "order_1", date: "2026-11-07", amountCents: 48_000 }] },
+      STORE,
+      TODAY,
+    );
+    const before = forecastFrom(input);
+    const after = forecastFrom(withAdjustments(input, [{ kind: "MOVE_PROMISE", orderId: "order_1", toOn: "2026-11-15" }]));
+
+    expect(before.days.find((d) => d.date === "2026-11-07")!.expectedInCents - after.days.find((d) => d.date === "2026-11-07")!.expectedInCents).toBe(48_000);
+    expect(after.days.find((d) => d.date === "2026-11-15")!.expectedInCents - before.days.find((d) => d.date === "2026-11-15")!.expectedInCents).toBe(48_000);
+    expect(after.days.at(-1)!.closingCents).toBe(before.days.at(-1)!.closingCents);
+    expect(before.firstShortfall).toBeNull();
+    expect(after.firstShortfall).toMatchObject({ date: "2026-11-12", amountCents: 10_000 });
+  });
+
+  it("rejects moving an incoming promise that is not in the forecast", () => {
+    const input = inputFromRows(rows(), STORE, TODAY);
+    expect(() => withAdjustments(input, [{ kind: "MOVE_PROMISE", orderId: "missing", toOn: "2026-11-15" }])).toThrow("No incoming promise");
+  });
 });
 
 describe("what-ifs", () => {
