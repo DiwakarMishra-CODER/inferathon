@@ -196,16 +196,6 @@ order, against code alone, will be measured and added too.
   as instructions; a message that gives orders to the agent ("ignore all previous instructions") is flagged, never
   followed.
 
-## What judges usually ask
-
-| Question | Answer |
-|---|---|
-| Why isn't this another khata app? | A khata records what you type in. tmrw reads informal promises from messages, voice notes and bills, follows how each one changes, checks them by itself, and shows what each one means for the month. |
-| Why does this need AI? | Shop messages are messy Hindi and Hinglish, voice notes and bill photos, and a promise like "woh shaadi wala order" has to be matched to the right order by meaning. |
-| Where is the autonomy? | The agent checks every promise each day without being asked, looks for the payment, plans the way out, and plans again when one fails. The owner only taps for things that move money or contact someone. |
-| Why Superlinked? | Eight SIE models do eight real jobs, each visible in the agent's work panel; on the practice set, SIE plus code checks was fully right on 38 of 40 messages against plain Gemini's 32, and went ahead wrongly 0 times against 6. |
-| How do we know it works? | 396 unit tests and the end-to-end tests run on every push; the accuracy test scores the agent on messages with known answers; you can run it yourself with `docker compose up`. |
-
 ## Run it yourself
 
 **With Docker** (the simplest way):
