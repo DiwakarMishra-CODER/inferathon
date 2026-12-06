@@ -547,7 +547,7 @@ README's "New for Infer-a-thon" list and, if the inbox agent handles it, a few c
 11. [ ] **Search old messages.** "Ghee wale ne rate ke baare mein kya bola tha?" finds the forwarded message, in any
     language, with SIE's embeddings (`multilingual-e5`) and reranker (`Qwen3-Reranker`). Ask the team before adding a
     database extension or a library.
-12. [ ] **Share from WhatsApp.** A share target in `app/manifest.ts`, so on Android WhatsApp's Share menu sends a
+12. [x] **Share from WhatsApp.** A share target in `app/manifest.ts`, so on Android WhatsApp's Share menu sends a
     message, photo or voice note straight to `/inbox`. Needs the app installed; iPhone doesn't support it.
 13. [ ] **Real WhatsApp, receive only.** After hosting: Meta's WhatsApp Cloud API sends messages that reach the shop's
     number to a webhook route, which runs the inbox agent. Reminders stay simulated, so a real customer is never

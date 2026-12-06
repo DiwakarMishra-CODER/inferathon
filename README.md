@@ -50,6 +50,9 @@ history shows when):
   photo or a payment screenshot, in Hindi, Hinglish or English. SIE models read it; code checks every amount and day
   against the shop's own records and proposes one change to the month, with what it does to the short day. Nothing
   changes until the owner keeps it.
+- **Share from WhatsApp** (Android, with tmrw installed). Share a message, photo or voice note straight to `/inbox`.
+  The shared item is staged for review; choose who sent it before asking the agent to read it. iPhone does not support
+  this share target.
 - **Owed, promised and paid, kept apart** ([`lib/promises`](lib/promises/index.ts)). Shubh Vivah owes ₹48,000;
   they promise ₹30,000 on Friday; ₹25,000 arrives: ₹23,000 is still owed. A promise never changes what is owed; each
   promise keeps its history ("kal" became "Monday"), and two promises for one order are counted once.

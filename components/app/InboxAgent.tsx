@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { z } from "zod";
 import type { DayState, InboxChange, InboxContact, InboxKind, InboxResult, InboxStatus, InboxTraceStep } from "@/types";
 import { formatDay } from "@/lib/shared/dates";
 import { formatRupees } from "@/lib/shared/money";
@@ -28,6 +29,19 @@ interface Props {
 }
 
 const OTHER = "__other__";
+const SHARE_KEY = "tmrw:whatsapp-share";
+const SHARE_DATABASE = "tmrw-shares";
+const SHARE_STORE = "drafts";
+const MAX_SHARED_FILE_CHARS = Math.ceil((4 * 1024 * 1024 * 4) / 3) + 128;
+const sharedFileSchema = z.object({
+  name: z.string().max(120),
+  dataUrl: z.string().max(MAX_SHARED_FILE_CHARS).regex(/^data:(?:audio|image)\/[\w.+-]+;base64,/i),
+});
+const sharedDraftSchema = z.object({
+  text: z.string().max(1_500),
+  audio: sharedFileSchema.optional(),
+  image: sharedFileSchema.optional(),
+}).refine((draft) => !(draft.audio && draft.image) && (draft.text.length > 0 || draft.audio || draft.image));
 
 const STATUS: Record<InboxStatus, { words: string; box: string; dot: string }> = {
   CHECKS_PASSED: { words: "Checks passed", box: "bg-emerald-50 border-emerald-200 text-emerald-900", dot: "bg-emerald-600" },
@@ -69,6 +83,48 @@ function readFileAsDataUrl(file: File): Promise<string> {
   });
 }
 
+function fileFromSharedDataUrl(name: string, dataUrl: string): File {
+  const match = /^data:([^;]+);base64,([A-Za-z0-9+/]+={0,2})$/.exec(dataUrl);
+  if (!match) throw new Error("The shared file could not be opened.");
+  const binary = atob(match[2]!);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return new File([bytes], name, { type: match[1] });
+}
+
+function takeSharedDraft(id: string): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const open = window.indexedDB.open(SHARE_DATABASE, 1);
+    open.onupgradeneeded = () => open.result.createObjectStore(SHARE_STORE);
+    open.onerror = () => reject(new Error("The shared item could not be opened."));
+    open.onblocked = () => reject(new Error("The shared item could not be opened."));
+    open.onsuccess = () => {
+      const database = open.result;
+      const transaction = database.transaction(SHARE_STORE, "readwrite");
+      const store = transaction.objectStore(SHARE_STORE);
+      let value: unknown;
+      const get = store.get(id);
+      get.onsuccess = () => {
+        value = get.result as unknown;
+      };
+      store.delete(id);
+      transaction.oncomplete = () => {
+        database.close();
+        if (value === undefined) reject(new Error("The shared item could not be opened."));
+        else resolve(value);
+      };
+      transaction.onerror = () => {
+        database.close();
+        reject(new Error("The shared item could not be opened."));
+      };
+      transaction.onabort = () => {
+        database.close();
+        reject(new Error("The shared item could not be opened."));
+      };
+    };
+  });
+}
+
 type InboxDecision = "KEEP" | "DISCARD" | "ACCEPT_SHORT" | "ASK_REST";
 
 async function decide(changeId: string, decision: InboxDecision): Promise<{ ok: boolean; message: string }> {
@@ -95,6 +151,39 @@ export function InboxAgent({ ready, canKeep, changes, senders, samples, kindWord
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<InboxResult | null>(null);
+  const [sharedFromWhatsApp, setSharedFromWhatsApp] = useState(false);
+  const shareHandled = useRef(false);
+
+  useEffect(() => {
+    if (shareHandled.current) return;
+    shareHandled.current = true;
+
+    void (async () => {
+      await Promise.resolve();
+      if (new URLSearchParams(window.location.search).get("share") === "unavailable") {
+        setError("The shared item could not be opened here. Try sharing it again.");
+      }
+
+      try {
+        const id = window.sessionStorage.getItem(SHARE_KEY);
+        if (id) window.sessionStorage.removeItem(SHARE_KEY);
+        if (!id) return;
+
+        const shared = sharedDraftSchema.parse(await takeSharedDraft(id));
+        setSender(OTHER);
+        setOtherName("");
+        setText(shared.text);
+        setAudio(shared.audio ? fileFromSharedDataUrl(shared.audio.name, shared.audio.dataUrl) : null);
+        setImage(shared.image ? fileFromSharedDataUrl(shared.image.name, shared.image.dataUrl) : null);
+        setSample(null);
+        setResult(null);
+        setError(null);
+        setSharedFromWhatsApp(true);
+      } catch {
+        setError("The shared item could not be opened. Try sharing it again.");
+      }
+    })();
+  }, []);
 
   const groups = (["SUPPLIER", "CUSTOMER", "STAFF"] as const).map((kind) => ({
     kind,
@@ -151,6 +240,12 @@ export function InboxAgent({ ready, canKeep, changes, senders, samples, kindWord
           <h2 id="forward-title" className="text-base font-semibold text-slate-900">Forward a message</h2>
           <p className="text-xs text-slate-500 mt-0.5">Try one of the shop&apos;s messages, or write your own.</p>
         </div>
+
+        {sharedFromWhatsApp ? (
+          <p role="status" className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+            Shared from WhatsApp. Choose who sent it, check the message or file, then tap Read it.
+          </p>
+        ) : null}
 
         <div className="flex flex-wrap gap-2" role="group" aria-label="Sample messages">
           {samples.map((s) => (
