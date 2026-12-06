@@ -6,6 +6,9 @@ import { allowSupplierAskDraft, proposeSupplierExtension, SupplierAskValidationE
 import { today } from "@/lib/shared/clock";
 import { isIsoDate } from "@/lib/shared/dates";
 
+/** Reading with SIE or drafting with Gemini can take longer than a host's default limit. */
+export const maxDuration = 60;
+
 /**
  * Drafts a supplier extension message for the visitor's own copy and submits it to the Margin Guard. ASK_SUPPLIER
  * always needs the owner's OK (Guard rule 8), so the receipt usually waits in Approvals; if approved, the executor

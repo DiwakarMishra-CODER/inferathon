@@ -5,7 +5,7 @@ Everything a visitor does happens on their own copy of the sample shop.
 
 | Route | What it does |
 |-------|--------------|
-| `GET /api/health` | One `SELECT 1`, never cached; `200` or `503` without a database. The uptime pinger opens it (keeps Render awake, stops Supabase pausing). Also answers `HEAD` |
+| `GET /api/health` | One `SELECT 1`, never cached; `200` or `503` without a database. The uptime pinger opens it (stops Supabase pausing). Also answers `HEAD` |
 | `GET /api/ping` | No database at all: a lightweight check for uptime monitors. Also answers `HEAD` |
 | `POST /api/upi/callback` | The (simulated) UPI provider's payment callbacks: checks the HMAC-SHA256 signature first (a bad one changes nothing), records each event id once, finds the visitor's copy from the store id. Handles `payment.success`, `payment.failed`, `payment.declined` and `refund.success`. Excluded from the visitor cookie in `proxy.ts` |
 | `GET /api/forecast` | The visitor's 30-day forecast and headline |

@@ -3,6 +3,9 @@ import { z } from "zod";
 import { ensureStore, getVisitorStoreId } from "@/lib/demo";
 import { answerBoloQuestion } from "@/lib/bolo";
 
+/** Reading with SIE or drafting with Gemini can take longer than a host's default limit. */
+export const maxDuration = 60;
+
 /**
  * Bolo questions: one question (typed, or transcribed by /api/bolo/transcribe), answered read-only from this
  * visitor's own shop numbers. Action commands are refused, owed amounts come from code, and everything else

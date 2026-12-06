@@ -35,7 +35,9 @@ const OTHER = "__other__";
 const SHARE_KEY = "tmrw:whatsapp-share";
 const SHARE_DATABASE = "tmrw-shares";
 const SHARE_STORE = "drafts";
-const MAX_SHARED_FILE_CHARS = Math.ceil((4 * 1024 * 1024 * 4) / 3) + 128;
+/** The inbox's file limit: Vercel refuses a request over 4.5 MB, and a 3 MB file is 4 MB once base64-encoded. */
+const MAX_FILE_BYTES = 3 * 1024 * 1024;
+const MAX_SHARED_FILE_CHARS = Math.ceil((MAX_FILE_BYTES * 4) / 3) + 128;
 const sharedFileSchema = z.object({
   name: z.string().max(120),
   dataUrl: z.string().max(MAX_SHARED_FILE_CHARS).regex(/^data:(?:audio|image)\/[\w.+-]+;base64,/i),
@@ -219,6 +221,8 @@ export function InboxAgent({ ready, canKeep, changes, senders, samples, kindWord
     event.preventDefault();
     if (!senderName) return setError("Who sent it?");
     if (!text.trim() && !sample && !audio && !image) return setError("Type or paste the message, or add a voice note or a photo.");
+    if (audio && audio.size > MAX_FILE_BYTES) return setError("That voice note is over 3 MB. Try a shorter one.");
+    if (image && image.size > MAX_FILE_BYTES) return setError("That photo is over 3 MB. Try a smaller one, or a screenshot of it.");
     setBusy(true);
     setError(null);
     setResult(null);
@@ -333,7 +337,7 @@ export function InboxAgent({ ready, canKeep, changes, senders, samples, kindWord
             </label>
             <label className="block rounded-xl border border-dashed border-slate-300 p-3 text-xs text-slate-600 cursor-pointer hover:bg-slate-50">
               <span className="font-semibold text-slate-800 block">Bill or screenshot</span>
-              {image ? image.name : "A photo, up to 4 MB"}
+              {image ? image.name : "A photo, up to 3 MB"}
               <input type="file" accept="image/*" className="sr-only" onChange={(e) => setImage(e.target.files?.[0] ?? null)} />
             </label>
           </div>

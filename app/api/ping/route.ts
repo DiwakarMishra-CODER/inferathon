@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
  * - Zero authentication requirements.
  * - No external API or payment provider calls.
  * - Zero sensitive data exposure.
- * Keeps Render free-tier containers warm every 10 minutes to minimize cold starts.
+ * Opened every 10 minutes by an uptime pinger, so the server stays warm and the first visitor doesn't wait.
  */
 export const dynamic = "force-dynamic";
 

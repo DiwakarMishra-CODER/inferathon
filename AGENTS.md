@@ -74,7 +74,7 @@ despite strong tests and CI.
    Do not write their APIs from memory.
 3. **Anyone can commit.** Any team member, or their agent when its human asks, may `git add` and `git commit`. Run
    `npm run check` first and commit only if it passes. Push only when your human asks: pushing to `main` runs CI
-   (and will deploy once hosting is set up for this repo).
+   and deploys the live site on Vercel (section 8).
    Never force-push, rebase or reset history that is already pushed.
 
 ---
@@ -347,8 +347,7 @@ away. These rules stay:
     `@/generated/prisma/client` only in `lib/shared/db.ts` and inside `lib/` modules; never edit `generated/`.
   - Migrations run with `prisma migrate deploy` on deploy. Never run `prisma migrate reset` against Supabase.
   - Region: Supabase in Paris (`eu-west-3`).
-  - A free uptime pinger opens `/api/health` every 10 minutes. That keeps Render awake and stops Supabase pausing
-    the project. `/api/health` stays fast: one `SELECT 1`, nothing else, never cached.
+  - A free uptime pinger opens `/api/health` every 10 minutes. That stops Supabase pausing the project. `/api/health` stays fast: one `SELECT 1`, nothing else, never cached.
 - **Payments:** simulated UPI only (section 6).
 - **AI:** AI SDK (package `ai`) with Google Gemini (`@ai-sdk/google`), model from `AI_MODEL` (section 5), for Ask
   and drafted reminders.
@@ -360,8 +359,13 @@ away. These rules stay:
   import on their own routes, never on phone screens.
 - **Motion:** plain CSS animations everywhere, the landing page included (no animation library).
 - **Tests:** Vitest for unit tests, Playwright for the end-to-end demo test.
-- **Hosting:** Render web service in Frankfurt (moved to a paid plan before judging, so it never sleeps). Database
-  on Supabase in Paris (above). Until the Render link exists, `APP_URL` is `http://localhost:3000`.
+- **Hosting:** Vercel, with the server in Paris (`cdg1` in `vercel.json`), next to the Supabase database. Every push
+  to `main` deploys the live site, without waiting for the GitHub check: run `npm run check` before pushing. A
+  production deploy applies the migrations first (`scripts/vercel-build.sh`); preview deploys of other branches never
+  change the database. Vercel's cron calls the daily check (`/api/cron/monitor`, with `CRON_SECRET`). Vercel refuses
+  a request over 4.5 MB, so files sent to the inbox are capped at 3 MB (4 MB once base64-encoded). New keys reach
+  only new deploys: redeploy after changing one. `render.yaml` is the earlier Render setup, kept until the Vercel
+  site is confirmed. Until the Vercel link exists, `APP_URL` is `http://localhost:3000`.
 - **Package manager:** npm.
 
 ---
@@ -393,7 +397,7 @@ away. These rules stay:
 DATABASE_URL=                   # Supabase pooled connection (app at runtime)
 DIRECT_URL=                     # Supabase direct connection (migrations)
 DEMO_TODAY=2026-12-03           # the fixed "today" for the demo (Thu 3 Dec 2026)
-APP_URL=http://localhost:3000   # public base URL; on Render: https://<service>.onrender.com once it exists
+APP_URL=http://localhost:3000   # public base URL; on Vercel: the project's https://<project>.vercel.app link
 
 UPI_CALLBACK_SECRET=            # signs simulated UPI payment callbacks; required in production
 
@@ -457,8 +461,8 @@ the same thing. When it's done, tick it here (`[x]`) in the same commit.
 - [x] **CI: the checks.** `.github/workflows/check.yml` runs `npm run check`, the production build, the
   end-to-end test (`npm run e2e`), a Docker build and a gitleaks secret scan on every push. Verified locally:
   `npm run check` (51 files, 361 tests) and `npm run e2e` (24 passed) pass; `npm run build` passes.
-- [ ] **Hosting.** A new Supabase project (Paris) and a Render web service (Frankfurt), section 8. Keys go into
-  Render's settings, never the repo. Run `npm run db:migrate`, load the demo shop, set `APP_URL`. Done when anyone
+- [ ] **Hosting.** A Supabase project (Paris) and a Vercel project, section 8. Keys go into Vercel's Environment
+  Variables, never the repo; a production deploy runs the migrations. Load the demo shop, set `APP_URL`. Done when anyone
   can open the link and try their own message or bill photo on `/inbox`.
 - [ ] **README.** Setup steps; how SIE is used (each model and its job, from `lib/inbox/README.md`); the "New for
   Infer-a-thon" list; the accuracy numbers from `evals/inbox/results/practice.md`, including the before-the-fixes
@@ -598,7 +602,7 @@ webhook, vague-date/UTR-reuse extras, pitch-fact verification, SIE model wake-up
 Live SIE and Gemini verification (missing `SIE_API_KEY` / `GOOGLE_GENERATIVE_AI_API_KEY`); hosted deployment (no Supabase/Render project yet); official brief/scoring update (Sat 5 Dec briefs not yet read).
 
 ### Deployment safety
-Automatic deployment is disabled in `render.yaml` (`autoDeployTrigger: 'off'`). Database migrations and any release remain manual until final Task 4 verification. Pushing to `main` runs CI only; it does not deploy or migrate a remote database.
+Hosting moved to Vercel on Sun 6 Dec (section 8): every push to `main` deploys, and a production deploy applies the database migrations first. Migrations must only add things (new tables, new columns with defaults), so a rollback to an earlier deploy keeps working. `render.yaml` (automatic deploys off) is the earlier Render setup.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

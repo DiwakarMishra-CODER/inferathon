@@ -258,6 +258,8 @@ Keys live only in `.env`, which is never committed. `.env.example` lists them al
   every page, a customer paying by simulated UPI, and a new shop's setup.
 - **CI** ([`.github/workflows/check.yml`](.github/workflows/check.yml)), on every push: lint, typecheck and unit tests
   against a real Postgres, the production build, the end-to-end tests, a Docker build, and a secret scan (gitleaks).
+- **Hosting** ([`vercel.json`](vercel.json)): Vercel, with the server in Paris next to the Supabase database. A
+  production deploy applies the database migrations first; Vercel's cron runs the agent's daily promise check.
 - **Boundaries, enforced by ESLint:** only [`lib/sie`](lib/sie/README.md) talks to SIE; only `lib/ai/model.ts` sets up
   an AI provider; nothing under `lib/ai` can reach the payment gateway.
 - **Money** is whole paise in integers, never floating point. "Today" comes from one clock, so the demo replays

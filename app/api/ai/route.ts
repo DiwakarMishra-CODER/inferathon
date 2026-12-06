@@ -3,6 +3,9 @@ import { z } from "zod";
 import { ensureStore, getVisitorStoreId } from "@/lib/demo";
 import { answerQuestion } from "@/lib/ai";
 
+/** Reading with SIE or drafting with Gemini can take longer than a host's default limit. */
+export const maxDuration = 60;
+
 /** Ask chat: one question, answered from the visitor's own numbers. Rate-limited per visitor inside lib/ai. */
 const body = z.object({ question: z.string().trim().min(1).max(300) });
 

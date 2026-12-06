@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 
-const MAX_FILE_BYTES = 4 * 1024 * 1024;
+/** The same limit as /inbox, which the shared file goes on to (Vercel refuses a request over 4.5 MB). */
+const MAX_FILE_BYTES = 3 * 1024 * 1024;
 const MAX_FORM_OVERHEAD = 64 * 1024;
 const SHARE_KEY = "tmrw:whatsapp-share";
 const DATABASE_NAME = "tmrw-shares";
@@ -95,7 +96,7 @@ function safeScriptValue(value: unknown): string {
 export async function POST(request: Request): Promise<Response> {
   const contentLength = Number(request.headers.get("content-length"));
   if (Number.isFinite(contentLength) && contentLength > MAX_FILE_BYTES + MAX_FORM_OVERHEAD) {
-    return pageResponse("That share is too large. Photos and voice notes must be 4 MB or smaller.");
+    return pageResponse("That share is too large. Photos and voice notes must be 3 MB or smaller.");
   }
 
   let form: FormData;
@@ -114,7 +115,7 @@ export async function POST(request: Request): Promise<Response> {
   if (files.length) {
     const file = files[0];
     if (!(file instanceof File) || file.size === 0) return pageResponse("The shared file could not be read.");
-    if (file.size > MAX_FILE_BYTES) return pageResponse("That file is over 4 MB. Share a smaller photo or voice note.");
+    if (file.size > MAX_FILE_BYTES) return pageResponse("That file is over 3 MB. Share a smaller photo or voice note.");
     const kind = fileKind(file);
     if (!kind) return pageResponse("Share a photo or voice note. Other file types are not supported.");
     const bytes = new Uint8Array(await file.arrayBuffer());

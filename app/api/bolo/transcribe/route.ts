@@ -13,6 +13,9 @@ import {
 } from "@/lib/bolo";
 import { SieStopped, SieUnsure, isSieConfigured, liveSie } from "@/lib/sie";
 
+/** Reading with SIE or drafting with Gemini can take longer than a host's default limit. */
+export const maxDuration = 60;
+
 /**
  * Bolo transcription: one short recording (a data URL) read as text by SIE Whisper. Nothing is saved, nothing
  * is sent and no money moves; the transcript goes back to the browser to answer as a typed question would.

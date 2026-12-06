@@ -19,6 +19,10 @@ const nextConfig: NextConfig = {
   devIndicators: false,
   // The Prisma client uses node-postgres; keep both out of the bundle.
   serverExternalPackages: ["pg", "@prisma/adapter-pg"],
+  // The inbox reads its sample voice note and bill photos from disk; on Vercel, public/ isn't in a function's bundle.
+  outputFileTracingIncludes: {
+    "/api/inbox": ["./public/samples/**/*"],
+  },
 };
 
 export default nextConfig;

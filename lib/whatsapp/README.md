@@ -37,9 +37,8 @@ It needs the hosted link: Meta has to reach the webhook over HTTPS.
    product. Its API Setup page gives a free test number.
 2. In API Setup, add the phones you'll send from to the test number's list of allowed numbers (up to 5).
 3. Choose a verify token: any long random string (`openssl rand -hex 16`).
-4. WhatsApp > Configuration > Webhook: callback URL `https://<your-host>/api/whatsapp/webhook`, the verify token from
-   step 3. Verify and save, then subscribe to the **messages** field.
-5. Put these in `.env` (on Render: the service's Environment settings), never in the repo:
+4. Put these in `.env` (on Vercel: Settings > Environment Variables), never in the repo, then redeploy: Vercel gives
+   new keys only to new deploys, and a production deploy also adds the two tables.
 
 | Key | Where it comes from |
 |---|---|
@@ -48,7 +47,9 @@ It needs the hosted link: Meta has to reach the webhook over HTTPS.
 | `WHATSAPP_APP_SECRET` | App settings > Basic > App secret |
 | `WHATSAPP_ACCESS_TOKEN` | API Setup's temporary token (lasts 24 hours), or a system user's token for longer |
 
-6. Run `npm run db:migrate` (two new tables), restart, and open `/inbox`: the "Send it from your own WhatsApp" panel
-   appears once all four keys are set.
+5. WhatsApp > Configuration > Webhook: callback URL `https://<your-host>/api/whatsapp/webhook` and the verify token
+   from step 3. Press Verify and save (Meta checks the live site there and then), then subscribe to the **messages**
+   field.
+6. Open `/inbox`: the "Send it from your own WhatsApp" panel is there. Link your phone and send something.
 
 Without the keys the panel doesn't show and the webhook answers 404; everything else works.

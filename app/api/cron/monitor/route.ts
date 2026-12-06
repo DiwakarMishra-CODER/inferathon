@@ -5,6 +5,9 @@ import { getEnv } from "@/lib/shared/env";
 import { todayForStore } from "@/lib/shared/clock";
 import { claimLease, releaseLease, failRun, sweepStore } from "@/lib/monitor";
 
+/** The daily check goes through every copy of the shop: more than a host's default limit allows. */
+export const maxDuration = 60;
+
 export const dynamic = "force-dynamic";
 
 function authorized(request: Request): boolean {

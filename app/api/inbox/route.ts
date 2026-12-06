@@ -10,7 +10,8 @@ import { SieStopped } from "@/lib/sie";
  * The inbox agent: one forwarded message (text, a voice note or a photo) read for this visitor's shop. Nothing is
  * saved. Files arrive as base64 data URLs. Limited per visitor inside lib/inbox, so a public link can't run up SIE credit.
  */
-const MAX_FILE_BYTES = 4 * 1024 * 1024;
+/** Vercel refuses a request over 4.5 MB, and a 3 MB file is 4 MB once the browser base64-encodes it. */
+const MAX_FILE_BYTES = 3 * 1024 * 1024;
 const dataUrl = z.string().max(Math.ceil((MAX_FILE_BYTES * 4) / 3) + 100).regex(/^data:[\w/+.-]+;base64,/);
 const body = z
   .object({
@@ -35,6 +36,9 @@ function audioFormat(url: string, name?: string): string {
   return { mpeg: "mp3", "x-m4a": "m4a", mp4: "m4a", "x-wav": "wav" }[type] ?? type;
 }
 
+/** SIE models can take 20 to 30 seconds to wake after a quiet spell. */
+export const maxDuration = 60;
+
 export async function POST(request: NextRequest) {
   if (!isInboxReady()) return NextResponse.json({ error: "The inbox agent isn't set up yet: SIE_API_KEY is missing." }, { status: 503 });
   const parsed = body.safeParse(await request.json().catch(() => null));
@@ -56,12 +60,12 @@ export async function POST(request: NextRequest) {
   }
   if (b.audio) {
     const data = bytesOf(b.audio);
-    if (data.byteLength > MAX_FILE_BYTES) return NextResponse.json({ error: "That voice note is over 4 MB." }, { status: 413 });
+    if (data.byteLength > MAX_FILE_BYTES) return NextResponse.json({ error: "That voice note is over 3 MB." }, { status: 413 });
     input.audio = { data, format: audioFormat(b.audio, b.audioName) };
   }
   if (b.image) {
     const data = bytesOf(b.image);
-    if (data.byteLength > MAX_FILE_BYTES) return NextResponse.json({ error: "That photo is over 4 MB." }, { status: 413 });
+    if (data.byteLength > MAX_FILE_BYTES) return NextResponse.json({ error: "That photo is over 3 MB." }, { status: 413 });
     input.image = data;
   }
 
