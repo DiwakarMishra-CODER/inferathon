@@ -185,7 +185,9 @@ export function createExecutor(db: PrismaClient) {
       data: {
         storeId: p.storeId,
         proposalId: p.id,
-        orderId: p.params.dueId ?? p.params.payeeId,
+        // A supplier message is not about a customer order, so orderId stays null (the column is optional since
+        // the supplier outbox migration; a due/payee id is never an Order id and would break the FK).
+        orderId: null,
         to: payee.name,
         subject: `Message to ${payee.name}`,
         // Send the text the owner saw and approved (draftText). Both propose paths set draftText and

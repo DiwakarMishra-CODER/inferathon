@@ -3,7 +3,9 @@ import type { ChatAnswer } from "@/types";
 import {
   answerBoloQuestionText,
   boloUnknownNameClarification,
+  combinedReceivedCents,
   isActionCommand,
+  outstandingCentsForOrder,
   type BoloFacts,
 } from "./answer";
 
@@ -61,6 +63,45 @@ describe("isActionCommand", () => {
     expect(questions.map(isActionCommand)).toEqual(questions.map(() => false));
   });
 });
+
+describe("outstandingCentsForOrder", () => {
+  it("is the whole total when nothing was received", () => {
+    expect(outstandingCentsForOrder({ totalCents: 48_000_00 })).toBe(48_000_00);
+    expect(outstandingCentsForOrder({ totalCents: 48_000_00, receivedCents: null, status: "ABANDONED" })).toBe(48_000_00);
+    expect(outstandingCentsForOrder({ totalCents: 48_000_00, receivedCents: 0, status: "PENDING" })).toBe(48_000_00);
+  });
+
+  it("subtracts a verified partial receipt: 48,000 total, 25,000 received, 23,000 outstanding", () => {
+    expect(outstandingCentsForOrder({ totalCents: 48_000_00, receivedCents: 25_000_00, status: "ABANDONED" })).toBe(23_000_00);
+  });
+
+  it("never goes below zero and ignores negative receipts", () => {
+    expect(outstandingCentsForOrder({ totalCents: 1_000_00, receivedCents: 2_500_00, status: "FAILED" })).toBe(0);
+    expect(outstandingCentsForOrder({ totalCents: 1_000_00, receivedCents: -500_00, status: "FAILED" })).toBe(1_000_00);
+  });
+
+  it("settled orders owe nothing even when a received amount is smaller than the total", () => {
+    expect(outstandingCentsForOrder({ totalCents: 48_000_00, receivedCents: 25_000_00, status: "PAID" })).toBe(0);
+    expect(outstandingCentsForOrder({ totalCents: 48_000_00, receivedCents: 25_000_00, status: "REFUNDED" })).toBe(0);
+  });
+});
+
+describe("combinedReceivedCents", () => {
+  it("credits the largest single record, never the sum of records of the same receipt", () => {
+    // One payment recorded as an allocation, a ledger sale and a cumulative netCents is received once.
+    expect(combinedReceivedCents([25_000_00, 25_000_00, 25_000_00])).toBe(25_000_00);
+    expect(combinedReceivedCents([undefined, 10_000_00, null])).toBe(10_000_00);
+    expect(combinedReceivedCents([])).toBe(0);
+    expect(combinedReceivedCents([null, undefined])).toBe(0);
+  });
+});
+
+const PARTIAL_FACTS: BoloFacts = {
+  today: "2026-12-03",
+  owed: [{ customerName: "Shubh Vivah Caterers", amountCents: 23_000_00, totalCents: 48_000_00, receivedCents: 25_000_00, dueOn: "2026-12-01", orderNumber: 1090 }],
+  customerNames: ["Shubh Vivah Caterers", "Sunita Sharma", "Kavita Jain"],
+  supplierNames: ["Doodhwala Dairy", "Ghee Shakkar Traders"],
+};
 
 describe("answerBoloQuestionText", () => {
   it("refuses an English action command without calling the delegate", async () => {
@@ -179,6 +220,48 @@ describe("answerBoloQuestionText", () => {
   it("does not clarify family or month words as unknown customers", async () => {
     expect(boloUnknownNameClarification("Mummy ka balance kitna hai?", FACTS)).toBeNull();
     expect(boloUnknownNameClarification("December ka kitna pending hai?", FACTS)).toBeNull();
+  });
+
+  it("reports only the outstanding 23,000 for a pending question after a verified 25,000 part payment", async () => {
+    const delegate = delegateSpy();
+    const answer = await answerBoloQuestionText("Shubh ka kitna pending hai?", PARTIAL_FACTS, delegate);
+    expect(answer).toEqual({
+      question: "Shubh ka kitna pending hai?",
+      answer: "Shubh Vivah Caterers owes ₹23,000, due Tue 1 Dec. Total was ₹48,000 and ₹25,000 is paid.",
+      facts: [{ label: "Shubh Vivah Caterers owes", cents: 23_000_00, date: "2026-12-01" }],
+      toolsUsed: ["boloOwed"],
+      source: "fallback",
+    });
+    expect(answer.answer).not.toContain("owes ₹48,000");
+    expect(delegate).not.toHaveBeenCalled();
+  });
+
+  it("answers a promised question with the original 48,000, the 25,000 paid and the 23,000 still pending", async () => {
+    const delegate = delegateSpy();
+    const question = "Shubh Vivah ne kitna payment promise kiya tha?";
+    const answer = await answerBoloQuestionText(question, PARTIAL_FACTS, delegate);
+    expect(answer).toEqual({
+      question,
+      answer: "Shubh Vivah Caterers promised ₹48,000, due Tue 1 Dec. ₹25,000 is paid and ₹23,000 is still pending.",
+      facts: [{ label: "Shubh Vivah Caterers promised", cents: 48_000_00, date: "2026-12-01" }],
+      toolsUsed: ["boloOwed"],
+      source: "fallback",
+    });
+    expect(delegate).not.toHaveBeenCalled();
+  });
+
+  it("answers a paid question with the 25,000 received, not with what is owed", async () => {
+    const delegate = delegateSpy();
+    const question = "Shubh Vivah ne kitna pay kiya hai?";
+    const answer = await answerBoloQuestionText(question, PARTIAL_FACTS, delegate);
+    expect(answer).toEqual({
+      question,
+      answer: "Shubh Vivah Caterers has paid ₹25,000 of ₹48,000. ₹23,000 is still pending, due Tue 1 Dec.",
+      facts: [{ label: "Shubh Vivah Caterers paid", cents: 25_000_00, date: "2026-12-01" }],
+      toolsUsed: ["boloOwed"],
+      source: "fallback",
+    });
+    expect(delegate).not.toHaveBeenCalled();
   });
 
   it("passes any other question to the delegate unchanged", async () => {

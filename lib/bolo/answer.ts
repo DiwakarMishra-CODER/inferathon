@@ -17,9 +17,59 @@ import { formatRupees } from "@/lib/shared/money";
 
 export interface BoloOwed {
   customerName: string;
+  /** Still outstanding (the obligation minus anything verified already received). Callers that only set this
+   *  field keep the old meaning: the whole amount is outstanding. */
   amountCents: Cents;
   dueOn: IsoDate | null;
   orderNumber?: number;
+  /** The original obligation: the order total before any receipt. Absent means amountCents (plus receivedCents
+   *  when a caller gives outstanding and received but no total). */
+  totalCents?: Cents;
+  /** Verified amount already received against this order. Absent means nothing received is recorded. */
+  receivedCents?: Cents;
+}
+
+/** One order's obligation, for the outstanding calculation. */
+export interface OrderObligation {
+  totalCents: Cents;
+  receivedCents?: Cents | null;
+  status?: string | null;
+}
+
+/**
+ * What is still owed on one order: the total minus what was verified as received, never below zero. A PAID or
+ * REFUNDED order owes nothing here - the loader normally excludes those statuses, but a partially received
+ * order on a branch whose writer flips it to PAID with a smaller net amount (see lib/store/transitions.ts on
+ * origin/main) must still read as settled, not as owing the difference twice.
+ *
+ * Pure, so the loader and unit tests share exactly one definition. On this branch a non-PAID order's
+ * receivedCents comes from verified SettlementAllocations (lib/promises getOutstanding subtracts the same
+ * allocations from the promised amount); see loadBoloFacts in index.ts.
+ */
+export function outstandingCentsForOrder(order: OrderObligation): Cents {
+  if (order.status === "PAID" || order.status === "REFUNDED") return 0;
+  const total = Math.max(0, order.totalCents);
+  const received = Math.min(total, Math.max(0, order.receivedCents ?? 0));
+  return (total - received) as Cents;
+}
+
+/**
+ * Combines the different records of money received against one order into one received amount.
+ *
+ * The writers deliberately record the same receipt in more than one place: a UPI success writes a SALE ledger
+ * entry and a cumulative Order.netCents (lib/store/transitions.ts) and, when a promise exists, a verified
+ * SettlementAllocation for the same payment (lib/store/payments.ts); a manual Promise Memory settlement
+ * writes only the allocation (lib/promises). Summing those records would subtract the same rupees twice and
+ * understate what the customer still owes, so the received amount is the largest single record, never their
+ * sum. On this branch the allocation is the authoritative record for an unpaid order; the other two are
+ * honoured when present so a cumulative netCents or ledger sale is never ignored either.
+ */
+export function combinedReceivedCents(records: readonly (Cents | null | undefined)[]): Cents {
+  let received = 0;
+  for (const record of records) {
+    if (record !== null && record !== undefined && record > received) received = record;
+  }
+  return received as Cents;
 }
 
 export interface BoloFacts {
@@ -149,6 +199,31 @@ const GENERIC_NAME_TOKENS = new Set(["traders", "trader", "caterers", "caterer",
 const OWED_QUESTION =
   /\b(?:kitna|kitne|kitni|pending|owe|owes|owed|owing|promise|promised|promising|due|baki|baaki|balance|udhaar|hisaab|outstanding|debt)\b|\bhow\s+much\b/i;
 
+/** "kitna pay kiya hai?", "how much has X paid?" - asks for money already received, not what is still owed.
+ *  Bare "pay" alone does not count, and "payment promise kiya" is a promised question (handled below), because
+ *  \bpay\b does not match inside "payment". */
+const PAID_QUESTION =
+  /\bpay\s+kiya\b|\bkitna\s+pay\b|\bpaid\b|\bpayment\s+(?:kiya|hua|aaya|mila)\b|\bhow\s+much\b[^?]{0,40}\bpaid\b/i;
+
+/** "kitna payment promise kiya tha?" - asks for the original obligation that was promised. */
+const PROMISED_QUESTION = /\b(?:promise|promised|promising)\b|\bwaada\b|\bvada\b/i;
+
+/** The three sums behind one matched customer: original total, verified received, still outstanding. Rows built
+ *  by older callers carry only amountCents, which then reads as both total and outstanding, received 0. */
+function owedSums(rows: readonly BoloOwed[]): { totalCents: Cents; receivedCents: Cents; outstandingCents: Cents } {
+  let received = 0;
+  let total = 0;
+  const outstanding = rows.reduce((sum, r) => sum + r.amountCents, 0);
+  for (const row of rows) {
+    const rowReceived = Math.max(0, row.receivedCents ?? 0);
+    received += rowReceived;
+    total += row.totalCents ?? row.amountCents + rowReceived;
+  }
+  // Never report receiving more than the obligation, whatever the caller recorded.
+  received = Math.min(total, received);
+  return { totalCents: total as Cents, receivedCents: received as Cents, outstandingCents: outstanding as Cents };
+}
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -200,17 +275,43 @@ export async function answerBoloQuestionText(
   if (OWED_QUESTION.test(question)) {
     const match = owedMatch(question, facts);
     if (match) {
-      const amountCents = match.rows.reduce((sum, r) => sum + r.amountCents, 0);
+      const { totalCents, receivedCents, outstandingCents } = owedSums(match.rows);
       const dueOn = match.rows
         .map((r) => r.dueOn)
         .filter((d): d is IsoDate => d !== null)
         .sort()[0] ?? null;
       const across = match.rows.length > 1 ? ` across ${match.rows.length} orders` : "";
-      const answer = `${match.name} owes ${formatRupees(amountCents)}${across}${dueOn ? `, due ${formatDay(dueOn)}` : ""}.`;
+      const due = dueOn ? `, due ${formatDay(dueOn)}` : "";
+      // Three different questions are often confused: what was promised (the original total), what has been
+      // paid (verified received) and what is still pending (outstanding). A partially paid customer must
+      // never be reported as owing the whole original total.
+      if (PAID_QUESTION.test(question)) {
+        const answer = `${match.name} has paid ${formatRupees(receivedCents)} of ${formatRupees(totalCents)}${across}. ${formatRupees(outstandingCents)} is still pending${due}.`;
+        return {
+          question,
+          answer,
+          facts: [{ label: `${match.name} paid`, cents: receivedCents, date: dueOn }],
+          toolsUsed: ["boloOwed"],
+          source: "fallback",
+        };
+      }
+      if (PROMISED_QUESTION.test(question)) {
+        const settled = receivedCents > 0 ? ` ${formatRupees(receivedCents)} is paid and ${formatRupees(outstandingCents)} is still pending.` : "";
+        const answer = `${match.name} promised ${formatRupees(totalCents)}${across}${due}.${settled}`;
+        return {
+          question,
+          answer,
+          facts: [{ label: `${match.name} promised`, cents: totalCents, date: dueOn }],
+          toolsUsed: ["boloOwed"],
+          source: "fallback",
+        };
+      }
+      const settled = receivedCents > 0 ? ` Total was ${formatRupees(totalCents)} and ${formatRupees(receivedCents)} is paid.` : "";
+      const answer = `${match.name} owes ${formatRupees(outstandingCents)}${across}${due}.${settled}`;
       return {
         question,
         answer,
-        facts: [{ label: `${match.name} owes`, cents: amountCents, date: dueOn }],
+        facts: [{ label: `${match.name} owes`, cents: outstandingCents, date: dueOn }],
         toolsUsed: ["boloOwed"],
         source: "fallback",
       };

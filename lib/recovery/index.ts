@@ -6,8 +6,9 @@
  * The search is a deterministic query. The message is drafted by lib/ai (checked by code, with a template fallback).
  */
 import { randomUUID } from "node:crypto";
-import type { ActionProposal, IsoDate, OutboxMessage, Receipt, RecoveryCandidate, StoreId } from "@/types";
+import type { ActionProposal, Cents, IsoDate, OutboxMessage, Receipt, RecoveryCandidate, StoreId } from "@/types";
 import { ensureStore } from "@/lib/demo";
+import { getDues } from "@/lib/forecast";
 import { submitProposal } from "@/lib/guard";
 import { atDemoDate, nowIso, realNow, today, todayForStore } from "@/lib/shared/clock";
 import { addDays } from "@/lib/shared/dates";
@@ -97,6 +98,46 @@ export async function proposeReminder(storeId: StoreId, orderId: string): Promis
   };
 }
 
+/** The bill a supplier ask is about, whether it is stored as a Due row or only projected by the forecast. */
+export interface SupplierDueCandidate {
+  id: string;
+  payeeId: string;
+  amountCents: Cents;
+  dueOn: IsoDate;
+  status: string;
+}
+
+/**
+ * Picks the bill for a supplier ask from a stored Due (preferred) or the forecast's projected dues. A DETECTED
+ * payee (the milk bill) has no Due row until the owner confirms it, but the planner still offers ASK_SUPPLIER for
+ * its projected due, so the ask must be able to use that code-computed amount and date. Pure, so it is unit-tested.
+ */
+export function pickSupplierDue(
+  stored: SupplierDueCandidate | null,
+  projected: readonly SupplierDueCandidate[],
+  payeeId: string,
+  dueId: string | null,
+): SupplierDueCandidate | null {
+  if (stored) return stored;
+  const candidates = projected
+    .filter((d) => d.payeeId === payeeId && d.status !== "PAID")
+    .sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+  return dueId ? (candidates.find((d) => d.id === dueId) ?? null) : (candidates[0] ?? null);
+}
+
+async function findSupplierDue(
+  storeId: StoreId,
+  payeeId: string,
+  dueId: string | null,
+): Promise<SupplierDueCandidate | null> {
+  const db = getDb();
+  const stored = dueId
+    ? await db.due.findFirst({ where: { id: dueId, storeId, payeeId } })
+    : await db.due.findFirst({ where: { storeId, payeeId, status: { not: "PAID" } }, orderBy: { dueOn: "asc" } });
+  if (stored) return stored;
+  return pickSupplierDue(null, await getDues(storeId), payeeId, dueId);
+}
+
 /**
  * An ASK_SUPPLIER proposal for one payee, with a checked message asking for more time. The message is drafted by
  * lib/ai (with a template fallback) or supplied by the owner (revalidated here, fail closed), the amount and both
@@ -110,9 +151,7 @@ export async function proposeSupplierExtension(
   const db = getDb();
   const payee = await db.payee.findFirst({ where: { id: args.payeeId, storeId }, include: { store: { select: { name: true } } } });
   if (!payee) throw new SupplierAskValidationError("That supplier isn't in this shop.");
-  const due = args.dueId
-    ? await db.due.findFirst({ where: { id: args.dueId, storeId, payeeId: payee.id } })
-    : await db.due.findFirst({ where: { storeId, payeeId: payee.id, status: { not: "PAID" } }, orderBy: { dueOn: "asc" } });
+  const due = await findSupplierDue(storeId, payee.id, args.dueId ?? null);
   if (!due) throw new SupplierAskValidationError(`${payee.name} has no unpaid bill to ask about.`);
   if (args.requestedOn <= due.dueOn) throw new SupplierAskValidationError("The requested date is not after the due date.");
   const input: SupplierExtensionInput = {
@@ -175,9 +214,7 @@ export async function proposeAskSupplier(
   const db = getDb();
   const payee = await db.payee.findFirst({ where: { id: payeeId, storeId }, include: { store: { select: { name: true } } } });
   if (!payee) throw new SupplierAskValidationError("That supplier isn't in this shop.");
-  const due = dueId
-    ? await db.due.findFirst({ where: { id: dueId, storeId, payeeId: payee.id } })
-    : await db.due.findFirst({ where: { storeId, payeeId: payee.id, status: { not: "PAID" } }, orderBy: { dueOn: "asc" } });
+  const due = await findSupplierDue(storeId, payee.id, dueId);
   if (!due) throw new SupplierAskValidationError(`${payee.name} has no unpaid bill to ask about.`);
   const requested = requestedOn ?? addDays(due.dueOn, 2);
   if (requested <= due.dueOn) throw new SupplierAskValidationError("The requested date is not after the due date.");

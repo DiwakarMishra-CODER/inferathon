@@ -117,7 +117,11 @@ export function contextLoader(db: PrismaClient) {
       ? (async () => {
           try {
             const since = new Date(realNow().getTime() - CONTACT_WINDOW_MS);
-            return await db.proposal.count({ where: { storeId: proposal.storeId, type: "ASK_SUPPLIER" as never, targetId: proposal.target.id, createdAt: { gte: since } } });
+            // Exclude this proposal itself: at approval recheck it is already saved, and counting it would
+            // block a legitimate second ask (only one message was ever sent). Mirrors spentLast7Days above.
+            return await db.proposal.count({
+              where: { storeId: proposal.storeId, id: { not: proposal.id }, type: "ASK_SUPPLIER" as never, targetId: proposal.target.id, createdAt: { gte: since } },
+            });
           } catch (error) {
             console.error("[guard] supplier message count failed:", error instanceof Error ? error.message : error);
             return null;

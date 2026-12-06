@@ -323,7 +323,8 @@ model OutboxMessage {
   id           String   @id @default(cuid())
   storeId      String
   proposalId   String
-  orderId      String
+  // Null for supplier messages (ASK_SUPPLIER), which are not about a customer order.
+  orderId      String?
   to           String
   subject      String
   body         String
@@ -331,7 +332,7 @@ model OutboxMessage {
   upiRequestId String?
   simulated    Boolean  @default(true)
   sentAt       DateTime @default(now())
-  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order        Order?   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   proposal     Proposal @relation(fields: [proposalId], references: [id], onDelete: Cascade)
   store        Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
 

@@ -508,8 +508,12 @@ README's "New for Infer-a-thon" list and, if the inbox agent handles it, a few c
    is used. `proposeSupplierExtension` (`lib/recovery/index.ts`) fails fast on duplicates before drafting, the
    planner's ASK_SUPPLIER date is carried on the plan action, and `POST /api/recovery/supplier-ask` submits to the
    Margin Guard (always ESCALATE), so the owner approves the exact text in Approvals before the simulated outbox.
-   Not done: the draft does not mention how reliably the shop has paid the supplier, and live Gemini drafting is
-   unverified (no key in this environment; tests use mock model replies).
+   Verified against a real database (Task 4 final): the milk bill works via its forecast-projected due (DETECTED
+   payees have no Due row); approval executes to the simulated outbox with the exact approved text and the due
+   date unmoved; a repeat before approval is refused. `OutboxMessage.orderId` is nullable since migration
+   `20261206120000_supplier_outbox_order_optional` (supplier messages have no order) - deploy it wherever the app
+   already runs. Not done: the draft does not mention how reliably the shop has paid the supplier, and live Gemini
+   drafting is unverified (no key in this environment; tests use mock model replies).
 6. [ ] **Supplier owes you: damaged goods and adjustments.** "10 litre doodh kharab tha", "next bill mein adjust kar
    denge": record what the supplier owes (₹4,000). When that supplier's next bill (photo or text) arrives, code checks
    the adjustment is on it (a minus line, or a total ₹4,000 lower than expected). If not: warn the owner and draft a
@@ -527,7 +531,9 @@ README's "New for Infer-a-thon" list and, if the inbox agent handles it, a few c
    `components/bolo/`, embedded in Ask; `POST /api/bolo/transcribe` reads the recording with the existing SIE
    Whisper model (`lib/bolo/`), rate-limited per visitor and per IP; the transcript is shown editable, then
    `POST /api/bolo` answers read-only through the existing Ask engine, with code-built owed answers, unknown-name
-   clarification, and a refusal for spoken commands (nothing is sent or moved from Bolo). The answer is read aloud
+   clarification, and a refusal for spoken commands (nothing is sent or moved from Bolo). Owed answers are net of
+   verified partial settlements (Promise Memory allocations on this branch): a ₹48,000 promise with ₹25,000
+   verified paid is reported as ₹23,000 pending, never ₹48,000 still owed. The answer is read aloud
    with `speechSynthesis` (`hi-IN` only for Devanagari text; Roman Hinglish uses the default English voice).
    Not done: there is no sorting-model routing to the inbox agent or to Guard proposals - every voice question goes
    to Ask, and commands are refused with a pointer to the app screens. Live Whisper, a real microphone and a real
