@@ -195,24 +195,24 @@
       "sender": "Neha Agarwal",
       "lang": "hinglish",
       "text": "20 kg kaju katli chahiye 15 tareek ko, ghar mein shaadi hai",
-      "expect": { "kind": "customer_order", "status": "CHECKS_PASSED", "change": "NOTE", "amount": null, "date": "2026-12-15" },
-      "why": "An order for Tue 15 Dec. \"20 kg\" isn't money; nothing changes until it's paid."
+      "expect": { "kind": "customer_order", "status": "CHECKS_PASSED", "change": "ADD_ORDER", "amount": 26000, "date": "2026-12-15" },
+      "why": "An order for Tue 15 Dec, saved as owed: 20 kg of kaju katli is 40 boxes of 500 g at ₹650 on the price list, ₹26,000. Not counted as money coming in until it's paid. (Updated 6 Dec, when orders became real orders.)"
     },
     {
       "id": "tent-house-order",
       "sender": "Sharma Tent House",
       "lang": "hinglish",
       "text": "Bhai 12 tareek ke function ke liye 15 kg motichoor ladoo aur 10 kg barfi ka order likh lo. Advance kal bhej dunga.",
-      "expect": { "kind": "customer_order", "status": "CHECKS_PASSED", "change": "NOTE", "amount": null, "date": "2026-12-12" },
-      "why": "An order for Sat 12 Dec (the advance comes tomorrow, the order is for the 12th)."
+      "expect": { "kind": "customer_order", "status": "QUESTION", "change": "NOTE", "amount": null, "date": "2026-12-12" },
+      "why": "An order for Sat 12 Dec (the advance comes tomorrow, the order is for the 12th). Barfi isn't on the price list, so it can't be priced: ask before saving it. (Updated 6 Dec, when orders became real orders.)"
     },
     {
       "id": "shubh-order-hindi",
       "sender": "Shubh Vivah Caterers",
       "lang": "hindi",
       "text": "अगले महीने की शादी के लिए डेढ़ लाख का ऑर्डर देना है, 10 जनवरी को चाहिए",
-      "expect": { "kind": "customer_order", "status": "CHECKS_PASSED", "change": "NOTE", "amount": 150000, "date": "2027-01-10" },
-      "why": "A ₹1,50,000 order for Sun 10 Jan."
+      "expect": { "kind": "customer_order", "status": "QUESTION", "change": "NOTE", "amount": 150000, "date": "2027-01-10" },
+      "why": "A ₹1,50,000 order for Sun 10 Jan, but no items: code can't price it from the price list, so it asks which items. (Updated 6 Dec, when orders became real orders.)"
     },
     {
       "id": "kavita-thanks",

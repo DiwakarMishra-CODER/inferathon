@@ -511,6 +511,8 @@ model PlanChange {
   sender          String?
   message         String?
   decidedAt       DateTime?
+  /// ADD_ORDER: the order to create on Keep (customer and priced lines), as the inbox agent read it.
+  details         Json?
   store           Store            @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId, batchId])
@@ -780,6 +782,7 @@ enum PlanChangeKind {
   UPDATE_PAYMENT
   EXPECT_MONEY
   SHORT_PAYMENT
+  ADD_ORDER
 }
 
 enum PlanChangeStatus {

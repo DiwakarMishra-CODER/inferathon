@@ -26,6 +26,12 @@ describe("who sent it", () => {
     expect(matchContact("Rohan Mehta", CONTACTS)).toEqual({ kind: "UNKNOWN", id: null, name: "Rohan Mehta" });
   });
 
+  it("never matches someone new to a contact who only shares a surname or first name", () => {
+    expect(matchContact("Ritu Joshi", CONTACTS).kind).toBe("UNKNOWN");
+    expect(matchContact("Kavita Gupta", CONTACTS).kind).toBe("UNKNOWN");
+    expect(matchContact("Joshi", CONTACTS).id).toBe("c_kavita");
+  });
+
   it("finds the supplier a message talks about, when staff pass it on", () => {
     expect(findNamedContact("Didi dairy wale bhaiya bol rahe the bill 63,000 hoga", CONTACTS, "SUPPLIER")?.id).toBe("p_milk");
     expect(findNamedContact("gas wale aaye the", CONTACTS, "SUPPLIER")?.id).toBe("p_gas");

@@ -610,9 +610,34 @@ export interface InboxTraceStep {
   ok: boolean;
 }
 
+/** One line of a WhatsApp order, priced by code from the shop's price list. */
+export interface InboxOrderLine {
+  productId: string;
+  /** The product as the price list names it: "Kaju katli, 500 g". */
+  productName: string;
+  /** How many of the product's units: 2 kg of "Kaju katli, 500 g" is 4. */
+  quantity: number;
+  unitPriceCents: Cents;
+  lineCents: Cents;
+  /** The words in the message it came from: "2 kg kaju katli". */
+  words: string;
+}
+
+/** A customer's order read from a message: who, what, priced by code. Kept, it becomes a real unpaid order. */
+export interface InboxOrderDraft {
+  /** The customer on record, or null for someone new (Keep adds them, with reminders off). */
+  customerId: string | null;
+  customerName: string;
+  lines: InboxOrderLine[];
+  /** Whether the customer agreed to payment reminders (Guard rule 2). New customers haven't. */
+  remindersAllowed: boolean;
+}
+
 /** The change to the month the agent proposes. Kept or discarded by the owner. */
 export interface InboxProposal {
-  kind: "UPDATE_PAYMENT" | "ADD_PAYMENT" | "EXPECT_MONEY" | "ADD_GOAL" | "SHORT_PAYMENT" | "NOTE";
+  kind: "UPDATE_PAYMENT" | "ADD_PAYMENT" | "EXPECT_MONEY" | "ADD_GOAL" | "SHORT_PAYMENT" | "ADD_ORDER" | "NOTE";
+  /** ADD_ORDER: the order to create when the owner keeps it. */
+  order?: InboxOrderDraft;
   title: string;
   detail: string;
   /** The thing itself, for the month page: "Doodhwala Dairy", "New kadhai". */
@@ -672,7 +697,7 @@ export interface InboxResult {
 /** A change the inbox agent proposed, as saved: waiting, kept or discarded. */
 export interface InboxChange {
   id: string;
-  kind: "UPDATE_PAYMENT" | "ADD_PAYMENT" | "EXPECT_MONEY" | "ADD_GOAL" | "SHORT_PAYMENT";
+  kind: "UPDATE_PAYMENT" | "ADD_PAYMENT" | "EXPECT_MONEY" | "ADD_GOAL" | "SHORT_PAYMENT" | "ADD_ORDER";
   status: "PROPOSED" | "KEPT" | "DISCARDED";
   title: string;
   detail: string | null;

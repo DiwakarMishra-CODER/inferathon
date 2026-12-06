@@ -45,6 +45,7 @@ const CHANGE_WORDS: Record<NonNullable<Answer["change"]>, string> = {
   EXPECT_MONEY: "expect money",
   ADD_GOAL: "Want to do",
   SHORT_PAYMENT: "short payment",
+  ADD_ORDER: "new order",
   NOTE: "note",
 };
 

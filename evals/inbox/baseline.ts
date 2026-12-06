@@ -33,6 +33,8 @@ export function shopRecords(ctx: InboxContext, receipts: UpiReceipt[]): string {
   const owing = new Set(ctx.openOrders.map((o) => o.customerName));
   lines.push("", `Other customers: ${ctx.contacts.filter((c) => c.kind === "CUSTOMER" && !owing.has(c.name)).map((c) => c.name).join(", ")}.`);
   lines.push(`Staff: ${ctx.contacts.filter((c) => c.kind === "STAFF").map((c) => `${c.name} (${c.role ?? "staff"})`).join(", ")}.`);
+  lines.push("", "Price list (orders are priced from it):");
+  for (const p of ctx.products) lines.push(`- ${p.name}: ${formatRupees(p.priceCents)}`);
   lines.push("", "UPI payments received in the last 7 days (UTR, amount, from, order, day):");
   for (const r of receipts) lines.push(`- ${r.utr}, ${formatRupees(r.amountCents)}, ${r.customerName}, order #${r.orderNumber}, ${r.paidOn}`);
   return lines.join("\n");
@@ -54,8 +56,8 @@ Answer with:
   QUESTION: something is missing, unclear, doesn't match the records or can't be verified; the owner must answer first.
   MATCHES_EXISTING: the records already have exactly this (the same payment on the same day, or a payment already received).
   NO_ACTION: nothing to do.
-- change: UPDATE_PAYMENT (change the amount or day of a planned payment), ADD_PAYMENT (a new payment that isn't planned), EXPECT_MONEY (count a customer's promised payment for an unpaid order on the promised day), ADD_GOAL (a staff request, added to the "Want to do" list), NOTE (record it; nothing in the money plan changes), or null.
-- amountRupees: the rupees of the change: a bill's amount, the promised amount, the most a staff request may cost, the amount paid; for a price change, the usual bill after the change. null if there is none.
+- change: UPDATE_PAYMENT (change the amount or day of a planned payment), ADD_PAYMENT (a new payment that isn't planned), EXPECT_MONEY (count a customer's promised payment for an unpaid order on the promised day), ADD_GOAL (a staff request, added to the "Want to do" list), ADD_ORDER (a customer's order whose items are all on the price list, with the day it's wanted: saved as owed), NOTE (record it; nothing in the money plan changes), or null.
+- amountRupees: the rupees of the change: a bill's amount, the promised amount, the most a staff request may cost, the amount paid, an order's total from the price list; for a price change, the usual bill after the change. null if there is none.
 - date: the day the change lands, as YYYY-MM-DD: the payment's day, the promised day, the day an order is wanted. null if there is none.
 - question: what to ask the owner when the status is QUESTION, else null.
 

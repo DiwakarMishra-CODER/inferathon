@@ -7,6 +7,7 @@ import type { InboxContext, OpenOrder } from "./context";
 import { dayNamedIn, resolveDay } from "./dates";
 import { billAddsUp, billTotal, dueLine, plainLines, upiIdsIn, utrIn, withoutItemRows } from "./documents";
 import { amountOf, amountsIn, normalizeDigits, replacedAmount, type FoundAmount } from "./numbers";
+import { orderTotal, pricedLines, quantitiesInMessage, readOrder } from "./order";
 import { describeSender, findNamedContact, matchContact } from "./people";
 import { AIMED_AT_AGENT, FIELDS, HINGLISH, KIND_WORDS, KINDS, KINDS_BY_SENDER, MODELS, SORT_QUESTION, THRESHOLDS, TIDY_SYSTEM } from "./rules";
 
@@ -488,10 +489,62 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
 
     case "customer_order": {
       const what = fields.what ?? "an order";
-      if (!date) questions.push(`When does ${from.name} need ${what}?`);
       const advance = amount ? ` They mention ${formatRupees(amount.cents)}: if that's an advance, check it's in your UPI records before you start.` : "";
-      proposal = { kind: "NOTE", title: `New order from ${from.name}: ${what}${date ? ` for ${formatDay(date)}` : ""}`, detail: `Read from the message.${advance}`, amountCents: amount?.cents ?? null, date, payeeId: null, dueId: null, orderId: null };
-      say("An order doesn't change the money plan until it's paid.");
+      // Code prices the order from the shop's own price list: the message first; the English only when the message
+      // itself names nothing on the list, and then only with quantities the message itself says.
+      const pricing = Date.now();
+      let reading = readOrder(original, ctx.products);
+      let fromEnglish = false;
+      if (reading.lines.length === 0 && english) {
+        const other = readOrder(english, ctx.products);
+        if (other.lines.length > 0) {
+          reading = other;
+          fromEnglish = true;
+        }
+      }
+      const unsaid = fromEnglish ? reading.lines.filter((l) => !quantitiesInMessage(l.words, original)) : [];
+      const total = orderTotal(reading.lines);
+      const customerKnown = from.kind === "CUSTOMER" && from.id !== null;
+      const newCustomer = from.kind === "UNKNOWN" && input.sender.trim() !== "";
+      const asks = [
+        ...(customerKnown || newCustomer ? [] : ["Who is this order from?"]),
+        ...reading.problems,
+        ...unsaid.map((l) => `The English says "${l.words}", which isn't in the message. How much does ${from.name} want?`),
+        ...(date ? [] : [`When does ${from.name} need ${what}?`]),
+      ];
+      byCode(
+        "check",
+        "Priced the order from your price list",
+        pricing,
+        reading.lines.length > 0 ? `${pricedLines(reading.lines)} Total ${formatRupees(total)}, worked out by code.` : "Nothing in it matches your price list.",
+        asks.length === 0,
+      );
+      questions.push(...asks);
+      if (asks.length > 0 || reading.lines.length === 0 || !date) {
+        const sofar = reading.lines.length > 0 ? ` So far: ${pricedLines(reading.lines)}` : "";
+        proposal = { kind: "NOTE", title: `New order from ${from.name}: ${what}${date ? ` for ${formatDay(date)}` : ""}`, detail: `Read from the message.${sofar}${advance}`, amountCents: amount?.cents ?? null, date, payeeId: null, dueId: null, orderId: null };
+        say("Not saved as an order until the questions are answered.", false);
+        break;
+      }
+      const remindersAllowed = customerKnown && ctx.remindersAllowed.has(from.id!);
+      const consent = remindersAllowed
+        ? ""
+        : customerKnown
+          ? ` Reminders stay off: ${from.name} hasn't agreed to be contacted. Ask them before tmrw reminds them.`
+          : ` ${from.name} is new: Keep adds them as a customer, with reminders off until they agree to be contacted.`;
+      proposal = {
+        kind: "ADD_ORDER",
+        title: `New order from ${from.name}: ${formatRupees(total)}, for ${formatDay(date)}`,
+        detail: `${pricedLines(reading.lines)} Priced from your price list. Saved as owed, due ${formatDay(date)}; not counted as money coming in until it's paid or ${from.name} promises a day.${consent}${advance}`,
+        label: from.name,
+        amountCents: total,
+        date,
+        payeeId: null,
+        dueId: null,
+        orderId: null,
+        order: { customerId: customerKnown ? from.id : null, customerName: from.name, lines: reading.lines, remindersAllowed },
+      };
+      say(`${formatRupees(total)} owed by ${from.name}, due ${formatDay(date)}. Your month doesn't change until it's paid or promised.`);
       break;
     }
 

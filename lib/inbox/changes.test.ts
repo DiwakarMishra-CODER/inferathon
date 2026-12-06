@@ -67,3 +67,42 @@ describe("keeping what the inbox proposed", () => {
     expect(isKeepable(null)).toBe(false);
   });
 });
+
+describe("keeping a WhatsApp order (B1)", () => {
+  const neha = ctx.contacts.find((c) => c.name === "Neha Agarwal")!;
+  const kaju = ctx.products.find((p) => p.sku === "CS-KAJU")!;
+  const order = (over: { unitPriceCents?: number; customerId?: string | null; amountCents?: number } = {}): StoredChange => {
+    const unit = over.unitPriceCents ?? kaju.priceCents;
+    return change({
+      kind: "ADD_ORDER",
+      amountCents: over.amountCents ?? 4 * unit,
+      date: "2026-12-05",
+      dueId: null,
+      payeeId: null,
+      fromAmountCents: null,
+      fromDate: null,
+      label: "Neha Agarwal",
+      details: {
+        customerId: over.customerId === undefined ? neha.id : over.customerId,
+        customerName: "Neha Agarwal",
+        remindersAllowed: true,
+        lines: [{ productId: kaju.id, productName: kaju.name, quantity: 4, unitPriceCents: unit, lineCents: 4 * unit, words: "2 kg kaju katli" }],
+      },
+    });
+  };
+
+  it("keeps an order priced at today's prices, for a customer on record or someone new", () => {
+    expect(checkKeep(order(), ctx)).toEqual({ ok: true, summary: "Neha Agarwal owes ₹2,600, due Sat 5 Dec." });
+    expect(checkKeep(order({ customerId: null }), ctx).ok).toBe(true);
+  });
+
+  it("refuses an old price, a total that doesn't add up, a customer who isn't there, or a broken order", () => {
+    expect(checkKeep(order({ unitPriceCents: 600_00 }), ctx)).toEqual({
+      ok: false,
+      reason: "Kaju katli, 500 g costs ₹650 now, not ₹600, so nothing was changed. Forward the order again.",
+    });
+    expect(checkKeep(order({ amountCents: 1_00 }), ctx).ok).toBe(false);
+    expect(checkKeep(order({ customerId: "someone_else" }), ctx).ok).toBe(false);
+    expect(checkKeep({ ...order(), details: { lines: [] } }, ctx)).toEqual({ ok: false, reason: "The order isn't complete, so nothing was changed. Forward it again." });
+  });
+});

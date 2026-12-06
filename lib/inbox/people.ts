@@ -40,9 +40,14 @@ export function matchContact(sender: string, contacts: readonly Contact[]): Inbo
   const whole = full(name);
   const exact = contacts.filter((c) => full(c.name) === whole);
   if (exact.length === 1) return pick(exact[0]!);
-  const words = new Set(tokens(name).filter((t) => t.length >= 3 && !GENERIC.has(t)));
-  if (words.size === 0) return unknown;
-  const hits = contacts.filter((c) => tokens(c.name).some((t) => t.length >= 3 && !GENERIC.has(t) && words.has(t)));
+  const words = [...new Set(tokens(name).filter((t) => t.length >= 3 && !GENERIC.has(t)))];
+  if (words.length === 0) return unknown;
+  // Every distinctive word the sender used must be in the contact's name: "Doodhwala bhaiya" is Doodhwala Dairy, but
+  // "Kamla Devi" is not Sarla Devi, and "Pooja Gupta" is not Pooja Sharma. A wrong match puts money on the wrong person.
+  const hits = contacts.filter((c) => {
+    const own = new Set(tokens(c.name));
+    return words.every((w) => own.has(w));
+  });
   return hits.length === 1 ? pick(hits[0]!) : unknown;
 }
 

@@ -4,6 +4,7 @@ import { getDues, getForecast, getRecurringPayees, previewAdjustments, previewDe
 import { todayForStore } from "@/lib/shared/clock";
 import { getDb, isDatabaseConfigured } from "@/lib/shared/db";
 import { shopUpiIdFor } from "@/lib/shared/upi-id";
+import type { PriceListItem } from "./order";
 import type { Contact } from "./people";
 
 /**
@@ -46,6 +47,10 @@ export interface InboxContext {
   /** Payments from today on, including the next one of each found payee. */
   dues: Due[];
   openOrders: OpenOrder[];
+  /** The shop's price list: an order read from a message is priced from it, by code. */
+  products: PriceListItem[];
+  /** Customers who agreed to payment reminders (Guard rule 2). */
+  remindersAllowed: ReadonlySet<string>;
   /** A UPI payment recorded with this UTR, or null when the shop's records have none. */
   findPaidByUtr(utr: string): Promise<PaidOrder | null>;
   forecast: Forecast;
@@ -93,6 +98,8 @@ export function demoInboxContext(): InboxContext {
     payees: store.payees,
     dues: store.dues,
     openOrders,
+    products: seed.products.filter((p) => p.active !== false).map((p) => ({ id: p.id, sku: p.sku, name: p.name, priceCents: p.priceCents })),
+    remindersAllowed: new Set(seed.customers.filter((c) => c.contactConsent).map((c) => c.id)),
     async findPaidByUtr(utr) {
       const o = paid.find((x) => x.utr === utr);
       return o ? { orderId: o.id, orderNumber: o.number, orderTotalCents: o.totalCents, totalReceivedCents: o.netCents ?? o.totalCents, paymentAmountCents: o.netCents ?? o.totalCents, amountCents: o.netCents ?? o.totalCents, customerName: customers.get(o.customerId)?.name ?? "A customer", paidOn: o.placedOn } : null;
@@ -108,15 +115,16 @@ export function demoInboxContext(): InboxContext {
 export async function loadInboxContext(storeId: StoreId): Promise<InboxContext> {
   if (!isDatabaseConfigured()) return demoInboxContext();
   const db = getDb();
-  const [store, payees, dues, forecast, customers, orders, team, requests] = await Promise.all([
+  const [store, payees, dues, forecast, customers, orders, team, requests, products] = await Promise.all([
     db.store.findUnique({ where: { id: storeId }, select: { name: true } }),
     getRecurringPayees(storeId),
     getDues(storeId),
     getForecast(storeId),
-    db.customer.findMany({ where: { storeId }, select: { id: true, name: true } }),
+    db.customer.findMany({ where: { storeId }, select: { id: true, name: true, contactConsent: true } }),
     db.order.findMany({ where: { storeId, status: { in: OPEN } }, include: { customer: { select: { name: true } } }, orderBy: { number: "asc" } }),
     db.teamMember.findMany({ where: { storeId }, select: { id: true, name: true, role: true } }),
     db.teamRequest.findMany({ where: { storeId }, select: { fromName: true, fromRole: true } }),
+    db.product.findMany({ where: { storeId, active: true }, select: { id: true, sku: true, name: true, priceCents: true }, orderBy: { sku: "asc" } }),
   ]);
   const shopName = store?.name ?? "Your shop";
   return {
@@ -128,6 +136,8 @@ export async function loadInboxContext(storeId: StoreId): Promise<InboxContext> 
     payees,
     dues,
     openOrders: orders.map((o) => ({ id: o.id, number: o.number, customerId: o.customerId, customerName: o.customer.name, totalCents: o.totalCents, receivedCents: o.netCents ?? 0, dueOn: o.dueOn, status: o.status })),
+    products,
+    remindersAllowed: new Set(customers.filter((c) => c.contactConsent).map((c) => c.id)),
     async findPaidByUtr(utr) {
       const attempt = await db.paymentAttempt.findFirst({ where: { storeId, utr, status: "PAID" }, include: { order: { include: { customer: { select: { name: true } } } } } });
       if (!attempt || attempt.netCents === null) return null;

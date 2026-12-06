@@ -225,6 +225,60 @@ describe("staff, suppliers and greetings", () => {
   });
 });
 
+describe("a WhatsApp order becomes a real order (B1)", () => {
+  const english = "Brother, on Saturday I need 2 kg kaju katli and 3 kg motichoor ladoo, keep it ready by evening."; // STAND-IN
+  const order = { english, kinds: spread(["customer_order", 0.8], ["payment_promise", 0.05]), fields: { when: "Saturday", what: "kaju katli and ladoo" } }; // STAND-IN
+  const text = "Bhaiya Saturday ko 2 kg kaju katli aur 3 kg motichoor ladoo chahiye, shaam tak ready rakhna";
+
+  it("prices Neha's order from the price list and proposes it as owed, not as money coming in", async () => {
+    const { sie } = stand(order);
+    const r = await readMessage({ sender: "Neha Agarwal", text }, sie, ctx);
+    const neha = ctx.contacts.find((c) => c.name === "Neha Agarwal")!;
+    expect(r).toMatchObject({
+      status: "CHECKS_PASSED",
+      kind: "customer_order",
+      date: "2026-12-05",
+      impact: null,
+      proposal: {
+        kind: "ADD_ORDER",
+        title: "New order from Neha Agarwal: ₹4,280, for Sat 5 Dec",
+        amountCents: 4_280_00,
+        date: "2026-12-05",
+        order: { customerId: neha.id, customerName: "Neha Agarwal", remindersAllowed: true },
+      },
+    });
+    expect(r.proposal!.order!.lines.map((l) => [l.productName, l.quantity, l.lineCents])).toEqual([
+      ["Kaju katli, 500 g", 4, 2_600_00],
+      ["Motichoor ladoo, 1 kg", 3, 1_680_00],
+    ]);
+    expect(r.proposal!.detail).toBe(
+      "2 kg kaju katli: 4 × Kaju katli, 500 g at ₹650 = ₹2,600. 3 kg motichoor ladoo: 3 × Motichoor ladoo, 1 kg at ₹560 = ₹1,680. Priced from your price list. Saved as owed, due Sat 5 Dec; not counted as money coming in until it's paid or Neha Agarwal promises a day.",
+    );
+    expect(r.trace.find((t) => t.title === "Priced the order from your price list")).toMatchObject({ model: null, ok: true });
+  });
+
+  it("says when a customer hasn't agreed to reminders, and adds a new customer with reminders off", async () => {
+    const noConsent = ctx.contacts.find((c) => c.kind === "CUSTOMER" && !ctx.remindersAllowed.has(c.id))!;
+    const quiet = await readMessage({ sender: noConsent.name, text }, stand(order).sie, ctx);
+    expect(quiet.proposal).toMatchObject({ kind: "ADD_ORDER", order: { remindersAllowed: false } });
+    expect(quiet.proposal!.detail).toContain(`Reminders stay off: ${noConsent.name} hasn't agreed to be contacted.`);
+
+    const fresh = await readMessage({ sender: "Kamla Devi", text }, stand(order).sie, ctx);
+    expect(fresh.proposal).toMatchObject({ kind: "ADD_ORDER", order: { customerId: null, customerName: "Kamla Devi", remindersAllowed: false } });
+    expect(fresh.proposal!.detail).toContain("Kamla Devi is new: Keep adds them as a customer");
+  });
+
+  it("stays a note, with questions, when an item isn't on the price list or there's no day", async () => {
+    const barfi = await readMessage({ sender: "Neha Agarwal", text: "Saturday ko 3 kg barfi aur 2 kg kaju katli chahiye" }, stand(order).sie, ctx);
+    expect(barfi).toMatchObject({ status: "QUESTION", proposal: { kind: "NOTE" } });
+    expect(barfi.questions).toContain(`"3 kg barfi" isn't on your price list. Which item is it, and at what price?`);
+
+    const noDay = await readMessage({ sender: "Neha Agarwal", text: "2 kg kaju katli chahiye" }, stand({ ...order, english: "I need 2 kg kaju katli.", fields: { what: "kaju katli" } }).sie, ctx);
+    expect(noDay).toMatchObject({ status: "QUESTION", proposal: { kind: "NOTE" } });
+    expect(noDay.questions).toContain("When does Neha Agarwal need kaju katli?");
+  });
+});
+
 describe("asking instead of guessing", () => {
   it("asks when two kinds are close", async () => {
     const { sie } = stand({ kinds: spread(["customer_order", 0.36], ["payment_promise", 0.3]), fields: {} });

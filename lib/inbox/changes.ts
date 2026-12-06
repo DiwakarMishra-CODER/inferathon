@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import type { Cents, InboxChange, InboxProposal, InboxResult, IsoDate, StoreId } from "@/types";
+import { z } from "zod";
+import type { Prisma } from "@/generated/prisma/client";
+import type { Cents, InboxChange, InboxOrderDraft, InboxProposal, InboxResult, IsoDate, StoreId } from "@/types";
 import { realNow } from "@/lib/shared/clock";
 import { getDb, isDatabaseConfigured } from "@/lib/shared/db";
 import { formatDay } from "@/lib/shared/dates";
@@ -7,6 +9,8 @@ import { formatRupees } from "@/lib/shared/money";
 import { loadInboxContext, type InboxContext } from "./context";
 import { deduplicatePromises } from "@/lib/forecast";
 import { createPromise, getForecastEligiblePromises } from "@/lib/promises";
+import { indexMessage } from "@/lib/sie";
+import { orderTotal } from "./order";
 
 /**
  * Keep or discard: what the inbox agent proposed, saved as a PlanChange, and applied only when the owner keeps it.
@@ -17,7 +21,7 @@ import { createPromise, getForecastEligiblePromises } from "@/lib/promises";
  * money, so it doesn't go to the Margin Guard, whose rules are for money moving. Paying, reminding and loans still do.
  */
 
-const KEEPABLE = ["UPDATE_PAYMENT", "ADD_PAYMENT", "EXPECT_MONEY", "ADD_GOAL", "SHORT_PAYMENT"] as const;
+const KEEPABLE = ["UPDATE_PAYMENT", "ADD_PAYMENT", "EXPECT_MONEY", "ADD_GOAL", "SHORT_PAYMENT", "ADD_ORDER"] as const;
 export type KeepableKind = (typeof KEEPABLE)[number];
 
 export function isKeepable(proposal: InboxProposal | null): proposal is InboxProposal & { kind: KeepableKind } {
@@ -35,6 +39,33 @@ export interface StoredChange {
   payeeId: string | null;
   orderId: string | null;
   label: string | null;
+  /** ADD_ORDER: the order as the agent read it (customer and priced lines). */
+  details?: unknown;
+}
+
+const orderDraft = z.object({
+  customerId: z.string().min(1).nullable(),
+  customerName: z.string().trim().min(1).max(120),
+  remindersAllowed: z.boolean(),
+  lines: z
+    .array(
+      z.object({
+        productId: z.string().min(1),
+        productName: z.string(),
+        quantity: z.number().int().positive().max(10_000),
+        unitPriceCents: z.number().int().nonnegative(),
+        lineCents: z.number().int().nonnegative(),
+        words: z.string(),
+      }),
+    )
+    .min(1)
+    .max(20),
+});
+
+/** The saved order, checked: null when it isn't a complete order. */
+export function parseOrderDraft(details: unknown): InboxOrderDraft | null {
+  const parsed = orderDraft.safeParse(details);
+  return parsed.success ? parsed.data : null;
 }
 
 export type KeepCheck = { ok: true; summary: string } | { ok: false; reason: string };
@@ -75,6 +106,24 @@ export function checkKeep(change: StoredChange, ctx: InboxContext): KeepCheck {
     }
     case "ADD_GOAL":
       return { ok: true, summary: `${change.label ?? "It"} is on your Want to do list${amount ? `, ${formatRupees(amount)}` : ""}.` };
+    case "ADD_ORDER": {
+      const order = parseOrderDraft(change.details);
+      if (!order || amount === null || !change.date) return { ok: false, reason: "The order isn't complete, so nothing was changed. Forward it again." };
+      // Prices are re-checked against the price list now: an order is never saved at an old price.
+      for (const line of order.lines) {
+        const product = ctx.products.find((p) => p.id === line.productId);
+        if (!product) return { ok: false, reason: `${line.productName} isn't on your price list any more, so nothing was changed.` };
+        if (product.priceCents !== line.unitPriceCents) {
+          return { ok: false, reason: `${product.name} costs ${formatRupees(product.priceCents)} now, not ${formatRupees(line.unitPriceCents)}, so nothing was changed. Forward the order again.` };
+        }
+        if (line.lineCents !== line.quantity * line.unitPriceCents) return { ok: false, reason: "The order's lines don't add up, so nothing was changed. Forward it again." };
+      }
+      if (orderTotal(order.lines) !== amount) return { ok: false, reason: "The order's total doesn't add up, so nothing was changed. Forward it again." };
+      if (order.customerId && !ctx.contacts.some((c) => c.kind === "CUSTOMER" && c.id === order.customerId)) {
+        return { ok: false, reason: `${order.customerName} isn't one of your customers any more, so nothing was changed.` };
+      }
+      return { ok: true, summary: `${order.customerName} owes ${formatRupees(amount)}, due ${formatDay(change.date)}.` };
+    }
   }
 }
 
@@ -103,6 +152,7 @@ export async function saveProposal(storeId: StoreId, result: InboxResult): Promi
       orderId: p.orderId,
       sender: result.sender,
       message: result.original.slice(0, 1_500),
+      ...(p.kind === "ADD_ORDER" && p.order ? { details: p.order as unknown as Prisma.InputJsonValue } : {}),
     },
   });
   return changeId;
@@ -130,48 +180,79 @@ export async function keepChange(storeId: StoreId, changeId: string): Promise<De
     payeeId: row.payeeId,
     orderId: row.orderId,
     label: row.label,
+    details: row.details,
   };
   if (change.kind === "SHORT_PAYMENT") return { ok: false, message: "Choose whether to accept the deduction or ask for the remainder." };
-  const check = checkKeep(change, await loadInboxContext(storeId));
+  const ctx = await loadInboxContext(storeId);
+  const check = checkKeep(change, ctx);
   if (!check.ok) return { ok: false, message: check.reason };
 
   const source = `From ${row.sender}: "${(row.message ?? "").slice(0, 180)}"`;
+  // Set inside the transaction; the cast stops TypeScript assuming it stays null.
+  let created = null as { orderId: string; number: number; customerId: string } | null;
   try {
-    await db.$transaction(async (tx) => {
-      const claimed = await tx.planChange.updateMany({ where: { id: changeId, storeId, status: "PROPOSED" }, data: { status: "KEPT", decidedAt: realNow() } });
-      if (claimed.count === 0) throw new AlreadyDecided();
-      let before: object | null = null;
-      switch (change.kind) {
-        case "UPDATE_PAYMENT": {
-          const existing = await tx.due.findUnique({ where: { id: change.dueId! } });
-          if (existing && existing.storeId !== storeId) throw new Error("Payment belongs to another shop.");
-          before = existing ? { amountCents: existing.amountCents, dueOn: existing.dueOn } : { amountCents: change.fromAmountCents, dueOn: change.fromDate, projected: true };
-          const dueOn = change.date ?? change.fromDate!;
-          const movedFromOn = change.fromDate && change.fromDate !== dueOn ? change.fromDate : null;
-          await tx.due.upsert({
-            where: { id: change.dueId! },
-            update: { amountCents: change.amountCents!, dueOn, ...(movedFromOn ? { movedFromOn } : {}), source: "INBOX", sourceDetail: source },
-            create: { id: change.dueId!, storeId, payeeId: change.payeeId!, dueOn, amountCents: change.amountCents!, status: "SCHEDULED", movedFromOn, source: "INBOX", sourceDetail: source },
+    // A new order takes the next order number; two at once can collide, so the loser tries again (up to 4 times).
+    for (let attempt = 0; ; attempt++) {
+      try {
+        created = null as typeof created;
+        await db.$transaction(async (tx) => {
+          const claimed = await tx.planChange.updateMany({ where: { id: changeId, storeId, status: "PROPOSED" }, data: { status: "KEPT", decidedAt: realNow() } });
+          if (claimed.count === 0) throw new AlreadyDecided();
+          let before: object | null = null;
+          switch (change.kind) {
+            case "UPDATE_PAYMENT": {
+              const existing = await tx.due.findUnique({ where: { id: change.dueId! } });
+              if (existing && existing.storeId !== storeId) throw new Error("Payment belongs to another shop.");
+              before = existing ? { amountCents: existing.amountCents, dueOn: existing.dueOn } : { amountCents: change.fromAmountCents, dueOn: change.fromDate, projected: true };
+              const dueOn = change.date ?? change.fromDate!;
+              const movedFromOn = change.fromDate && change.fromDate !== dueOn ? change.fromDate : null;
+              await tx.due.upsert({
+                where: { id: change.dueId! },
+                update: { amountCents: change.amountCents!, dueOn, ...(movedFromOn ? { movedFromOn } : {}), source: "INBOX", sourceDetail: source },
+                create: { id: change.dueId!, storeId, payeeId: change.payeeId!, dueOn, amountCents: change.amountCents!, status: "SCHEDULED", movedFromOn, source: "INBOX", sourceDetail: source },
+              });
+              break;
+            }
+            case "ADD_PAYMENT":
+              await tx.due.create({ data: { id: `${storeId}_due_inbox_${id()}`, storeId, payeeId: change.payeeId!, dueOn: change.date!, amountCents: change.amountCents!, source: "INBOX", sourceDetail: source } });
+              break;
+            case "EXPECT_MONEY":
+              // The forecast reads kept promises itself (lib/forecast), while the order stays unpaid.
+              break;
+            case "ADD_GOAL":
+              await tx.goal.create({ data: { id: `${storeId}_goal_inbox_${id()}`, storeId, title: change.label ?? "From the inbox", amountCents: change.amountCents ?? 0, wantedOn: change.date, source: "ASSISTANT" } });
+              break;
+            case "ADD_ORDER":
+              created = await createOrderFrom(tx, storeId, changeId, parseOrderDraft(change.details)!, change.amountCents!, change.date!, ctx.today);
+              break;
+          }
+          await tx.financialAuditEvent.create({
+            data: {
+              storeId,
+              entityType: "PlanChange",
+              entityId: changeId,
+              action: "KEPT",
+              actor: "OWNER",
+              before: before ?? undefined,
+              after: { kind: change.kind, amountCents: change.amountCents, date: change.date, source, ...(created ? { orderId: created.orderId, orderNumber: created.number } : {}) },
+            },
           });
-          break;
-        }
-        case "ADD_PAYMENT":
-          await tx.due.create({ data: { id: `${storeId}_due_inbox_${id()}`, storeId, payeeId: change.payeeId!, dueOn: change.date!, amountCents: change.amountCents!, source: "INBOX", sourceDetail: source } });
-          break;
-        case "EXPECT_MONEY":
-          // The forecast reads kept promises itself (lib/forecast), while the order stays unpaid.
-          break;
-        case "ADD_GOAL":
-          await tx.goal.create({ data: { id: `${storeId}_goal_inbox_${id()}`, storeId, title: change.label ?? "From the inbox", amountCents: change.amountCents ?? 0, wantedOn: change.date, source: "ASSISTANT" } });
-          break;
+        });
+        break;
+      } catch (error) {
+        if (change.kind === "ADD_ORDER" && isUniqueViolation(error) && attempt < 3) continue;
+        throw error;
       }
-      await tx.financialAuditEvent.create({
-        data: { storeId, entityType: "PlanChange", entityId: changeId, action: "KEPT", actor: "OWNER", before: before ?? undefined, after: { kind: change.kind, amountCents: change.amountCents, date: change.date, source } },
-      });
-    });
+    }
   } catch (error) {
     if (error instanceof AlreadyDecided) return { ok: false, message: "Already decided." };
     throw error;
+  }
+
+  if (created) {
+    // The message becomes evidence for this customer, so a later "woh order" can be found with SIE search.
+    void indexKeptMessage(storeId, created.customerId, row.message);
+    return { ok: true, message: `Order #${created.number} saved. ${check.summary}` };
   }
 
   // A kept promise is authoritative for the forecast: create it in addition to the PlanChange audit trail.
@@ -195,6 +276,47 @@ export async function keepChange(storeId: StoreId, changeId: string): Promise<De
   }
 
   return { ok: true, message: check.summary };
+}
+
+/**
+ * The real order from a kept ADD_ORDER, inside Keep's transaction: the customer (added if new, with reminders off),
+ * the next order number, and one line per product at the price Keep just checked. Unpaid and owed from its due day,
+ * like any credit order: Recovery reminds the customer after that day (only with their consent), and it isn't counted
+ * as money coming in until it's paid or promised.
+ */
+async function createOrderFrom(tx: Prisma.TransactionClient, storeId: StoreId, changeId: string, order: InboxOrderDraft, totalCents: Cents, dueOn: IsoDate, today: IsoDate): Promise<{ orderId: string; number: number; customerId: string }> {
+  let customerId = order.customerId;
+  if (customerId) {
+    const found = await tx.customer.findFirst({ where: { id: customerId, storeId }, select: { id: true } });
+    if (!found) throw new Error("That customer isn't in this shop.");
+  } else {
+    customerId = `${storeId}_cust_inbox_${id()}`;
+    await tx.customer.create({ data: { id: customerId, storeId, name: order.customerName, email: "", contactConsent: false, firstSeenOn: today } });
+  }
+  const last = await tx.order.findFirst({ where: { storeId }, orderBy: { number: "desc" }, select: { number: true } });
+  const number = (last?.number ?? 1000) + 1;
+  const orderId = `${storeId}_ord_${number}`;
+  await tx.order.create({ data: { id: orderId, storeId, number, customerId, status: "ABANDONED", placedOn: today, placedAt: realNow(), totalCents, dueOn } });
+  await tx.orderItem.createMany({
+    data: order.lines.map((l, i) => ({ id: `${orderId}_item_${i + 1}`, storeId, orderId, productId: l.productId, quantity: l.quantity, unitPriceCents: l.unitPriceCents })),
+  });
+  await tx.planChange.update({ where: { id: changeId }, data: { orderId } });
+  return { orderId, number, customerId };
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { code?: unknown }).code === "P2002";
+}
+
+/** Saves a kept message as SIE search evidence for its customer. Never fails Keep: without SIE it does nothing. */
+async function indexKeptMessage(storeId: StoreId, counterpartyId: string, message: string | null): Promise<void> {
+  if (!message) return;
+  try {
+    const store = await getDb().store.findUnique({ where: { id: storeId }, select: { demoRunId: true } });
+    await indexMessage(storeId, store?.demoRunId ?? null, counterpartyId, message);
+  } catch (error) {
+    console.error("[inbox] couldn't index the kept message:", error instanceof Error ? error.message : error);
+  }
 }
 
 export type ShortPaymentDecision = "ACCEPT_SHORT" | "ASK_REST";
