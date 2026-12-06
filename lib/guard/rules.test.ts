@@ -88,6 +88,17 @@ const hold: ActionProposal = {
   params: { orderId: "ord_1095", riskFlagIds: [] },
 };
 
+const askSupplier: ActionProposal = {
+  ...base,
+  id: "prop_ask",
+  type: "ASK_SUPPLIER",
+  target: { kind: "PAYEE", id: "payee_doodh", label: "Doodhwala Dairy" },
+  amountCents: 60_000_00,
+  proposedBy: { kind: "AGENT", agent: "RECOVERY" },
+  idempotencyKey: "run_a:ASK_SUPPLIER:payee_doodh:1",
+  params: { payeeId: "payee_doodh", dueId: "due_1", message: "Namaste Doodhwala Dairy, could we pay a few days later?" },
+};
+
 const rule = (p: ActionProposal, c: GuardContext, id: RuleId) => runRules(p, c).find((r) => r.id === id)!;
 const outcomes = (p: ActionProposal, c: GuardContext): RuleOutcome[] => runRules(p, c).map((r) => r.outcome);
 
@@ -247,6 +258,45 @@ describe("which rules apply", () => {
     expect(outcomes(hold, ctx())).toEqual(["N/A", "N/A", "N/A", "N/A", "PASS", "N/A", "N/A", "FAIL", "N/A"]);
     expect(runRules(hold, ctx())[0]!.reason).toBe("Doesn't apply to a hold.");
     expect(runRules(refund, ctx({ forecast: ready() })).map((r) => r.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  });
+});
+
+describe("asking a supplier for more time", () => {
+  it("always needs the owner's OK, however small the bill", () => {
+    expect(rule(askSupplier, ctx({ order: null }), "OWNER_APPROVAL")).toMatchObject({
+      outcome: "FAIL",
+      onFail: "ESCALATE",
+      reason: "Asking a supplier always needs your OK.",
+    });
+    expect(rule({ ...askSupplier, amountCents: 100_00 } as ActionProposal, ctx({ order: null }), "OWNER_APPROVAL").outcome).toBe("FAIL");
+  });
+
+  it("counts messages to this supplier in the last 48 hours (rule 3 supplier branch), failing closed on null", () => {
+    expect(rule(askSupplier, ctx({ order: null, supplierMessagesLast48h: 0 }), "CONTACT_FREQUENCY")).toMatchObject({
+      outcome: "PASS",
+      reason: "No messages to Doodhwala Dairy in the last 48 hours.",
+    });
+    expect(rule(askSupplier, ctx({ order: null, supplierMessagesLast48h: 1 }), "CONTACT_FREQUENCY")).toMatchObject({
+      outcome: "PASS",
+      reason: "1 message to Doodhwala Dairy in the last 48 hours. The most is 2.",
+    });
+    expect(rule(askSupplier, ctx({ order: null, supplierMessagesLast48h: 2 }), "CONTACT_FREQUENCY")).toMatchObject({
+      outcome: "FAIL",
+      onFail: "BLOCK",
+      reason: "Doodhwala Dairy already got 2 messages in the last 48 hours.",
+    });
+    expect(rule(askSupplier, ctx({ order: null, supplierMessagesLast48h: null }), "CONTACT_FREQUENCY").outcome).toBe("FAIL");
+  });
+
+  it("escalates to the owner and applies only rules 3, 5 and 8", () => {
+    const c = ctx({ order: null, supplierMessagesLast48h: 0 });
+    expect(outcomes(askSupplier, c)).toEqual(["N/A", "N/A", "PASS", "N/A", "PASS", "N/A", "N/A", "FAIL", "N/A"]);
+    expect(judge(askSupplier, c, AT)).toMatchObject({ decision: "ESCALATE", headlineRule: "OWNER_APPROVAL" });
+  });
+
+  it("blocks a third supplier message in 48 hours even though the owner would have approved", () => {
+    const c = ctx({ order: null, supplierMessagesLast48h: 2 });
+    expect(judge(askSupplier, c, AT)).toMatchObject({ decision: "BLOCK", headlineRule: "CONTACT_FREQUENCY" });
   });
 });
 

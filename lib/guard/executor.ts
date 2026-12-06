@@ -188,7 +188,9 @@ export function createExecutor(db: PrismaClient) {
         orderId: p.params.dueId ?? p.params.payeeId,
         to: payee.name,
         subject: `Message to ${payee.name}`,
-        body: p.params.message,
+        // Send the text the owner saw and approved (draftText). Both propose paths set draftText and
+        // params.message to the same checked body; preferring draftText keeps display and send identical.
+        body: p.draftText ?? p.params.message,
         checkoutUrl: "",
         upiRequestId: null,
         simulated: true,

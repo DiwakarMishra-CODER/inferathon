@@ -423,6 +423,9 @@ export interface RecoveryPlanAction {
   orderId: string | null;
   dueId: string | null;
   simulated: boolean;
+  requestedOn?: IsoDate | null;
+  originalDueOn?: IsoDate | null;
+  payeeName?: string | null;
 }
 
 /** One candidate way to recover from a shortfall, with its effect on the 30-day forecast. */

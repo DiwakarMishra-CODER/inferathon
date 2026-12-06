@@ -497,11 +497,19 @@ README's "New for Infer-a-thon" list and, if the inbox agent handles it, a few c
    tool in `lib/ai/ask.ts` that moves that money and returns the new forecast from `previewAdjustments`
    (`lib/forecast`): the first short day and by how much. Moving money coming in may need a new `Adjustment` kind in
    `lib/forecast/engine.ts`. Code answers; the AI only explains.
-5. [ ] **Ask the supplier for more days.** When a short day is coming, draft a polite WhatsApp message, in the
+5. [x] **Ask the supplier for more days.** When a short day is coming, draft a polite WhatsApp message, in the
    supplier's language, asking to pay one bill a few days later: sized to the gap, mentioning how reliably the shop
    has paid them (counted by code from history). Draft it in `lib/ai` like `reminder.ts`, checked by `checks.ts`,
    with a template fallback; it goes to the simulated outbox. When the supplier's reply is forwarded ("theek hai, 12
    ko de dena"), the inbox agent already proposes moving the payment, and the short day turns green.
+   Done (Task 4, branch `person2/b5-b8`): `lib/ai/supplier.ts` drafts in English, Hinglish or Hindi (owner picks in
+   the recovery UI); code checks the amount, both dates with their months, the greeting and the request phrasing,
+   and rejects discounts, fees, guarantees, threats and any claim the supplier already agreed, else the template
+   is used. `proposeSupplierExtension` (`lib/recovery/index.ts`) fails fast on duplicates before drafting, the
+   planner's ASK_SUPPLIER date is carried on the plan action, and `POST /api/recovery/supplier-ask` submits to the
+   Margin Guard (always ESCALATE), so the owner approves the exact text in Approvals before the simulated outbox.
+   Not done: the draft does not mention how reliably the shop has paid the supplier, and live Gemini drafting is
+   unverified (no key in this environment; tests use mock model replies).
 6. [ ] **Supplier owes you: damaged goods and adjustments.** "10 litre doodh kharab tha", "next bill mein adjust kar
    denge": record what the supplier owes (₹4,000). When that supplier's next bill (photo or text) arrives, code checks
    the adjustment is on it (a minus line, or a total ₹4,000 lower than expected). If not: warn the owner and draft a
