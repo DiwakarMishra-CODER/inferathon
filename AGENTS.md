@@ -497,11 +497,23 @@ README's "New for Infer-a-thon" list and, if the inbox agent handles it, a few c
    tool in `lib/ai/ask.ts` that moves that money and returns the new forecast from `previewAdjustments`
    (`lib/forecast`): the first short day and by how much. Moving money coming in may need a new `Adjustment` kind in
    `lib/forecast/engine.ts`. Code answers; the AI only explains.
-5. [ ] **Ask the supplier for more days.** When a short day is coming, draft a polite WhatsApp message, in the
+5. [x] **Ask the supplier for more days.** When a short day is coming, draft a polite WhatsApp message, in the
    supplier's language, asking to pay one bill a few days later: sized to the gap, mentioning how reliably the shop
    has paid them (counted by code from history). Draft it in `lib/ai` like `reminder.ts`, checked by `checks.ts`,
    with a template fallback; it goes to the simulated outbox. When the supplier's reply is forwarded ("theek hai, 12
    ko de dena"), the inbox agent already proposes moving the payment, and the short day turns green.
+   Done (Task 4, branch `person2/b5-b8`): `lib/ai/supplier.ts` drafts in English, Hinglish or Hindi (owner picks in
+   the recovery UI); code checks the amount, both dates with their months, the greeting and the request phrasing,
+   and rejects discounts, fees, guarantees, threats and any claim the supplier already agreed, else the template
+   is used. `proposeSupplierExtension` (`lib/recovery/index.ts`) fails fast on duplicates before drafting, the
+   planner's ASK_SUPPLIER date is carried on the plan action, and `POST /api/recovery/supplier-ask` submits to the
+   Margin Guard (always ESCALATE), so the owner approves the exact text in Approvals before the simulated outbox.
+   Verified against a real database (Task 4 final): the milk bill works via its forecast-projected due (DETECTED
+   payees have no Due row); approval executes to the simulated outbox with the exact approved text and the due
+   date unmoved; a repeat before approval is refused. `OutboxMessage.orderId` is nullable since migration
+   `20261206120000_supplier_outbox_order_optional` (supplier messages have no order) - deploy it wherever the app
+   already runs. Not done: the draft does not mention how reliably the shop has paid the supplier, and live Gemini
+   drafting is unverified (no key in this environment; tests use mock model replies).
 6. [ ] **Supplier owes you: damaged goods and adjustments.** "10 litre doodh kharab tha", "next bill mein adjust kar
    denge": record what the supplier owes (₹4,000). When that supplier's next bill (photo or text) arrives, code checks
    the adjustment is on it (a minus line, or a total ₹4,000 lower than expected). If not: warn the owner and draft a
@@ -510,11 +522,22 @@ README's "New for Infer-a-thon" list and, if the inbox agent handles it, a few c
 7. [ ] **Supplier owes you: cashback and schemes.** "December scheme: 100 kg ghee before 15 Dec, 5% cashback": save
    the scheme's terms; code adds up that supplier's bills; once the shop qualifies, work out what's owed (₹2,100 on a
    ₹42,000 bill) and check it arrives (a credit note, or a lower bill). Same table as item 6.
-8. [ ] **Bolo: a voice button.** The owner holds a mic button and speaks in Hindi or Hinglish. SIE Whisper writes it
+8. [x] **Bolo: a voice button.** The owner holds a mic button and speaks in Hindi or Hinglish. SIE Whisper writes it
    down; SIE's sorting model decides whether it's a question (to Ask), news (to the inbox agent) or a request (a
    reminder or a moved payment: a proposal to the Guard). The answer shows on screen and is read out loud with the
    browser's own voice (`speechSynthesis`, `hi-IN`). Recording uses the browser's `MediaRecorder`: no new library.
    Speaking never moves money.
+   Done (Task 4, branch `person2/b5-b8`): hold-to-speak (plus a keyboard Start/Stop toggle and a typed fallback) in
+   `components/bolo/`, embedded in Ask; `POST /api/bolo/transcribe` reads the recording with the existing SIE
+   Whisper model (`lib/bolo/`), rate-limited per visitor and per IP; the transcript is shown editable, then
+   `POST /api/bolo` answers read-only through the existing Ask engine, with code-built owed answers, unknown-name
+   clarification, and a refusal for spoken commands (nothing is sent or moved from Bolo). Owed answers are net of
+   verified partial settlements (Promise Memory allocations on this branch): a ₹48,000 promise with ₹25,000
+   verified paid is reported as ₹23,000 pending, never ₹48,000 still owed. The answer is read aloud
+   with `speechSynthesis` (`hi-IN` only for Devanagari text; Roman Hinglish uses the default English voice).
+   Not done: there is no sorting-model routing to the inbox agent or to Guard proposals - every voice question goes
+   to Ask, and commands are refused with a pointer to the app screens. Live Whisper, a real microphone and a real
+   Hindi voice are unverified (no `SIE_API_KEY` here; tests mock the browser APIs and the two routes).
 9. [ ] **Privacy shield.** Before a message or question goes to Gemini, SIE's PII model (`superlinked/pii-redact`:
    test it on Hindi names first) hides phone numbers, UPI IDs and names; the answer puts them back. Show it in the
    work panel.

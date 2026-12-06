@@ -61,7 +61,7 @@ export function InboxList({ items, decide }: { items: InboxItem[]; decide?: Deci
             <p className="mt-2 text-[17px] leading-6 font-semibold text-ink">
               {ACTION_WORD[proposal.type]}: {proposal.target.label}
             </p>
-            {proposal.type === "HOLD_ORDER" && proposal.draftText ? <p className="mt-1 text-[15px] leading-6 text-ink">{proposal.draftText}</p> : null}
+            {(proposal.type === "HOLD_ORDER" || proposal.type === "ASK_SUPPLIER" || proposal.type === "SEND_REMINDER") && proposal.draftText ? <p className="mt-1 text-[15px] leading-6 text-ink">{proposal.draftText}</p> : null}
             <p className="mt-0.5 text-[15px] leading-6 text-ink-muted">
               {waiting ? "Waiting because: " : ""}
               {decision.headlineReason}

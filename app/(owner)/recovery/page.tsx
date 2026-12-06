@@ -4,6 +4,7 @@ import { planRecovery, findRecoveryCandidates } from "@/lib/recovery";
 import { getVisitorStoreId } from "@/lib/demo";
 import { formatCents, formatRupees } from "@/lib/shared/money";
 import { formatDay } from "@/lib/shared/dates";
+import { SupplierAsk } from "@/components/recovery/SupplierAsk";
 
 export const metadata: Metadata = { title: "Recovery plan" };
 
@@ -110,6 +111,18 @@ export default async function RecoveryPage() {
                         </ul>
                       </details>
                     ) : null}
+                    {o.actions
+                      .filter((a) => a.kind === "ASK_SUPPLIER" && a.payeeId && a.requestedOn)
+                      .map((a, i) => (
+                        <SupplierAsk
+                          key={i}
+                          payeeId={a.payeeId!}
+                          dueId={a.dueId ?? null}
+                          requestedOn={a.requestedOn!}
+                          payeeName={a.payeeName ?? undefined}
+                          amountCents={a.amountCents}
+                        />
+                      ))}
                   </li>
                 ))}
               </ol>

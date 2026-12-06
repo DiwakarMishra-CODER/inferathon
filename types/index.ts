@@ -423,6 +423,9 @@ export interface RecoveryPlanAction {
   orderId: string | null;
   dueId: string | null;
   simulated: boolean;
+  requestedOn?: IsoDate | null;
+  originalDueOn?: IsoDate | null;
+  payeeName?: string | null;
 }
 
 /** One candidate way to recover from a shortfall, with its effect on the 30-day forecast. */
@@ -464,12 +467,12 @@ export interface RecoveryPlan {
   noSafeSolution: boolean;
 }
 
-/** A reminder written to the simulated outbox after the Guard approves it. */
+/** A reminder written to the simulated outbox after the Guard approves it. orderId is null for supplier messages. */
 export interface OutboxMessage {
   id: string;
   storeId: StoreId;
   proposalId: string;
-  orderId: string;
+  orderId: string | null;
   to: string;
   subject: string;
   body: string;

@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { checkUpi } from "./context";
+import { describe, expect, it, vi } from "vitest";
+import type { ActionProposal } from "@/types";
+import { checkUpi, contextLoader } from "./context";
 import { withPaymentLink } from "./executor";
 
 describe("the UPI check behind rule 1", () => {
@@ -20,6 +21,37 @@ describe("the UPI check behind rule 1", () => {
         throw new Error("timeout");
       }),
     ).toEqual({ kind: "UNREACHABLE", upiRequestId: "SIM-UPI-A1" });
+  });
+});
+
+describe("the supplier message count behind rule 3", () => {
+  it("excludes the proposal being checked, so a second ask is not blocked by its own row at recheck", async () => {
+    const proposal = {
+      id: "prop_ask_2",
+      storeId: "st_test",
+      type: "ASK_SUPPLIER",
+      target: { kind: "PAYEE", id: "payee_doodh", label: "Doodhwala Dairy" },
+      amountCents: 60_000_00,
+      proposedBy: { kind: "AGENT", agent: "RECOVERY" },
+      idempotencyKey: "run_a:ASK_SUPPLIER:payee_doodh:2",
+      sequence: 2,
+      draftText: "Namaste Doodhwala Dairy, could we pay a few days later?",
+      params: { payeeId: "payee_doodh", dueId: "due_1", message: "Namaste Doodhwala Dairy, could we pay a few days later?" },
+      createdAt: "2026-12-03T10:00:00+05:30",
+      demoDate: "2026-12-03",
+    } as unknown as ActionProposal;
+    let seenWhere: unknown = null;
+    const db = {
+      proposal: {
+        count: vi.fn(async (args: { where: unknown }) => {
+          seenWhere = args.where;
+          return 1;
+        }),
+      },
+    };
+    const ctx = await contextLoader(db as never)(proposal);
+    expect(ctx.supplierMessagesLast48h).toBe(1);
+    expect(seenWhere).toMatchObject({ storeId: "st_test", id: { not: "prop_ask_2" }, targetId: "payee_doodh" });
   });
 });
 

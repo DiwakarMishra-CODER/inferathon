@@ -12,11 +12,13 @@ import { explainRegularPayment as explainPayee, explainRisk as explainRiskWith, 
 import { allowAiAnswer } from "./limit";
 import { getLanguageModel } from "./model";
 import { draftReminder as draft, type DraftInput } from "./reminder";
+import { draftSupplierExtension as draftSupplier, type SupplierExtensionInput } from "./supplier";
 
 /** The budgeted model itself: for the inbox accuracy test's plain-Gemini baseline (evals/inbox). */
 export { getLanguageModel, getModelId, isAiConfigured } from "./model";
 export { SUGGESTED_QUESTIONS, type AskData } from "./ask";
 export { reminderTemplate, type DraftInput } from "./reminder";
+export { supplierExtensionTemplate, supplierMessageProblem, type SupplierExtensionInput, type SupplierExtensionLanguage } from "./supplier";
 export { regularPaymentTemplate, riskTemplate, shortfallTemplate, type RiskFacts } from "./explain";
 
 async function liveData(storeId: StoreId): Promise<AskData> {
@@ -43,6 +45,11 @@ export async function answerQuestion(storeId: StoreId, question: string): Promis
 /** A drafted reminder (checked by code), or the template. Code inserts the UPI link at {payment_link}. */
 export async function draftReminder(input: DraftInput): Promise<ReminderDraft> {
   return draft(input, getLanguageModel());
+}
+
+/** A drafted supplier extension message (checked by code), or the template. It asks for more time; it moves no money and no due date. */
+export async function draftSupplierExtension(input: SupplierExtensionInput): Promise<ReminderDraft> {
+  return draftSupplier(input, getLanguageModel());
 }
 
 /** One line on why the first short day is short, shown under the headline. Null when nothing is short. */

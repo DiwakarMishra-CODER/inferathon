@@ -6,15 +6,37 @@
  * The search is a deterministic query. The message is drafted by lib/ai (checked by code, with a template fallback).
  */
 import { randomUUID } from "node:crypto";
-import type { ActionProposal, OutboxMessage, Receipt, RecoveryCandidate, StoreId } from "@/types";
+import type { ActionProposal, Cents, IsoDate, OutboxMessage, Receipt, RecoveryCandidate, StoreId } from "@/types";
 import { ensureStore } from "@/lib/demo";
+import { getDues } from "@/lib/forecast";
 import { submitProposal } from "@/lib/guard";
 import { atDemoDate, nowIso, realNow, today, todayForStore } from "@/lib/shared/clock";
+import { addDays } from "@/lib/shared/dates";
 import { getDb, isDatabaseConfigured } from "@/lib/shared/db";
 import { nextProposalKey } from "@/lib/shared/keys";
-import { draftReminder } from "@/lib/ai";
+import { draftReminder, draftSupplierExtension, supplierMessageProblem, type SupplierExtensionInput, type SupplierExtensionLanguage } from "@/lib/ai";
 
 const CONTACT_WINDOW_MS = 48 * 60 * 60 * 1000;
+
+/** A caller-fixable problem with a supplier ask (unknown supplier, no unpaid bill, bad date, duplicate). The route maps these to 400 with the plain message; anything else is a 503. */
+export class SupplierAskValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SupplierAskValidationError";
+  }
+}
+
+/** Drafts are model calls (or template work at least): at most 5 per shop in 10 minutes, in memory, checked before drafting. */
+const supplierAskDraftSeen = new Map<string, number[]>();
+
+export function allowSupplierAskDraft(storeId: StoreId, now = Date.now()): boolean {
+  const windowMs = 10 * 60 * 1000;
+  const times = (supplierAskDraftSeen.get(storeId) ?? []).filter((t) => now - t < windowMs);
+  const over = times.length >= 5;
+  if (!over) times.push(now);
+  supplierAskDraftSeen.set(storeId, times);
+  return !over;
+}
 
 /**
  * Unpaid orders that are due, and failed payments: unpaid first, newest first. An order whose due date is still ahead
@@ -78,31 +100,146 @@ export async function proposeReminder(storeId: StoreId, orderId: string): Promis
   };
 }
 
-/** An ASK_SUPPLIER proposal for one payee: asks for more time, without moving the due date. */
-export async function proposeAskSupplier(
+/** The bill a supplier ask is about, whether it is stored as a Due row or only projected by the forecast. */
+export interface SupplierDueCandidate {
+  id: string;
+  payeeId: string;
+  amountCents: Cents;
+  dueOn: IsoDate;
+  status: string;
+}
+
+/**
+ * Picks the bill for a supplier ask from a stored Due (preferred) or the forecast's projected dues. A DETECTED
+ * payee (the milk bill) has no Due row until the owner confirms it, but the planner still offers ASK_SUPPLIER for
+ * its projected due, so the ask must be able to use that code-computed amount and date. Pure, so it is unit-tested.
+ */
+export function pickSupplierDue(
+  stored: SupplierDueCandidate | null,
+  projected: readonly SupplierDueCandidate[],
+  payeeId: string,
+  dueId: string | null,
+): SupplierDueCandidate | null {
+  if (stored) return stored;
+  const candidates = projected
+    .filter((d) => d.payeeId === payeeId && d.status !== "PAID")
+    .sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+  return dueId ? (candidates.find((d) => d.id === dueId) ?? null) : (candidates[0] ?? null);
+}
+
+async function findSupplierDue(
   storeId: StoreId,
   payeeId: string,
-  dueId: string | null = null,
-  message?: string,
+  dueId: string | null,
+): Promise<SupplierDueCandidate | null> {
+  const db = getDb();
+  const stored = dueId
+    ? await db.due.findFirst({ where: { id: dueId, storeId, payeeId } })
+    : await db.due.findFirst({ where: { storeId, payeeId, status: { not: "PAID" } }, orderBy: { dueOn: "asc" } });
+  if (stored) return stored;
+  return pickSupplierDue(null, await getDues(storeId), payeeId, dueId);
+}
+
+/**
+ * An ASK_SUPPLIER proposal for one payee, with a checked message asking for more time. The message is drafted by
+ * lib/ai (with a template fallback) or supplied by the owner (revalidated here, fail closed), the amount and both
+ * dates come from the bill itself, and the proposal is only returned: the caller submits it to the Margin Guard.
+ * Nothing here moves the due date; the Guard's executor only puts the message in the simulated outbox.
+ */
+export async function proposeSupplierExtension(
+  storeId: StoreId,
+  args: { payeeId: string; dueId?: string | null; requestedOn: IsoDate; language?: SupplierExtensionLanguage; editedMessage?: string },
 ): Promise<ActionProposal> {
   const db = getDb();
-  const payee = await db.payee.findFirst({ where: { id: payeeId, storeId } });
-  if (!payee) throw new Error(`Payee ${payeeId} isn't in store ${storeId}.`);
-  const due = dueId ? await db.due.findFirst({ where: { id: dueId, storeId } }) : null;
-  const amountCents = due?.amountCents ?? payee.typicalAmountCents;
+  const payee = await db.payee.findFirst({ where: { id: args.payeeId, storeId }, include: { store: { select: { name: true } } } });
+  if (!payee) throw new SupplierAskValidationError("That supplier isn't in this shop.");
+  const due = await findSupplierDue(storeId, payee.id, args.dueId ?? null);
+  if (!due) throw new SupplierAskValidationError(`${payee.name} has no unpaid bill to ask about.`);
+  if (args.requestedOn <= due.dueOn) throw new SupplierAskValidationError("The requested date is not after the due date.");
+  const input: SupplierExtensionInput = {
+    shopName: payee.store.name,
+    supplierName: payee.name,
+    amountCents: due.amountCents,
+    originalDueOn: due.dueOn,
+    requestedOn: args.requestedOn,
+    language: args.language,
+  };
+  // The idempotency key is fixed before drafting, so an exact repeat (same shop, supplier and sequence) is
+  // refused here - before any model spend - instead of only at Guard submit. The Guard's duplicate rule and
+  // the unique key remain the backstop for two truly simultaneous calls.
   const { idempotencyKey, sequence } = await nextProposalKey(storeId, "ASK_SUPPLIER", payee.id);
-  const body = message ?? `Namaste ${payee.name}, could we pay a few days later? Thank you.`;
+  const existing = await db.proposal.findFirst({ where: { storeId, idempotencyKey } });
+  if (existing) throw new SupplierAskValidationError("This exact request was already asked for. Open Approvals to see it.");
+  let body: string;
+  if (args.editedMessage !== undefined) {
+    const problem = supplierMessageProblem(args.editedMessage, input);
+    if (problem) throw new SupplierAskValidationError(`That message cannot be sent: ${problem}.`);
+    body = args.editedMessage;
+  } else {
+    body = (await draftSupplierExtension(input)).body;
+  }
   return {
     id: `prop_${randomUUID()}`,
     storeId,
     type: "ASK_SUPPLIER",
     target: { kind: "PAYEE", id: payee.id, label: payee.name },
-    amountCents,
+    amountCents: due.amountCents,
     proposedBy: { kind: "AGENT", agent: "RECOVERY" },
     idempotencyKey,
     sequence,
     draftText: body,
-    params: { payeeId: payee.id, dueId, message: body },
+    params: { payeeId: payee.id, dueId: due.id, message: body },
+    createdAt: nowIso(),
+    demoDate: await today(storeId),
+  };
+}
+
+/**
+ * An ASK_SUPPLIER proposal for one payee: asks for more time, without moving the due date. Without a message it
+ * delegates to `proposeSupplierExtension` (checked AI draft or template) and needs the plan's requested date -
+ * no date is invented here. With a message supplied, the message is validated against the bill's own amount and
+ * dates before anything is proposed (fail closed), and the bill must belong to this payee in this store.
+ * When no requested date accompanies a supplied message, the validation reference date is two days after the
+ * bill's due date, so callers with a real plan date should pass `requestedOn`.
+ */
+export async function proposeAskSupplier(
+  storeId: StoreId,
+  payeeId: string,
+  dueId: string | null = null,
+  message?: string,
+  requestedOn?: IsoDate,
+): Promise<ActionProposal> {
+  if (message === undefined) {
+    if (!requestedOn) throw new SupplierAskValidationError("Tell us which later date to ask for.");
+    return proposeSupplierExtension(storeId, { payeeId, dueId, requestedOn });
+  }
+  const db = getDb();
+  const payee = await db.payee.findFirst({ where: { id: payeeId, storeId }, include: { store: { select: { name: true } } } });
+  if (!payee) throw new SupplierAskValidationError("That supplier isn't in this shop.");
+  const due = await findSupplierDue(storeId, payee.id, dueId);
+  if (!due) throw new SupplierAskValidationError(`${payee.name} has no unpaid bill to ask about.`);
+  const requested = requestedOn ?? addDays(due.dueOn, 2);
+  if (requested <= due.dueOn) throw new SupplierAskValidationError("The requested date is not after the due date.");
+  const problem = supplierMessageProblem(message, {
+    shopName: payee.store.name,
+    supplierName: payee.name,
+    amountCents: due.amountCents,
+    originalDueOn: due.dueOn,
+    requestedOn: requested,
+  });
+  if (problem) throw new SupplierAskValidationError(`That message cannot be sent: ${problem}.`);
+  const { idempotencyKey, sequence } = await nextProposalKey(storeId, "ASK_SUPPLIER", payee.id);
+  return {
+    id: `prop_${randomUUID()}`,
+    storeId,
+    type: "ASK_SUPPLIER",
+    target: { kind: "PAYEE", id: payee.id, label: payee.name },
+    amountCents: due.amountCents,
+    proposedBy: { kind: "AGENT", agent: "RECOVERY" },
+    idempotencyKey,
+    sequence,
+    draftText: message,
+    params: { payeeId: payee.id, dueId: due.id, message },
     createdAt: nowIso(),
     demoDate: await today(storeId),
   };

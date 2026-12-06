@@ -358,9 +358,11 @@ export function DecisionsViews({
                       </span>
                     )}
 
-                    <div className="shrink-0">
-                      <FollowUp orderId={m.orderId} send={sendFollowUp} />
-                    </div>
+                    {m.orderId ? (
+                      <div className="shrink-0">
+                        <FollowUp orderId={m.orderId} send={sendFollowUp} />
+                      </div>
+                    ) : null}
                   </div>
                 </div>
               ))}

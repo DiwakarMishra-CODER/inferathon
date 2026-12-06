@@ -5,6 +5,7 @@ import type { ChatAnswer } from "@/types";
 import { formatDay } from "@/lib/shared/dates";
 import { formatRupees } from "@/lib/shared/money";
 import { Button } from "@/components/ui/Button";
+import { BoloPanel } from "@/components/bolo/BoloPanel";
 
 type Status = { kind: "idle" } | { kind: "asking"; question: string } | { kind: "error"; message: string };
 
@@ -38,6 +39,8 @@ export function AskPanel({ suggestions }: { suggestions: readonly string[] }) {
 
   return (
     <div className="space-y-6">
+      <BoloPanel />
+
       <form
         className="flex flex-col gap-2 sm:flex-row"
         onSubmit={(e) => {
