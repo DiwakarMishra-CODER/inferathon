@@ -74,8 +74,8 @@ describe("the practice set", () => {
   const root = path.resolve(__dirname, "../..");
   const set = testSetSchema.parse(JSON.parse(readFileSync(path.join(__dirname, "practice.json"), "utf8")));
 
-  it("has 40 messages, each with a file that exists", () => {
-    expect(set.cases).toHaveLength(40);
+  it("has 41 messages, each with a file that exists", () => {
+    expect(set.cases).toHaveLength(41);
     for (const c of set.cases) for (const file of [c.image, c.audio]) if (file) expect(existsSync(path.join(root, file)), file).toBe(true);
   });
 

@@ -106,3 +106,13 @@ describe("keeping a WhatsApp order (B1)", () => {
     expect(checkKeep({ ...order(), details: { lines: [] } }, ctx)).toEqual({ ok: false, reason: "The order isn't complete, so nothing was changed. Forward it again." });
   });
 });
+
+describe("keeping a supplier's money off the next bill (B6)", () => {
+  const credit = change({ kind: "ADD_CREDIT", amountCents: 4_000_00, date: "2026-12-10", fromDate: null, fromAmountCents: null, details: { reason: "10 litre doodh kharab nikla tha" } });
+
+  it("keeps it for a supplier on record, and refuses without a reason or for a supplier who isn't there", () => {
+    expect(checkKeep(credit, ctx)).toEqual({ ok: true, summary: "Doodhwala Dairy owes you ₹4,000 off the next bill. tmrw checks the bill when it comes." });
+    expect(checkKeep({ ...credit, details: {} }, ctx).ok).toBe(false);
+    expect(checkKeep({ ...credit, payeeId: "gone" }, ctx).ok).toBe(false);
+  });
+});

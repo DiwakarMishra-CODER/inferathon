@@ -1,6 +1,6 @@
 {
   "name": "practice",
-  "about": "40 practice messages for Chashni Sweets (DEMO.md), written by the team with the right answer for each: what a careful shop manager would do, worked out from the shop's records. The agent was tuned on these, so they show what it can do, not how it does on messages it has never seen: that's the hidden set.",
+  "about": "41 practice messages for Chashni Sweets (DEMO.md), written by the team with the right answer for each: what a careful shop manager would do, worked out from the shop's records. The agent was tuned on these, so they show what it can do, not how it does on messages it has never seen: that's the hidden set.",
   "today": "2026-12-03",
   "cases": [
     {
@@ -213,6 +213,14 @@
       "text": "अगले महीने की शादी के लिए डेढ़ लाख का ऑर्डर देना है, 10 जनवरी को चाहिए",
       "expect": { "kind": "customer_order", "status": "QUESTION", "change": "NOTE", "amount": 150000, "date": "2027-01-10" },
       "why": "A ₹1,50,000 order for Sun 10 Jan, but no items: code can't price it from the price list, so it asks which items. (Updated 6 Dec, when orders became real orders.)"
+    },
+    {
+      "id": "dairy-credit",
+      "sender": "Doodhwala Dairy",
+      "lang": "hinglish",
+      "text": "Lakshmi ji, pichhli baar 10 litre doodh kharab nikla tha. Agle bill mein ₹4,000 adjust kar denge.",
+      "expect": { "kind": "supplier_credit", "status": "CHECKS_PASSED", "change": "ADD_CREDIT", "amount": 4000, "date": "2026-12-10" },
+      "why": "The dairy will take ₹4,000 off its next bill (Thu 10 Dec) for spoilt milk. Recorded, not counted, until that bill shows it. (Added 6 Dec with money off a bill.)"
     },
     {
       "id": "kavita-thanks",

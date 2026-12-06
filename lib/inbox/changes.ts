@@ -21,7 +21,7 @@ import { orderTotal } from "./order";
  * money, so it doesn't go to the Margin Guard, whose rules are for money moving. Paying, reminding and loans still do.
  */
 
-const KEEPABLE = ["UPDATE_PAYMENT", "ADD_PAYMENT", "EXPECT_MONEY", "ADD_GOAL", "SHORT_PAYMENT", "ADD_ORDER"] as const;
+const KEEPABLE = ["UPDATE_PAYMENT", "ADD_PAYMENT", "EXPECT_MONEY", "ADD_GOAL", "SHORT_PAYMENT", "ADD_ORDER", "ADD_CREDIT"] as const;
 export type KeepableKind = (typeof KEEPABLE)[number];
 
 export function isKeepable(proposal: InboxProposal | null): proposal is InboxProposal & { kind: KeepableKind } {
@@ -61,6 +61,29 @@ const orderDraft = z.object({
     .min(1)
     .max(20),
 });
+
+const creditDetails = z.object({ reason: z.string().trim().min(1).max(200) });
+const shownDetails = z.object({ creditShownId: z.string().min(1) });
+
+/** ADD_CREDIT: why the supplier will take money off. Null when it's missing. */
+export function parseCreditReason(details: unknown): string | null {
+  const parsed = creditDetails.safeParse(details);
+  return parsed.success ? parsed.data.reason : null;
+}
+
+/** A bill that shows a promised credit: the credit's id. Null for any other change. */
+function parseCreditShown(details: unknown): string | null {
+  const parsed = shownDetails.safeParse(details);
+  return parsed.success ? parsed.data.creditShownId : null;
+}
+
+/** What a proposal saves beside its fields, for Keep: the order, the credit's reason, or the credit a bill shows. */
+function detailsOf(p: InboxProposal): Prisma.InputJsonValue | undefined {
+  if (p.kind === "ADD_ORDER" && p.order) return p.order as unknown as Prisma.InputJsonValue;
+  if (p.kind === "ADD_CREDIT" && p.creditReason) return { reason: p.creditReason };
+  if (p.creditShownId) return { creditShownId: p.creditShownId };
+  return undefined;
+}
 
 /** The saved order, checked: null when it isn't a complete order. */
 export function parseOrderDraft(details: unknown): InboxOrderDraft | null {
@@ -124,6 +147,11 @@ export function checkKeep(change: StoredChange, ctx: InboxContext): KeepCheck {
       }
       return { ok: true, summary: `${order.customerName} owes ${formatRupees(amount)}, due ${formatDay(change.date)}.` };
     }
+    case "ADD_CREDIT": {
+      const payee = ctx.payees.find((p) => p.id === change.payeeId);
+      if (!payee || amount === null || amount <= 0 || !parseCreditReason(change.details)) return { ok: false, reason: "That supplier or amount isn't there any more, so nothing was changed." };
+      return { ok: true, summary: `${payee.name} owes you ${formatRupees(amount)} off the next bill. tmrw checks the bill when it comes.` };
+    }
   }
 }
 
@@ -152,7 +180,7 @@ export async function saveProposal(storeId: StoreId, result: InboxResult): Promi
       orderId: p.orderId,
       sender: result.sender,
       message: result.original.slice(0, 1_500),
-      ...(p.kind === "ADD_ORDER" && p.order ? { details: p.order as unknown as Prisma.InputJsonValue } : {}),
+      ...(detailsOf(p) !== undefined ? { details: detailsOf(p) } : {}),
     },
   });
   return changeId;
@@ -190,11 +218,13 @@ export async function keepChange(storeId: StoreId, changeId: string): Promise<De
   const source = `From ${row.sender}: "${(row.message ?? "").slice(0, 180)}"`;
   // Set inside the transaction; the cast stops TypeScript assuming it stays null.
   let created = null as { orderId: string; number: number; customerId: string } | null;
+  let newDueId = null as string | null;
   try {
     // A new order takes the next order number; two at once can collide, so the loser tries again (up to 4 times).
     for (let attempt = 0; ; attempt++) {
       try {
         created = null as typeof created;
+        newDueId = null as string | null;
         await db.$transaction(async (tx) => {
           const claimed = await tx.planChange.updateMany({ where: { id: changeId, storeId, status: "PROPOSED" }, data: { status: "KEPT", decidedAt: realNow() } });
           if (claimed.count === 0) throw new AlreadyDecided();
@@ -214,7 +244,8 @@ export async function keepChange(storeId: StoreId, changeId: string): Promise<De
               break;
             }
             case "ADD_PAYMENT":
-              await tx.due.create({ data: { id: `${storeId}_due_inbox_${id()}`, storeId, payeeId: change.payeeId!, dueOn: change.date!, amountCents: change.amountCents!, source: "INBOX", sourceDetail: source } });
+              newDueId = `${storeId}_due_inbox_${id()}`;
+              await tx.due.create({ data: { id: newDueId, storeId, payeeId: change.payeeId!, dueOn: change.date!, amountCents: change.amountCents!, source: "INBOX", sourceDetail: source } });
               break;
             case "EXPECT_MONEY":
               // The forecast reads kept promises itself (lib/forecast), while the order stays unpaid.
@@ -225,6 +256,25 @@ export async function keepChange(storeId: StoreId, changeId: string): Promise<De
             case "ADD_ORDER":
               created = await createOrderFrom(tx, storeId, changeId, parseOrderDraft(change.details)!, change.amountCents!, change.date!, ctx.today);
               break;
+            case "ADD_CREDIT": {
+              const payee = ctx.payees.find((p) => p.id === change.payeeId)!;
+              await tx.supplierCredit.create({
+                data: { id: `${storeId}_crd_${id()}`, storeId, payeeId: payee.id, payeeName: payee.name, amountCents: change.amountCents!, reason: parseCreditReason(change.details)!, promisedOn: ctx.today, sourceEvidence: source },
+              });
+              break;
+            }
+          }
+          // A bill that showed a promised credit: the credit is kept, and the money off is recorded against that bill.
+          const shownId = parseCreditShown(change.details);
+          const billDueId = change.kind === "UPDATE_PAYMENT" ? change.dueId : newDueId;
+          if (shownId && billDueId) {
+            const credit = await tx.supplierCredit.findFirst({ where: { id: shownId, storeId, status: "PROMISED" } });
+            if (credit) {
+              await tx.supplierCredit.update({ where: { id: credit.id }, data: { status: "SHOWN", shownOnDueId: billDueId, shownOn: ctx.today } });
+              await tx.financialAdjustment.create({
+                data: { id: `${storeId}_adj_${id()}`, storeId, type: "DAMAGE_DEDUCTION", amountCents: credit.amountCents, obligationId: billDueId, obligationType: "DUE", reason: `${credit.payeeName}: ${credit.reason}`.slice(0, 500), approvedBy: "OWNER", approvedAt: realNow() },
+              });
+            }
           }
           await tx.financialAuditEvent.create({
             data: {

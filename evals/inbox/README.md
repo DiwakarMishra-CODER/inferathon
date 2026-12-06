@@ -15,8 +15,8 @@ npm run accuracy -- --rescore             # no models: score the saved answers a
 ```
 
 It needs `SIE_API_KEY` (and, for the baseline, `AI_MODEL` and `GOOGLE_GENERATIVE_AI_API_KEY`) in `.env`. It reads
-only those keys, never the database: it runs on the demo shop, in memory, on Thu 3 Dec 2026. 40 messages cost about
-$0.02 of SIE credit and 40 Gemini requests (spaced out to stay inside the free limits, so about 8 minutes). Run it
+only those keys, never the database: it runs on the demo shop, in memory, on Thu 3 Dec 2026. 41 messages cost about
+$0.02 of SIE credit and 41 Gemini requests (spaced out to stay inside the free limits, so about 8 minutes). Run it
 once per change, not in a loop.
 
 ## What's scored
@@ -39,7 +39,7 @@ reaching the month, an unpaid order treated as paid, a bill dropped as nothing t
 
 ## The sets
 
-- `practice.json`: 40 messages written by the team (26 Hinglish, 5 Hindi, 9 English; 35 texts, 4 photos, 1 voice
+- `practice.json`: 41 messages written by the team (27 Hinglish, 5 Hindi, 9 English; 36 texts, 4 photos, 1 voice
   note). The agent was tuned on these, so they show what it can do.
 - `hidden.json`: 20 messages written by someone who didn't build the agent, scored once, so the result says how it
   does on messages it has never seen. Kept out of the repo until it has been scored (`.gitignore`: `hidden.json` and

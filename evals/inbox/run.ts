@@ -9,7 +9,7 @@
  *   npm run accuracy -- --rescore             no models: score the saved answers again (after fixing an answer)
  *
  * Runs on the demo shop in memory, never a database. Reads only the SIE and Gemini keys from .env. Costs about
- * $0.02 of SIE credit and 40 Gemini requests for 40 messages: run it once per change, not in a loop.
+ * $0.02 of SIE credit and 41 Gemini requests for 41 messages: run it once per change, not in a loop.
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";

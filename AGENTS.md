@@ -127,7 +127,7 @@ big plan this month. Everything else comes from history.
    money still does. Bill photos: the bill's own total line, checked to add up, the "due by" line for the day.
    Payment screenshots: paid to the shop's own UPI ID, and the UTR found in the UPI records, or a warning not to hand
    over goods. A kept promise is named on Overview ("Counting on a promise"). Accuracy: `npm run accuracy` runs the agent and
-   plain Gemini on messages with known right answers and scores both (`evals/inbox`, README there): 40 practice
+   plain Gemini on messages with known right answers and scores both (`evals/inbox`, README there): 41 practice
    messages, and a hidden set written by someone who didn't build the agent, scored once.
 4. **Requests inbox.** Staff and suppliers' requests (in their own words) are grouped ("3 requests about the
    kadhai"), then code checks money and timing. The owner taps Add and it goes into Want to do.

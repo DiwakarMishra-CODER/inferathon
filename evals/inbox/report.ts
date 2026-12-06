@@ -46,6 +46,7 @@ const CHANGE_WORDS: Record<NonNullable<Answer["change"]>, string> = {
   ADD_GOAL: "Want to do",
   SHORT_PAYMENT: "short payment",
   ADD_ORDER: "new order",
+  ADD_CREDIT: "money off a bill",
   NOTE: "note",
 };
 
@@ -56,6 +57,7 @@ const KIND_NAMES: Record<InboxKind, string> = {
   customer_order: "order",
   staff_request: "staff request",
   price_change: "price change",
+  supplier_credit: "money off a bill",
   nothing_to_do: "nothing",
 };
 

@@ -56,6 +56,7 @@ export const KINDS: Record<InboxKind, string> = {
   customer_order: "a customer placing an order for goods",
   staff_request: "staff asking the owner for something the shop needs",
   price_change: "a supplier saying a price will change",
+  supplier_credit: "a supplier agreeing to take money off the next bill, for spoilt or short goods",
   nothing_to_do: "greetings, wishes or news with nothing to do",
 };
 
@@ -64,9 +65,9 @@ export const KINDS: Record<InboxKind, string> = {
  * order. Staff do pass on a supplier's bill ("dairy wale bol rahe the..."): the agent then asks the owner to check it.
  */
 export const KINDS_BY_SENDER: Record<InboxContact["kind"], readonly InboxKind[]> = {
-  SUPPLIER: ["supplier_bill", "price_change", "nothing_to_do"],
+  SUPPLIER: ["supplier_bill", "price_change", "supplier_credit", "nothing_to_do"],
   CUSTOMER: ["payment_promise", "payment_made", "customer_order", "nothing_to_do"],
-  STAFF: ["staff_request", "supplier_bill", "nothing_to_do"],
+  STAFF: ["staff_request", "supplier_bill", "supplier_credit", "nothing_to_do"],
   UNKNOWN: Object.keys(KINDS) as InboxKind[],
 };
 
@@ -77,6 +78,7 @@ export const KIND_WORDS: Record<InboxKind, string> = {
   customer_order: "a customer's order",
   staff_request: "a staff request",
   price_change: "a price change",
+  supplier_credit: "money off the next bill",
   nothing_to_do: "nothing to do",
 };
 
@@ -118,6 +120,13 @@ export const ITEM_WORDS: Record<string, readonly string[]> = {
   "CS-GIFT": ["festive gift box", "gift box", "gift boxes", "giftbox", "gift dabba", "गिफ्ट बॉक्स"],
   "CS-WEDD": ["wedding mithai", "shaadi ki mithai", "shaadi wali mithai", "shadi ki mithai", "shaadi mithai", "शादी की मिठाई"],
 };
+
+/**
+ * A line on a supplier's bill that takes money off: "Less: damaged milk 4,000", "Adjustment (10 L kharab) -4,000",
+ * "कटौती ₹4,000". Code looks for one of these words on the same line as the promised amount.
+ */
+export const CREDIT_LINE =
+  /\b(?:less|minus|adjust(?:ed|ment)?|credit(?:ed)?|deduct(?:ed|ion)?|discount|return(?:ed)?|kharab|damage[sd]?|spoilt|spoiled|kam|kata|kaata|katauti|ghata(?:ya)?)\b|(?:^|\s)[-−–]\s*(?:₹|rs\.?\s*)?\d|घटा|कम|कटौती|एडजस्ट|ख़राब|खराब/i;
 
 /** Words that show a message is Hinglish, not English, and needs the tidy step. */
 export const HINGLISH = /\b(?:hai|hain|ho|ka|ki|ke|ko|kal|aaj|parso|bhej|bhejna|dena|denge|kar|karna|karenge|ji|bhai|bhaiya|didi|nahi|nahin|haan|chahiye|lagega|lagegi|hazaa?r|rupaye|wala|wali|tareek|tarikh|paisa|paise|baad|abhi|thoda|pakka|diya|gaya|gayi|raha|rahi|toot|nayi|naya|sath|saath|lakh)\b/i;

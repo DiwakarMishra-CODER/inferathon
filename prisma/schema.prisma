@@ -64,6 +64,7 @@ model Store {
   messageEmbeddings       MessageEmbedding[]
   monitorRuns             MonitorRun[]
   recoveryActions         RecoveryAction[]
+  supplierCredits         SupplierCredit[]
   @@index([lastSeenAt])
 }
 
@@ -783,6 +784,7 @@ enum PlanChangeKind {
   EXPECT_MONEY
   SHORT_PAYMENT
   ADD_ORDER
+  ADD_CREDIT
 }
 
 enum PlanChangeStatus {
@@ -917,4 +919,35 @@ model MessageEmbedding {
   @@index([storeId])
   @@index([storeId, sourceKind])
   @@index([storeId, sourceId])
+}
+
+/// A supplier's promise to take money off their next bill ("10 litre doodh kharab tha, next bill mein adjust kar
+/// denge"). Kept apart from Promise on purpose: the forecast counts promises as money coming in, and a credit isn't.
+/// The month keeps planning the full bill until the bill itself shows the credit.
+model SupplierCredit {
+  id             String               @id
+  storeId        String
+  payeeId        String
+  payeeName      String
+  amountCents    Int
+  /// Why, in the supplier's words: "10 litre doodh kharab tha".
+  reason         String
+  /// The day the owner kept it ('YYYY-MM-DD').
+  promisedOn     String
+  status         SupplierCreditStatus @default(PROMISED)
+  /// The payment (Due) whose bill showed it, and the day it was checked.
+  shownOnDueId   String?
+  shownOn        String?
+  sourceEvidence String?
+  createdAt      DateTime             @default(now())
+  updatedAt      DateTime             @updatedAt
+  store          Store                @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, payeeId, status])
+}
+
+enum SupplierCreditStatus {
+  PROMISED
+  SHOWN
+  CANCELLED
 }

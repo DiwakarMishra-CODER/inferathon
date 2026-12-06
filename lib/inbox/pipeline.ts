@@ -9,6 +9,7 @@ import { billAddsUp, billTotal, dueLine, plainLines, upiIdsIn, utrIn, withoutIte
 import { amountOf, amountsIn, normalizeDigits, replacedAmount, type FoundAmount } from "./numbers";
 import { orderTotal, pricedLines, quantitiesInMessage, readOrder } from "./order";
 import { describeSender, findNamedContact, matchContact } from "./people";
+import { creditOnBill } from "./credits";
 import { decideLink, describeOrder, scoreWords } from "./link";
 import { AIMED_AT_AGENT, FIELDS, HINGLISH, KIND_WORDS, KINDS, KINDS_BY_SENDER, LINK_INSTRUCTION, MODELS, SORT_QUESTION, THRESHOLDS, TIDY_SYSTEM } from "./rules";
 
@@ -342,6 +343,37 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
     say(impactWords(impact));
   };
 
+  /**
+   * A bill from a supplier who promised money off it: code checks the bill's own lines for the promised amount. A lower
+   * total with no line saying why proves nothing (fewer goods would do that too), so the agent asks.
+   */
+  const checkCredit = (supplier: InboxContact) => {
+    const credit = ctx.supplierCredits.find((c) => c.payeeId === supplier.id);
+    if (!credit || !amount) return;
+    const checking = Date.now();
+    const planned = proposal?.kind === "UPDATE_PAYMENT" ? (proposal.fromAmountCents ?? null) : proposal?.kind === "NOTE" && matchesExisting ? proposal.amountCents : null;
+    const verdict = creditOnBill(original, credit.amountCents, amount.cents, planned);
+    const promised = `${credit.payeeName} promised ${formatRupees(credit.amountCents)} off ("${clip(credit.reason, 60)}", ${formatDay(credit.promisedOn)})`;
+    const add = (text: string) => {
+      if (proposal) proposal = { ...proposal, detail: `${proposal.detail} ${text}` };
+    };
+    let words: string;
+    if (verdict.kind === "shown") {
+      words = `Shows the ${formatRupees(credit.amountCents)} off they promised: "${clip(verdict.line, 80)}".`;
+      add(words);
+      if (proposal && (proposal.kind === "UPDATE_PAYMENT" || proposal.kind === "ADD_PAYMENT")) proposal = { ...proposal, creditShownId: credit.id };
+    } else if (verdict.kind === "lower") {
+      questions.push(`This bill is ${formatRupees(verdict.byCents)} less than planned, but no line says why. ${promised}: is that it, or fewer goods this time?`);
+      words = `${promised}. This bill is lower, but no line says why.`;
+      add(words);
+    } else {
+      questions.push(`${promised}. This bill doesn't show it: ask them to take it off before you pay.`);
+      words = `${promised}. This bill doesn't show it.`;
+      add(words);
+    }
+    byCode("check", "Checked the money off they promised", checking, words, verdict.kind === "shown");
+  };
+
   switch (kind) {
     case "supplier_bill": {
       // Staff pass on a supplier's bill: find the supplier the message names, and ask the owner to check with them.
@@ -353,6 +385,7 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
       }
       if (supplier.id !== from.id) questions.push(`${from.name} passed this on. Check with ${supplier.name} before you change the payment.`);
       await billChange(supplier);
+      checkCredit(supplier);
       break;
     }
 
@@ -562,6 +595,44 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
       break;
     }
 
+    case "supplier_credit": {
+      // "10 litre doodh kharab tha, next bill mein 4000 adjust kar denge": the supplier will take money off a bill.
+      const supplier = from.kind === "SUPPLIER" ? from : from.kind === "STAFF" ? findNamedContact(`${original}\n${english ?? ""}`, ctx.contacts, "SUPPLIER") : null;
+      if (!supplier) {
+        questions.push("Which supplier will take it off their bill?");
+        say("The sender isn't one of your suppliers.", false);
+        break;
+      }
+      if (supplier.id !== from.id) questions.push(`${from.name} passed this on. Check with ${supplier.name} before you count on it.`);
+      if (!amount) {
+        questions.push(`How much will ${supplier.name} take off the next bill?`);
+        say("No amount, so there's nothing to keep yet.", false);
+        break;
+      }
+      const next = ctx.dues.filter((d) => d.payeeId === supplier.id && d.status !== "PAID").sort((a, b) => a.dueOn.localeCompare(b.dueOn))[0] ?? null;
+      const span = (fields.reason ?? fields.what)?.trim();
+      const reason = clip(span && `${original}\n${english ?? ""}`.toLowerCase().includes(span.toLowerCase()) ? span : original, 120);
+      proposal = {
+        kind: "ADD_CREDIT",
+        title: `${supplier.name} owes you ${formatRupees(amount.cents)} off the next bill`,
+        detail: `For: "${reason}".${next ? ` Their next bill is planned for ${formatDay(next.dueOn)} (${formatRupees(next.amountCents)}).` : ""} When it comes, tmrw checks the bill shows the ${formatRupees(amount.cents)} off; until then your month still plans the full bill.`,
+        label: supplier.name,
+        amountCents: amount.cents,
+        date: next?.dueOn ?? null,
+        payeeId: supplier.id,
+        dueId: next?.id ?? null,
+        orderId: null,
+        creditReason: reason,
+      };
+      if (next) {
+        const shown = await impactOf([{ kind: "SET_DUE_AMOUNT", dueId: next.id, amountCents: Math.max(0, next.amountCents - amount.cents) }], next.dueOn);
+        say(`Not counted until the bill shows it. If it does: ${impactWords(shown)}`);
+      } else {
+        say("Not counted until a bill shows it.");
+      }
+      break;
+    }
+
     case "staff_request": {
       const what = fields.what ?? "what they asked for";
       if (!amount) {
@@ -600,6 +671,7 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
       // "From this Saturday, 9,600 instead of 9,000": a new amount, so the next payment changes.
       if (!pct && amount && from.kind === "SUPPLIER") {
         await billChange(from);
+        checkCredit(from);
         break;
       }
       if (!pct) questions.push(`By how much will ${from.name}'s prices change? The message doesn't say.`);

@@ -229,6 +229,42 @@ describe("staff, suppliers and greetings", () => {
   });
 });
 
+describe("a supplier's money off the next bill (B6)", () => {
+  const credit = { english: "Lakshmi ji, last time 10 litres of milk turned out spoilt. We will adjust Rs 4,000 in the next bill.", kinds: spread(["supplier_credit", 0.7], ["supplier_bill", 0.15]), fields: { amount: "₹4,000", reason: "10 litre doodh kharab nikla tha" } }; // STAND-IN
+  const milkPayee = ctx.dues.find((d) => d.payeeName === "Doodhwala Dairy")!.payeeId;
+  const promised = { ...ctx, supplierCredits: [{ id: "crd_1", payeeId: milkPayee, payeeName: "Doodhwala Dairy", amountCents: 4_000_00, reason: "10 litre doodh kharab nikla tha", promisedOn: "2026-12-03" }] };
+  const bill = (english: string, amount: string) => stand({ english, kinds: spread(["supplier_bill", 0.8], ["price_change", 0.05]), fields: { amount, when: "Thursday" } }).sie; // STAND-IN
+
+  it("records the dairy's promise without counting it, and says what it would change", async () => {
+    const r = await readMessage({ sender: "Doodhwala Dairy", text: "Lakshmi ji, pichhli baar 10 litre doodh kharab nikla tha. Agle bill mein ₹4,000 adjust kar denge." }, stand(credit).sie, ctx);
+    expect(r).toMatchObject({
+      status: "CHECKS_PASSED",
+      kind: "supplier_credit",
+      impact: null,
+      proposal: { kind: "ADD_CREDIT", title: "Doodhwala Dairy owes you ₹4,000 off the next bill", amountCents: 4_000_00, date: "2026-12-10", creditReason: "10 litre doodh kharab nikla tha" },
+    });
+    expect(r.proposal!.detail).toBe('For: "10 litre doodh kharab nikla tha". Their next bill is planned for Thu 10 Dec (₹60,000). When it comes, tmrw checks the bill shows the ₹4,000 off; until then your month still plans the full bill.');
+    expect(r.trace.at(-1)!.detail).toBe("Not counted until the bill shows it. If it does: Thu 10 Dec ends at ₹47,000 instead of ₹43,000: ₹7,000 short becomes ₹3,000 short.");
+  });
+
+  it("keeps the credit when the next bill shows it on a line", async () => {
+    const r = await readMessage({ sender: "Doodhwala Dairy", text: "Doodh ka bill 60,000\nLess: 10 litre kharab doodh 4,000\nTotal 56,000, guruvar tak bhej dena" }, bill("Milk bill 60,000. Less: 10 litres spoilt milk 4,000. Total 56,000, send by Thursday.", "56,000"), promised);
+    expect(r.proposal).toMatchObject({ kind: "UPDATE_PAYMENT", amountCents: 56_000_00, creditShownId: "crd_1" });
+    expect(r.proposal!.detail).toContain('Shows the ₹4,000 off they promised: "Less: 10 litre kharab doodh 4,000".');
+    expect(r.questions).toEqual([]);
+  });
+
+  it("asks when the bill is lower with no line saying why, and warns when it doesn't show it", async () => {
+    const lower = await readMessage({ sender: "Doodhwala Dairy", text: "Doodh ka bill 56,000, guruvar tak bhej dena" }, bill("Milk bill 56,000, send by Thursday.", "56,000"), promised);
+    expect(lower.questions).toContain('This bill is ₹4,000 less than planned, but no line says why. Doodhwala Dairy promised ₹4,000 off ("10 litre doodh kharab nikla tha", Thu 3 Dec): is that it, or fewer goods this time?');
+    expect(lower.proposal?.creditShownId).toBeUndefined();
+
+    const full = await readMessage({ sender: "Doodhwala Dairy", text: "Lakshmi ji doodh ka bill 62k ho gaya hai, guruvar tak bhej dena 🙏" }, bill("Lakshmi ji, the milk bill has reached Rs 62,000, please send it by Thursday.", "Rs 62,000"), promised);
+    expect(full).toMatchObject({ status: "QUESTION", proposal: { kind: "UPDATE_PAYMENT", amountCents: 62_000_00 } });
+    expect(full.questions).toContain('Doodhwala Dairy promised ₹4,000 off ("10 litre doodh kharab nikla tha", Thu 3 Dec). This bill doesn\'t show it: ask them to take it off before you pay.');
+  });
+});
+
 describe("which order a vague promise is about: SIE's reranker, then code decides", () => {
   const [wedding, giftBoxes] = ctx.openOrders.filter((o) => o.customerName === "Shubh Vivah Caterers");
   const vague = { english: "Brother, I will clear that wedding order on Monday.", kinds: spread(["payment_promise", 0.8], ["customer_order", 0.1]), fields: { when: "Monday" } }; // STAND-IN

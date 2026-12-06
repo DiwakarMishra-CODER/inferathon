@@ -581,6 +581,7 @@ export type InboxKind =
   | "customer_order"
   | "staff_request"
   | "price_change"
+  | "supplier_credit"
   | "nothing_to_do";
 
 /**
@@ -635,9 +636,13 @@ export interface InboxOrderDraft {
 
 /** The change to the month the agent proposes. Kept or discarded by the owner. */
 export interface InboxProposal {
-  kind: "UPDATE_PAYMENT" | "ADD_PAYMENT" | "EXPECT_MONEY" | "ADD_GOAL" | "SHORT_PAYMENT" | "ADD_ORDER" | "NOTE";
+  kind: "UPDATE_PAYMENT" | "ADD_PAYMENT" | "EXPECT_MONEY" | "ADD_GOAL" | "SHORT_PAYMENT" | "ADD_ORDER" | "ADD_CREDIT" | "NOTE";
   /** ADD_ORDER: the order to create when the owner keeps it. */
   order?: InboxOrderDraft;
+  /** ADD_CREDIT: why the supplier will take money off, in their words ("10 litre doodh kharab tha"). */
+  creditReason?: string;
+  /** A supplier's bill that shows a credit they promised: keeping the bill marks that credit as shown. */
+  creditShownId?: string;
   title: string;
   detail: string;
   /** The thing itself, for the month page: "Doodhwala Dairy", "New kadhai". */
@@ -697,7 +702,7 @@ export interface InboxResult {
 /** A change the inbox agent proposed, as saved: waiting, kept or discarded. */
 export interface InboxChange {
   id: string;
-  kind: "UPDATE_PAYMENT" | "ADD_PAYMENT" | "EXPECT_MONEY" | "ADD_GOAL" | "SHORT_PAYMENT" | "ADD_ORDER";
+  kind: "UPDATE_PAYMENT" | "ADD_PAYMENT" | "EXPECT_MONEY" | "ADD_GOAL" | "SHORT_PAYMENT" | "ADD_ORDER" | "ADD_CREDIT";
   status: "PROPOSED" | "KEPT" | "DISCARDED";
   title: string;
   detail: string | null;

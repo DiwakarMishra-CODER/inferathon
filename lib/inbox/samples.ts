@@ -19,6 +19,7 @@ export const INBOX_SAMPLES: InboxSample[] = [
   { id: "shubh-promise", label: "Shubh Vivah: pays tomorrow", sender: "Shubh Vivah Caterers", text: "Namaste ji, 48000 ka payment kal pakka kar denge. Shaadi ke kaam me thoda late ho gaya." },
   { id: "unknown-utr", label: "\"Paid\", with a UTR", sender: "Shubh Vivah Caterers", text: "Paid Rs 48,000 by UPI, UTR 612345678901. Please confirm." },
   { id: "neha-order", label: "Neha: a WhatsApp order", sender: "Neha Agarwal", text: "Bhaiya Saturday ko 2 kg kaju katli aur 3 kg motichoor ladoo chahiye, shaam tak ready rakhna" },
+  { id: "dairy-credit", label: "Dairy: money off the next bill", sender: "Doodhwala Dairy", text: "Lakshmi ji, pichhli baar 10 litre doodh kharab nikla tha. Agle bill mein ₹4,000 adjust kar denge." },
   { id: "mohan-kadhai", label: "Mohan: new kadhai", sender: "Mohan", text: "Didi badi kadhai ka handle toot gaya, nayi kadhai lagegi, 8-9 hazaar ki aayegi." },
   { id: "ghee-hindi", label: "Ghee bill (Hindi)", sender: "Ghee Shakkar Traders", text: "लक्ष्मी जी, घी और शक्कर का बिल ₹42,000 है, 18 तारीख तक भेज दीजिए।" },
   { id: "dairy-parchi", label: "Dairy parchi (photo)", sender: "Ramesh", imageFile: "dairy-parchi.png" },
