@@ -35,6 +35,8 @@ Each visitor gets their own copy of the shop, so you can't break anyone else's. 
 1. **`/inbox`**: forward a message as one of the shop's contacts, or pick a sample. Try the dairy's
    "Lakshmi ji doodh ka bill 62k ho gaya hai, guruvar tak bhej dena", Neha's WhatsApp order, or a bill photo. Watch
    each step: which SIE model read it, what code checked, and what it does to Thu 10 Dec. Then Keep or Discard.
+   On the hosted demo you can also send it from your own WhatsApp: pick who your phone plays, send the code once,
+   then text, speak or photograph a bill, and watch it arrive.
 2. **`/promises`**: everything owed, every promise about it and its history, and what was paid.
 3. **`/recovery`**: when a promise breaks, the ways out the agent found, which it recommends and why.
 4. **`/ask`**: ask about the money in your own words ("Can I buy the second bhatti on the 19th?").
@@ -53,6 +55,11 @@ history shows when):
 - **Share from WhatsApp** (Android, with tmrw installed). Share a message, photo or voice note straight to `/inbox`.
   The shared item is staged for review; choose who sent it before asking the agent to read it. iPhone does not support
   this share target.
+- **Real WhatsApp, receive only** ([`lib/whatsapp`](lib/whatsapp/README.md)). Messages that reach the shop's
+  WhatsApp number (Meta's WhatsApp Cloud API) go straight to the inbox agent and wait on `/inbox` for Keep or
+  Discard. Each webhook is checked against Meta's signature; only phones linked to a copy of the shop are read, and
+  the phone number itself is never stored. tmrw never replies: reminders stay simulated, so a real customer can't be
+  messaged by mistake.
 - **Owed, promised and paid, kept apart** ([`lib/promises`](lib/promises/index.ts)). Shubh Vivah owes ₹48,000;
   they promise ₹30,000 on Friday; ₹25,000 arrives: ₹23,000 is still owed. A promise never changes what is owed; each
   promise keeps its history ("kal" became "Monday"), and two promises for one order are counted once.
@@ -229,6 +236,7 @@ npm run dev             # http://localhost:3000
 | `CRON_SECRET` | Protects the route the scheduler calls for the daily check |
 | `SIE_API_KEY` | Superlinked SIE, from console.superlinked.com (US region) |
 | `AI_MODEL`, `GOOGLE_GENERATIVE_AI_API_KEY` | Gemini, for drafted reminders, explanations and Ask (default `gemini-3.5-flash-lite`) |
+| `WHATSAPP_NUMBER`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_ACCESS_TOKEN` | Real WhatsApp, receive only (optional; [setup](lib/whatsapp/README.md)) |
 
 Keys live only in `.env`, which is never committed. `.env.example` lists them all with no values.
 
@@ -266,6 +274,7 @@ Keys live only in `.env`, which is never committed. `.env.example` lists them al
 | [`lib/guard`](lib/guard) | The Margin Guard: 9 rules, receipts, the executor |
 | [`lib/ai`](lib/ai) | Gemini: Ask, drafted reminders, explanations, the privacy shield |
 | [`lib/upi`](lib/upi) | The simulated UPI gateway and signed callbacks |
+| [`lib/whatsapp`](lib/whatsapp/README.md) | Real WhatsApp, receive only: the signed webhook, phone links, media downloads |
 | [`evals/inbox`](evals/inbox/README.md) | The accuracy test, its message sets and results |
 
 ## Licence

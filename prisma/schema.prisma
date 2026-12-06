@@ -65,6 +65,7 @@ model Store {
   monitorRuns             MonitorRun[]
   recoveryActions         RecoveryAction[]
   supplierCredits         SupplierCredit[]
+  whatsappMessages        WhatsAppMessage[]
   @@index([lastSeenAt])
 }
 
@@ -951,4 +952,54 @@ enum SupplierCreditStatus {
   PROMISED
   SHOWN
   CANCELLED
+}
+
+/// A phone linked to one copy of the shop, for real WhatsApp (receive only, lib/whatsapp). Messages from that phone
+/// are read as if `playsAs` sent them. Not tied to the Store row on purpose: Reset deletes and rewrites the copy, and
+/// the phone stays linked. The phone number itself is never stored, only a keyed hash of it (`phoneKey`).
+model WhatsAppLink {
+  storeId   String    @id
+  /// The shop contact the phone plays ("Doodhwala Dairy").
+  playsAs   String
+  /// The code the visitor sends from their phone ("tmrw K7Q2MP"), and when it was made; it works for 30 minutes.
+  code      String?   @unique
+  codeAt    DateTime?
+  phoneKey  String?   @unique
+  linkedAt  DateTime?
+  updatedAt DateTime  @updatedAt
+}
+
+/// A message that reached the shop's WhatsApp number from a linked phone, and what the inbox agent made of it. The id
+/// is WhatsApp's own message id, so a webhook Meta sends twice is read once.
+model WhatsAppMessage {
+  id         String                @id
+  storeId    String
+  kind       WhatsAppMessageKind
+  playsAs    String
+  status     WhatsAppMessageStatus @default(READING)
+  /// The text or the photo's caption, as it arrived (at most 1,500 characters).
+  text       String?
+  /// Why it wasn't read, in plain words.
+  note       String?
+  /// The agent's reading (InboxResult): every step, model and check, shown in the inbox.
+  result     Json?
+  changeId   String?
+  receivedAt DateTime              @default(now())
+  store      Store                 @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@index([storeId, receivedAt])
+}
+
+enum WhatsAppMessageKind {
+  TEXT
+  VOICE
+  PHOTO
+  OTHER
+}
+
+enum WhatsAppMessageStatus {
+  READING
+  READ
+  FAILED
+  SKIPPED
 }

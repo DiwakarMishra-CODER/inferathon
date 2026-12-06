@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { z } from "zod";
-import type { DayState, InboxChange, InboxContact, InboxKind, InboxResult, InboxStatus, InboxTraceStep } from "@/types";
+import type { DayState, InboxChange, InboxContact, InboxKind, InboxResult, InboxStatus, InboxTraceStep, WhatsAppView } from "@/types";
 import { formatDay } from "@/lib/shared/dates";
 import { formatRupees } from "@/lib/shared/money";
+import { WhatsAppPanel } from "./WhatsAppPanel";
 
 interface Sample {
   id: string;
@@ -26,6 +27,8 @@ interface Props {
   samples: Sample[];
   kindWords: Record<InboxKind, string>;
   models: string[];
+  /** Real WhatsApp (receive only), when it's set up on this copy. */
+  whatsapp: WhatsAppView | null;
 }
 
 const OTHER = "__other__";
@@ -141,7 +144,7 @@ async function decide(changeId: string, decision: InboxDecision): Promise<{ ok: 
   }
 }
 
-export function InboxAgent({ ready, canKeep, changes, senders, samples, kindWords, models }: Props) {
+export function InboxAgent({ ready, canKeep, changes, senders, samples, kindWords, models, whatsapp }: Props) {
   const [sender, setSender] = useState(samples[0]?.sender ?? senders[0]?.name ?? OTHER);
   const [otherName, setOtherName] = useState("");
   const [text, setText] = useState(samples[0]?.text ?? "");
@@ -151,6 +154,15 @@ export function InboxAgent({ ready, canKeep, changes, senders, samples, kindWord
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<InboxResult | null>(null);
+  /** Where the shown reading came from, when it wasn't forwarded here ("Arrived on WhatsApp at 3:42 pm…"). */
+  const [origin, setOrigin] = useState<string | null>(null);
+  const resultPane = useRef<HTMLElement>(null);
+  const openReading = useCallback((reading: InboxResult, from: string) => {
+    setError(null);
+    setResult(reading);
+    setOrigin(from);
+    resultPane.current?.scrollIntoView({ block: "nearest" });
+  }, []);
   const [sharedFromWhatsApp, setSharedFromWhatsApp] = useState(false);
   const shareHandled = useRef(false);
 
@@ -210,6 +222,7 @@ export function InboxAgent({ ready, canKeep, changes, senders, samples, kindWord
     setBusy(true);
     setError(null);
     setResult(null);
+    setOrigin(null);
     try {
       const res = await fetch("/api/inbox", {
         method: "POST",
@@ -235,114 +248,117 @@ export function InboxAgent({ ready, canKeep, changes, senders, samples, kindWord
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] items-start">
-      <form onSubmit={submit} className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-sm space-y-5" aria-labelledby="forward-title">
-        <div>
-          <h2 id="forward-title" className="text-base font-semibold text-slate-900">Forward a message</h2>
-          <p className="text-xs text-slate-500 mt-0.5">Try one of the shop&apos;s messages, or write your own.</p>
-        </div>
-
-        {sharedFromWhatsApp ? (
-          <p role="status" className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
-            Shared from WhatsApp. Choose who sent it, check the message or file, then tap Read it.
-          </p>
-        ) : null}
-
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Sample messages">
-          {samples.map((s) => (
-            <button key={s.id} type="button" onClick={() => pickSample(s)} className="px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700">
-              {s.label}
-            </button>
-          ))}
-        </div>
-
-        <div className="space-y-1.5">
-          <label htmlFor="inbox-sender" className="block text-xs font-semibold text-slate-700">From</label>
-          <select id="inbox-sender" value={sender} onChange={(e) => setSender(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
-            {groups.map((g) =>
-              g.people.length ? (
-                <optgroup key={g.kind} label={g.label}>
-                  {g.people.map((p) => (
-                    <option key={p.id ?? p.name} value={p.name}>
-                      {p.name}
-                    </option>
-                  ))}
-                </optgroup>
-              ) : null,
-            )}
-            <option value={OTHER}>Someone else</option>
-          </select>
-          {sender === OTHER ? (
-            <input aria-label="Sender's name" value={otherName} onChange={(e) => setOtherName(e.target.value)} placeholder="Name as WhatsApp shows it" className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />
-          ) : null}
-        </div>
-
-        <div className="space-y-1.5">
-          <label htmlFor="inbox-text" className="block text-xs font-semibold text-slate-700">Message</label>
-          <textarea
-            id="inbox-text"
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            rows={4}
-            maxLength={1500}
-            placeholder="bhaiya 20 kg kaju katli chahiye 15 tareek ko..."
-            className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm leading-relaxed"
-          />
-        </div>
-
-        {sample?.audioFile ? (
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
-            <p className="text-xs text-slate-600">Voice note from {sample.sender}. Made with the Mac&apos;s Hindi voice for the demo.</p>
-            <audio controls src={`/samples/${sample.audioFile}`} className="w-full" />
+      <div className="space-y-6 min-w-0">
+        <form onSubmit={submit} className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-sm space-y-5" aria-labelledby="forward-title">
+          <div>
+            <h2 id="forward-title" className="text-base font-semibold text-slate-900">Forward a message</h2>
+            <p className="text-xs text-slate-500 mt-0.5">Try one of the shop&apos;s messages, or write your own.</p>
           </div>
-        ) : null}
-        {sample?.imageFile ? (
-          <figure className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
-            {/* eslint-disable-next-line @next/next/no-img-element -- a fixed demo file, shown as forwarded */}
-            <img src={`/samples/${sample.imageFile}`} alt={`${sample.label}, forwarded by ${sample.sender}`} className="max-h-72 w-auto mx-auto rounded-lg" />
-            <figcaption className="text-xs text-slate-600">Drawn for the demo: no real app, shop or account.</figcaption>
-          </figure>
-        ) : null}
 
-        <div className="grid grid-cols-2 gap-3">
-          <label className="block rounded-xl border border-dashed border-slate-300 p-3 text-xs text-slate-600 cursor-pointer hover:bg-slate-50">
-            <span className="font-semibold text-slate-800 block">Voice note</span>
-            {audio ? audio.name : "wav, mp3, m4a or ogg"}
-            <input
-              type="file"
-              accept="audio/*"
-              className="sr-only"
-              onChange={(e) => {
-                setAudio(e.target.files?.[0] ?? null);
-                setSample(null);
-              }}
+          {sharedFromWhatsApp ? (
+            <p role="status" className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+              Shared from WhatsApp. Choose who sent it, check the message or file, then tap Read it.
+            </p>
+          ) : null}
+
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Sample messages">
+            {samples.map((s) => (
+              <button key={s.id} type="button" onClick={() => pickSample(s)} className="px-3 py-1.5 rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700">
+                {s.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="inbox-sender" className="block text-xs font-semibold text-slate-700">From</label>
+            <select id="inbox-sender" value={sender} onChange={(e) => setSender(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm">
+              {groups.map((g) =>
+                g.people.length ? (
+                  <optgroup key={g.kind} label={g.label}>
+                    {g.people.map((p) => (
+                      <option key={p.id ?? p.name} value={p.name}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ) : null,
+              )}
+              <option value={OTHER}>Someone else</option>
+            </select>
+            {sender === OTHER ? (
+              <input aria-label="Sender's name" value={otherName} onChange={(e) => setOtherName(e.target.value)} placeholder="Name as WhatsApp shows it" className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm" />
+            ) : null}
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor="inbox-text" className="block text-xs font-semibold text-slate-700">Message</label>
+            <textarea
+              id="inbox-text"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              rows={4}
+              maxLength={1500}
+              placeholder="bhaiya 20 kg kaju katli chahiye 15 tareek ko..."
+              className="w-full rounded-xl border border-slate-200 px-3 py-2.5 text-sm leading-relaxed"
             />
-          </label>
-          <label className="block rounded-xl border border-dashed border-slate-300 p-3 text-xs text-slate-600 cursor-pointer hover:bg-slate-50">
-            <span className="font-semibold text-slate-800 block">Bill or screenshot</span>
-            {image ? image.name : "A photo, up to 4 MB"}
-            <input type="file" accept="image/*" className="sr-only" onChange={(e) => setImage(e.target.files?.[0] ?? null)} />
-          </label>
-        </div>
+          </div>
 
-        {error ? (
-          <p role="alert" className="text-sm text-rose-700">
-            {error}
-          </p>
-        ) : null}
+          {sample?.audioFile ? (
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+              <p className="text-xs text-slate-600">Voice note from {sample.sender}. Made with the Mac&apos;s Hindi voice for the demo.</p>
+              <audio controls src={`/samples/${sample.audioFile}`} className="w-full" />
+            </div>
+          ) : null}
+          {sample?.imageFile ? (
+            <figure className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+              {/* eslint-disable-next-line @next/next/no-img-element -- a fixed demo file, shown as forwarded */}
+              <img src={`/samples/${sample.imageFile}`} alt={`${sample.label}, forwarded by ${sample.sender}`} className="max-h-72 w-auto mx-auto rounded-lg" />
+              <figcaption className="text-xs text-slate-600">Drawn for the demo: no real app, shop or account.</figcaption>
+            </figure>
+          ) : null}
 
-        <button
-          type="submit"
-          disabled={busy || !ready}
-          className="w-full inline-flex items-center justify-center px-5 py-3 rounded-xl bg-blue-600 text-white font-semibold text-sm hover:bg-blue-700 disabled:opacity-50"
-        >
-          {busy ? "Reading it..." : "Read it"}
-        </button>
-        {!ready ? <p className="text-xs text-slate-500">The reading models aren&apos;t set up on this copy of tmrw (no SIE key), so the inbox is off. Everything else works.</p> : null}
-        <p className="text-[11px] text-slate-400 leading-relaxed">Models on Superlinked SIE: {models.map(shortModel).join(", ")}.</p>
-      </form>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block rounded-xl border border-dashed border-slate-300 p-3 text-xs text-slate-600 cursor-pointer hover:bg-slate-50">
+              <span className="font-semibold text-slate-800 block">Voice note</span>
+              {audio ? audio.name : "wav, mp3, m4a or ogg"}
+              <input
+                type="file"
+                accept="audio/*"
+                className="sr-only"
+                onChange={(e) => {
+                  setAudio(e.target.files?.[0] ?? null);
+                  setSample(null);
+                }}
+              />
+            </label>
+            <label className="block rounded-xl border border-dashed border-slate-300 p-3 text-xs text-slate-600 cursor-pointer hover:bg-slate-50">
+              <span className="font-semibold text-slate-800 block">Bill or screenshot</span>
+              {image ? image.name : "A photo, up to 4 MB"}
+              <input type="file" accept="image/*" className="sr-only" onChange={(e) => setImage(e.target.files?.[0] ?? null)} />
+            </label>
+          </div>
 
-      <section aria-live="polite" aria-label="What tmrw found" className="space-y-4">
-        {busy ? <ReadingNow /> : result ? <ResultView key={result.changeId ?? result.original} result={result} kindWords={kindWords} canKeep={canKeep} /> : <Empty />}
+          {error ? (
+            <p role="alert" className="text-sm text-rose-700">
+              {error}
+            </p>
+          ) : null}
+
+          <button
+            type="submit"
+            disabled={busy || !ready}
+            className="w-full inline-flex items-center justify-center px-5 py-3 rounded-xl bg-blue-600 text-white font-semibold text-sm hover:bg-blue-700 disabled:opacity-50"
+          >
+            {busy ? "Reading it..." : "Read it"}
+          </button>
+          {!ready ? <p className="text-xs text-slate-500">The reading models aren&apos;t set up on this copy of tmrw (no SIE key), so the inbox is off. Everything else works.</p> : null}
+          <p className="text-[11px] text-slate-400 leading-relaxed">Models on Superlinked SIE: {models.map(shortModel).join(", ")}.</p>
+        </form>
+        {whatsapp ? <WhatsAppPanel initial={whatsapp} senders={senders} onOpen={openReading} /> : null}
+      </div>
+
+      <section ref={resultPane} aria-live="polite" aria-label="What tmrw found" className="space-y-4 scroll-mt-4">
+        {busy ? <ReadingNow /> : result ? <ResultView key={result.changeId ?? result.original} result={result} origin={origin} kindWords={kindWords} canKeep={canKeep} /> : <Empty />}
         <Recent changes={changes} />
       </section>
     </div>
@@ -429,7 +445,7 @@ function ReadingNow() {
   );
 }
 
-function ResultView({ result, kindWords, canKeep }: { result: InboxResult; kindWords: Record<InboxKind, string>; canKeep: boolean }) {
+function ResultView({ result, origin, kindWords, canKeep }: { result: InboxResult; origin: string | null; kindWords: Record<InboxKind, string>; canKeep: boolean }) {
   const router = useRouter();
   const status = STATUS[result.status];
   const impact = result.impact;
@@ -533,6 +549,7 @@ function ResultView({ result, kindWords, canKeep }: { result: InboxResult; kindW
       </div>
 
       <div className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm space-y-2">
+        {origin ? <p className="text-xs text-emerald-800">{origin}</p> : null}
         <p className="text-xs font-semibold text-slate-500">{result.source === "VOICE" ? "What the voice note says" : result.source === "PHOTO" ? "What the photo says" : "The message"}</p>
         <p className="text-sm text-slate-900 whitespace-pre-wrap">{result.original}</p>
         {result.english ? (

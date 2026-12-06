@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
-import type { InboxChange, InboxContact } from "@/types";
+import type { InboxChange, InboxContact, WhatsAppView } from "@/types";
 import { InboxAgent } from "@/components/app/InboxAgent";
 import { ensureStore, getVisitorStoreId } from "@/lib/demo";
 import { INBOX_MODELS, INBOX_SAMPLES, KIND_WORDS, isInboxReady, listInboxChanges, listSenders } from "@/lib/inbox";
 import { isDatabaseConfigured } from "@/lib/shared/db";
+import { whatsAppView } from "@/lib/whatsapp";
 
 export const metadata: Metadata = { title: "Inbox - tmrw" };
 
@@ -15,9 +16,11 @@ export default async function InboxPage() {
   const storeId = await getVisitorStoreId();
   let senders: InboxContact[] = [];
   let changes: InboxChange[] = [];
+  let whatsapp: WhatsAppView | null = null;
   try {
     await ensureStore(storeId);
     [senders, changes] = await Promise.all([listSenders(storeId), listInboxChanges(storeId)]);
+    whatsapp = await whatsAppView(storeId);
   } catch (error) {
     console.error("[inbox] could not load the shop's contacts:", error instanceof Error ? error.message : error);
   }
@@ -43,6 +46,7 @@ export default async function InboxPage() {
         samples={INBOX_SAMPLES}
         kindWords={KIND_WORDS}
         models={Object.values(INBOX_MODELS)}
+        whatsapp={whatsapp}
       />
     </div>
   );

@@ -20,6 +20,15 @@ const envSchema = z.object({
   SIE_API_KEY: z.string().min(1).optional(),
   SIE_BASE_URL: z.string().url().optional(),
 
+  /**
+   * Real WhatsApp, receive only (lib/whatsapp): Meta's WhatsApp Cloud API sends messages that reach the shop's number
+   * to /api/whatsapp/webhook. All four are needed; without them the feature is off and forwarding still works.
+   */
+  WHATSAPP_NUMBER: z.string().regex(/^\+?[\d\s-]{8,20}$/, "A phone number, e.g. +1 555 010 0000").optional(),
+  WHATSAPP_VERIFY_TOKEN: z.string().min(8).optional(),
+  WHATSAPP_APP_SECRET: z.string().min(16).optional(),
+  WHATSAPP_ACCESS_TOKEN: z.string().min(1).optional(),
+
   /** Secret for protecting the cron monitor endpoint. */
   CRON_SECRET: z.string().min(1).optional(),
 

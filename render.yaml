@@ -32,3 +32,12 @@ services:
         sync: false
       - key: GOOGLE_GENERATIVE_AI_API_KEY
         sync: false
+      # Real WhatsApp, receive only (lib/whatsapp/README.md). Leave unset and the feature is off.
+      - key: WHATSAPP_NUMBER
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        sync: false
+      - key: WHATSAPP_APP_SECRET
+        sync: false
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false

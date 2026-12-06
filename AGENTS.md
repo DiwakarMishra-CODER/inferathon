@@ -403,6 +403,11 @@ OPENROUTER_API_KEY=             # only if we switch provider
 
 SIE_API_KEY=                    # Superlinked SIE key (US region), for the inbox agent
 SIE_BASE_URL=                   # only for your own SIE server; empty = SIE Serverless
+
+WHATSAPP_NUMBER=                # real WhatsApp, receive only (lib/whatsapp): the number visitors send to
+WHATSAPP_VERIFY_TOKEN=          # any long random string, also typed into Meta's webhook settings
+WHATSAPP_APP_SECRET=            # Meta app secret: checks each webhook's signature
+WHATSAPP_ACCESS_TOKEN=          # downloads photos and voice notes from the Graph API
 ```
 
 ---
@@ -552,6 +557,12 @@ README's "New for Infer-a-thon" list and, if the inbox agent handles it, a few c
 13. [ ] **Real WhatsApp, receive only.** After hosting: Meta's WhatsApp Cloud API sends messages that reach the shop's
     number to a webhook route, which runs the inbox agent. Reminders stay simulated, so a real customer is never
     messaged by mistake. Forward-and-paste stays as the backup. Keys only in `.env`.
+    Built, not yet tried live (`lib/whatsapp`, README there): `/api/whatsapp/webhook` checks Meta's signature,
+    answers at once and reads afterwards (`after()`); a visitor links their phone to their copy on `/inbox` with a
+    code (`tmrw K7Q2MP`) and picks which contact it plays; only linked phones are read (no SIE credit for strangers);
+    the phone number is stored only as an HMAC; photos and voice notes download from the Graph API (v26.0, 4 MB).
+    Two new tables (`WhatsAppLink`, `WhatsAppMessage`, migration `20261206180000_whatsapp`). Not done: a real Meta app
+    and the hosted link; Whisper on a real WhatsApp `.opus` voice note is untested. Tick after a live run.
 14. [ ] **Small extras.** Vague dates: when the agent asks about "mahine ke end tak", suggest the date ("Thu 31
     Dec?"). Screenshots: catch a UTR that was already used for another order.
 

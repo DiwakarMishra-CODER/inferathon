@@ -719,6 +719,41 @@ export interface InboxChange {
 }
 
 // ---------------------------------------------------------------------------
+// Real WhatsApp, receive only (lib/whatsapp)
+// ---------------------------------------------------------------------------
+export type WhatsAppMessageKind = "TEXT" | "VOICE" | "PHOTO" | "OTHER";
+export type WhatsAppMessageStatus = "READING" | "READ" | "FAILED" | "SKIPPED";
+
+/** A message that reached the shop's WhatsApp number from the visitor's linked phone. */
+export interface WhatsAppArrival {
+  /** WhatsApp's own message id. */
+  id: string;
+  kind: WhatsAppMessageKind;
+  status: WhatsAppMessageStatus;
+  /** The shop contact the phone played when it arrived. */
+  playsAs: string;
+  text: string | null;
+  /** Why it wasn't read, in plain words. */
+  note: string | null;
+  /** The agent's reading, with every step, once READ. */
+  result: InboxResult | null;
+  receivedAt: string;
+}
+
+/** What /inbox shows about real WhatsApp for this visitor's copy. */
+export interface WhatsAppView {
+  /** The shop's WhatsApp number, as visitors type it. */
+  number: string;
+  /** The contact the visitor's phone plays, once they've asked for a code. */
+  playsAs: string | null;
+  linked: boolean;
+  /** "K7Q2MP", while it still works. */
+  code: string | null;
+  codeExpiresAt: string | null;
+  messages: WhatsAppArrival[];
+}
+
+// ---------------------------------------------------------------------------
 // Evidence retrieval (lib/search): stored embeddings of messages and notes
 // ---------------------------------------------------------------------------
 export interface MessageEmbedding {
