@@ -1,0 +1,1019 @@
+/*
+ * Problem (Mockup 2). Mobile first; the desktop block (>=1180px) reproduces the mockup in mockup pixels.
+ * The notes around the shopkeeper are sized in --n (one mockup pixel: var(--u) on desktop, a fixed scale below),
+ * so each note keeps the mockup's proportions at every size; below 1180px they sit in a grid under the illustration.
+ */
+
+.problem {
+  --n: 0.78px;
+  --nt: 0.8px;
+  position: relative;
+  overflow-x: clip;
+}
+
+.frame {
+  padding: 72px var(--lp-gutter) 88px;
+}
+
+/* --- Copy --------------------------------------------------------------------------------------------------------- */
+.copy {
+  position: relative;
+  z-index: 2;
+}
+
+.problem .badge {
+  font-size: 14px;
+}
+
+.title {
+  margin-top: 18px;
+  color: var(--lp-ink);
+  font-size: clamp(34px, 9.6vw, 52px);
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.03em;
+}
+
+.line {
+  display: block;
+}
+
+.em {
+  color: var(--lp-green);
+  font-style: italic;
+}
+
+.problem .emLine {
+  left: 20.5%;
+  width: 61%;
+  bottom: -0.56em;
+  height: 0.32em;
+}
+
+.titleTicks {
+  display: inline-block;
+  width: 0.78em;
+  height: 0.78em;
+  margin-left: 0.02em;
+  vertical-align: -0.12em;
+}
+
+.titleTicks svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.lede {
+  max-width: 30em;
+  margin-top: 26px;
+  color: var(--lp-ink-2);
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+/* --- Scene -------------------------------------------------------------------------------------------------------- */
+.blob,
+.links,
+.tick {
+  display: none;
+}
+
+.stage {
+  position: relative;
+  margin-top: 28px;
+}
+
+.illus {
+  position: relative;
+  width: min(100%, 620px);
+  margin-inline: auto;
+  aspect-ratio: 880 / 535;
+}
+
+.illus::before {
+  content: "";
+  position: absolute;
+  inset: -4% 2% 6%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #f6e8da 0%, #f7ebde 75%, rgb(247 235 222 / 0) 100%);
+}
+
+.person {
+  position: absolute;
+  inset: 0;
+}
+
+@media (max-width: 1179.98px) {
+  .layer {
+    position: absolute;
+    left: calc(var(--ax) * 100% / 880);
+    top: calc(var(--ay) * 100% / 535);
+    width: calc(var(--aw) * 100% / 880);
+    max-width: none;
+    height: auto;
+  }
+}
+
+.thought {
+  z-index: 1;
+}
+
+.label {
+  position: absolute;
+  z-index: 2;
+  left: 4px;
+  top: 4px;
+}
+
+.tickHead {
+  display: block;
+  position: absolute;
+  left: calc(522 * 100% / 880);
+  top: calc(118 * 100% / 535);
+  width: calc(56 * 100% / 880);
+  aspect-ratio: 1;
+}
+
+.tick svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* --- Notes -------------------------------------------------------------------------------------------------------- */
+.notes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 30px;
+  justify-items: center;
+  margin-top: 24px;
+}
+
+.note {
+  position: relative;
+  width: 100%;
+}
+
+.hand {
+  font-family: var(--lp-hand);
+  font-size: calc(var(--nt) * 27);
+  font-weight: 700;
+  line-height: 1.16;
+  color: #1d1f1c;
+}
+
+/* Kalam leans right; the mockup's hand is upright. A small counter-skew stands it up. */
+.hand,
+.supTitle,
+.billTitle,
+.billRows dt,
+.billRows dd,
+.stickyText {
+  transform: skewX(9deg);
+}
+
+.handLine {
+  display: block;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: calc(var(--n) * 6);
+  color: #5e625c;
+  font-size: max(calc(var(--nt) * 16), 12px);
+  line-height: 1;
+}
+
+.read {
+  width: calc(var(--n) * 21);
+  height: calc(var(--n) * 13);
+}
+
+.tail {
+  position: absolute;
+  right: calc(var(--n) * 18);
+  bottom: calc(var(--n) * -29);
+  width: calc(var(--n) * 38);
+  height: calc(var(--n) * 32);
+}
+
+.tailLeft {
+  right: auto;
+  left: calc(var(--n) * 4);
+  bottom: calc(var(--n) * -27);
+  transform: scaleX(-1);
+}
+
+/* WhatsApp message */
+.wa {
+  display: grid;
+  grid-template-columns: calc(var(--n) * 55) minmax(0, 1fr);
+  column-gap: calc(var(--n) * 29);
+  max-width: calc(var(--n) * 354);
+  min-height: calc(var(--n) * 130);
+  padding: calc(var(--n) * 22) calc(var(--n) * 22) calc(var(--n) * 14) calc(var(--n) * 37);
+  border: 1.5px solid #cfdab8;
+  border-radius: calc(var(--n) * 30);
+  background: #eef3d9;
+  box-shadow: 0 8px 22px -16px rgb(60 80 30 / 0.45);
+}
+
+.waGlyph {
+  grid-row: span 2;
+  align-self: start;
+  display: inline-flex;
+  width: calc(var(--n) * 55);
+  height: calc(var(--n) * 55);
+  margin-top: calc(var(--n) * 3);
+  padding: calc(var(--n) * 4);
+  border: calc(var(--n) * 3) solid #fff;
+  border-radius: 50%;
+  background: var(--lp-wa);
+  color: #fff;
+  box-shadow: 0 1px 3px rgb(30 60 20 / 0.25);
+}
+
+.waGlyph svg {
+  width: 100%;
+  height: 100%;
+}
+
+.wa .meta {
+  margin-top: calc(var(--n) * 12);
+}
+
+/* Supplier message */
+.supplier {
+  display: grid;
+  grid-template-columns: calc(var(--n) * 55) minmax(0, 1fr);
+  column-gap: calc(var(--n) * 26);
+  max-width: calc(var(--n) * 358);
+  min-height: calc(var(--n) * 157);
+  padding: calc(var(--n) * 18) calc(var(--n) * 22) calc(var(--n) * 14) calc(var(--n) * 37);
+  border: 1.5px solid #ecd9c1;
+  border-radius: calc(var(--n) * 30);
+  background: #fef0e0;
+  box-shadow: 0 10px 24px -16px rgb(120 70 20 / 0.45);
+}
+
+.truck {
+  width: calc(var(--n) * 56);
+  height: calc(var(--n) * 40);
+  margin-top: calc(var(--n) * 21);
+}
+
+.supplier .hand {
+  font-size: calc(var(--nt) * 25);
+  letter-spacing: -0.01em;
+}
+
+.supText {
+  display: grid;
+  gap: calc(var(--n) * 6);
+}
+
+.supTitle {
+  font-family: var(--lp-hand);
+  font-size: calc(var(--nt) * 27);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.supplier .meta {
+  grid-column: 2;
+  margin-top: calc(var(--n) * 8);
+}
+
+/* Bill */
+.bill {
+  width: calc(var(--n) * 203);
+  rotate: -4deg;
+  filter: drop-shadow(0 0 0.6px rgb(120 90 60 / 0.7)) drop-shadow(0 8px 10px rgb(80 55 25 / 0.14));
+}
+
+.paper {
+  min-height: calc(var(--n) * 199);
+  padding: calc(var(--n) * 30) calc(var(--n) * 18) calc(var(--n) * 30);
+  background: #fffaf2;
+  --zz: calc(var(--n) * 9);
+  mask:
+    linear-gradient(#000 0 0) top / 100% calc(100% - var(--zz)) no-repeat,
+    conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) bottom / calc(var(--zz) * 2) var(--zz) repeat-x;
+}
+
+.billTitle {
+  padding-bottom: calc(var(--n) * 6);
+  border-bottom: 1px solid #d9cdbd;
+  font-family: var(--lp-hand);
+  font-size: calc(var(--nt) * 32);
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+}
+
+.billRows {
+  display: grid;
+  margin: 0;
+  font-family: var(--lp-hand);
+  font-size: calc(var(--nt) * 20);
+  line-height: 1.2;
+}
+
+.billRows > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--n) * 8);
+  padding: calc(var(--n) * 6) calc(var(--n) * 4);
+  border-bottom: 1px solid #e6dccf;
+}
+
+.billRows dt,
+.billRows dd {
+  margin: 0;
+}
+
+.billRows .billTotal dt,
+.billRows .billTotal dd {
+  transform: none;
+}
+
+.billRows .billTotal {
+  border-bottom: 0;
+  padding-top: calc(var(--n) * 8);
+  font-family: var(--lp-font);
+  font-weight: 700;
+}
+
+.chip {
+  display: inline-block;
+  padding: calc(var(--n) * 3) calc(var(--n) * 10);
+  border-radius: calc(var(--n) * 10);
+  background: #fbe2c2;
+  font-size: calc(var(--nt) * 21);
+}
+
+.tape {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--n) * -15);
+  width: calc(var(--n) * 82);
+  height: calc(var(--n) * 30);
+  translate: -50% 0;
+  rotate: -3deg;
+  background: rgb(240 196 150 / 0.82);
+  border-radius: 2px;
+}
+
+/* Voice note */
+.voice {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--n) * 20);
+  max-width: calc(var(--n) * 322);
+  min-height: calc(var(--n) * 98);
+  padding: calc(var(--n) * 14) calc(var(--n) * 26);
+  border: 1.5px solid #d3dcc3;
+  border-radius: calc(var(--n) * 36);
+  background: #f2f5e2;
+  box-shadow: 0 8px 22px -16px rgb(60 80 30 / 0.4);
+}
+
+.play {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--n) * 59);
+  height: calc(var(--n) * 59);
+  border-radius: 50%;
+  background: #2b7a37;
+  color: #fff;
+}
+
+.play svg {
+  width: 52%;
+  height: 52%;
+  margin-left: 6%;
+}
+
+.waveform {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--n) * 3.4);
+  height: calc(var(--n) * 52);
+}
+
+.bar {
+  width: calc(var(--n) * 4.6);
+  height: calc(var(--n) * var(--h));
+  border-radius: 4px;
+  background: #b7ccaa;
+}
+
+.barOn {
+  background: #2f7a36;
+}
+
+.voiceTime {
+  margin-left: auto;
+  color: #5e625c;
+  font-size: max(calc(var(--nt) * 21), 14px);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Calendar */
+.calendar {
+  width: calc(var(--n) * 140);
+  min-height: calc(var(--n) * 145);
+  padding: calc(var(--n) * 32) calc(var(--n) * 10) calc(var(--n) * 14);
+  border: 1px solid #dfd2bf;
+  border-radius: calc(var(--n) * 12);
+  background:
+    linear-gradient(#8ba86a, #82a062) top / 100% calc(var(--n) * 24) no-repeat,
+    #fef7ee;
+  rotate: -4deg;
+  text-align: center;
+  box-shadow: 0 10px 16px -12px rgb(80 55 25 / 0.35);
+}
+
+.rings {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--n) * -14);
+  display: flex;
+  justify-content: space-between;
+  padding-inline: 24%;
+}
+
+.rings span {
+  width: calc(var(--n) * 11);
+  height: calc(var(--n) * 28);
+  border-radius: 999px;
+  background: linear-gradient(90deg, #2f5c2a, #4f7f3f 55%, #2f5c2a);
+}
+
+.calDay {
+  color: var(--lp-forest-2);
+  font-size: calc(var(--nt) * 30);
+  font-weight: 700;
+  line-height: 1.1;
+  padding-bottom: calc(var(--n) * 4);
+  border-bottom: 1px solid #e5dac9;
+}
+
+.calDate {
+  position: relative;
+  display: inline-block;
+  margin-top: calc(var(--n) * 8);
+  padding: calc(var(--n) * 2) calc(var(--n) * 14);
+}
+
+.calNum {
+  position: relative;
+  z-index: 1;
+  color: var(--lp-ink);
+  font-size: calc(var(--nt) * 44);
+  font-weight: 700;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.circle {
+  position: absolute;
+  left: -10%;
+  top: -10%;
+  width: 120%;
+  height: 120%;
+  overflow: visible;
+}
+
+.curl {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: calc(var(--n) * 22);
+  height: calc(var(--n) * 22);
+  border-bottom-right-radius: calc(var(--n) * 12);
+  background: linear-gradient(135deg, #efe3d2 0 50%, var(--lp-bg) 50%);
+}
+
+/* Sticky note */
+.sticky {
+  width: calc(var(--n) * 178);
+  min-height: calc(var(--n) * 178);
+  padding: calc(var(--n) * 40) calc(var(--n) * 12) calc(var(--n) * 22);
+  background: linear-gradient(170deg, #fee99c 0%, #fde48d 70%, #f9dc7f 100%);
+  rotate: 4deg;
+  text-align: center;
+  box-shadow:
+    0 1px 1px rgb(120 90 20 / 0.12),
+    0 14px 18px -12px rgb(110 80 20 / 0.4);
+}
+
+.pin {
+  position: absolute;
+  left: calc(var(--n) * 96);
+  top: calc(var(--n) * -10);
+  width: calc(var(--n) * 24);
+  height: calc(var(--n) * 24);
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 32%, #ffc48a 0 18%, #f58f2f 42%, #d86e12 100%);
+  box-shadow: 0 3px 4px rgb(120 60 10 / 0.35);
+}
+
+.stickyText {
+  font-family: var(--lp-hand);
+  font-size: calc(var(--nt) * 30);
+  line-height: 1.15;
+  color: #2b2a24;
+}
+
+.stickyAmount {
+  position: relative;
+  display: inline-block;
+  margin-top: calc(var(--n) * 10);
+  font-size: calc(var(--nt) * 36);
+  font-weight: 700;
+}
+
+.stickyLine {
+  position: absolute;
+  left: 4%;
+  bottom: calc(var(--n) * -8);
+  width: 92%;
+  height: calc(var(--n) * 10);
+  overflow: visible;
+}
+
+/* --- Leaf, the way on, and the wave -------------------------------------------------------------------------------- */
+.leaf {
+  display: none;
+}
+
+.wave {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 96px;
+  pointer-events: none;
+}
+
+.more {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 48px;
+  margin: 40px auto 0;
+  padding: 10px 20px 10px 16px;
+  border-radius: var(--lp-r-pill);
+  background: #f2f2df;
+  color: var(--lp-ink);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.25;
+  text-decoration: none;
+  box-shadow: 0 0 0 1px rgb(23 89 45 / 0.06);
+  transition:
+    background-color var(--lp-hover) ease,
+    box-shadow var(--lp-hover) ease;
+}
+
+.more:hover {
+  background: #e9ecd2;
+  box-shadow: 0 0 0 1px rgb(23 89 45 / 0.18);
+}
+
+.moreIcon {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  color: var(--lp-forest-2);
+  stroke-width: 2.6;
+  transition: transform var(--lp-hover) var(--lp-ease);
+}
+
+.more:hover .moreIcon {
+  transform: translateY(2px);
+}
+
+/* Two columns from 390px: the wide bubbles span both, the paper pieces pair up. */
+@media (min-width: 390px) {
+  .notes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 30px 14px;
+  }
+
+  .wa,
+  .supplier,
+  .voice,
+  .sticky {
+    grid-column: span 2;
+  }
+
+  .wa {
+    order: 1;
+  }
+
+  .supplier {
+    order: 2;
+  }
+
+  .voice {
+    order: 3;
+  }
+
+  .bill {
+    order: 4;
+  }
+
+  .calendar {
+    order: 5;
+    align-self: center;
+  }
+
+  .sticky {
+    order: 6;
+  }
+}
+
+/* --- Tablet ------------------------------------------------------------------------------------------------------- */
+@media (min-width: 720px) {
+  .problem {
+    --n: 0.9px;
+    --nt: 0.9px;
+  }
+
+  .frame {
+    padding-top: 96px;
+    padding-bottom: 150px;
+  }
+
+  .copy {
+    max-width: 720px;
+  }
+
+  .problem .badge {
+    font-size: 16px;
+  }
+
+  .title {
+    font-size: clamp(48px, 6.6vw, 64px);
+  }
+
+  .lede {
+    font-size: 19px;
+  }
+
+  .stage {
+    margin-top: 36px;
+  }
+
+  .illus {
+    width: min(100%, 720px);
+  }
+
+  .notes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 36px 28px;
+    align-items: center;
+    margin-top: 36px;
+  }
+
+  .wa,
+  .supplier,
+  .voice,
+  .sticky {
+    grid-column: auto;
+  }
+
+  .wa,
+  .supplier,
+  .voice,
+  .bill,
+  .calendar,
+  .sticky {
+    order: 0;
+  }
+
+  .tick {
+    display: block;
+    position: absolute;
+    width: calc(var(--n) * 54);
+    aspect-ratio: 1;
+  }
+
+  .tickWa {
+    right: calc(var(--n) * 70);
+    top: calc(var(--n) * -56);
+  }
+
+  .tickSup {
+    right: calc(var(--n) * -14);
+    top: calc(var(--n) * -40);
+  }
+
+  .tickBill,
+  .tickCal {
+    display: none;
+  }
+
+  .tickVoice {
+    right: calc(var(--n) * -12);
+    top: calc(var(--n) * -38);
+  }
+
+  .leaf {
+    display: block;
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 110px;
+    pointer-events: none;
+  }
+
+  .wave {
+    height: 170px;
+  }
+
+  .more {
+    margin-top: 56px;
+    font-size: 18px;
+  }
+}
+
+@media (min-width: 960px) {
+  .notes {
+    gap: 40px 56px;
+    width: min(100%, 900px);
+    margin-inline: auto;
+  }
+}
+
+/* --- Desktop: the mockup ------------------------------------------------------------------------------------------ */
+@media (min-width: 1180px) {
+  .problem {
+    --n: var(--u);
+    --nt: var(--ut);
+  }
+
+  .frame {
+    min-height: calc(var(--u) * 941);
+    padding: calc(var(--u) * 118) 0 0 calc(var(--u) * 92);
+  }
+
+  .problem .badge {
+    margin-left: calc(var(--u) * -7);
+    font-size: calc(var(--ut) * 23);
+  }
+
+  .copy {
+    max-width: none;
+  }
+
+  .title {
+    margin-top: calc(var(--u) * 39);
+    font-size: calc(var(--ut) * 65);
+    line-height: calc(var(--ut) * 74);
+    letter-spacing: -0.01em;
+  }
+
+  .em {
+    font-size: 1.07em;
+    letter-spacing: 0.012em;
+  }
+
+  .lede {
+    max-width: calc(var(--ut) * 450);
+    margin-top: calc(var(--u) * 63);
+    font-size: calc(var(--ut) * 24.5);
+    line-height: calc(var(--ut) * 33);
+    letter-spacing: 0.006em;
+  }
+
+  .blob {
+    display: block;
+    position: absolute;
+    left: calc(var(--u) * 600);
+    top: calc(var(--u) * 88);
+    width: calc(var(--u) * 1010);
+    height: calc(var(--u) * 820);
+    border-radius: 50%;
+    background: radial-gradient(closest-side, #f5e4d3 0%, #f6e7d9 72%, rgb(246 231 217 / 0.75) 92%, rgb(246 231 217 / 0) 100%);
+    pointer-events: none;
+  }
+
+  .links {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: calc(var(--u) * 1672);
+    height: calc(var(--u) * 941);
+    pointer-events: none;
+  }
+
+  .stage {
+    position: absolute;
+    inset: 0;
+    margin: 0;
+  }
+
+  .illus {
+    position: absolute;
+    left: calc(var(--u) * 630);
+    top: calc(var(--u) * 270);
+    width: calc(var(--u) * 880);
+    height: calc(var(--u) * 535);
+    margin: 0;
+    aspect-ratio: auto;
+  }
+
+  .illus::before {
+    display: none;
+  }
+
+  .label {
+    left: calc(var(--u) * 790);
+    top: calc(var(--u) * 425);
+    font-size: calc(var(--ut) * 13);
+  }
+
+  .notes {
+    display: block;
+    margin: 0;
+  }
+
+  .note {
+    position: absolute;
+  }
+
+  /* Mockup widths, growing (never re-wrapping) when the text unit is larger than the geometry unit. */
+  .handLine {
+    white-space: nowrap;
+  }
+
+  .wa {
+    left: calc(var(--u) * 702);
+    top: calc(var(--u) * 115);
+    width: max-content;
+    min-width: calc(var(--u) * 354);
+    max-width: none;
+  }
+
+  .supplier {
+    left: calc(var(--u) * 1173);
+    top: calc(var(--u) * 95);
+    width: max-content;
+    min-width: calc(var(--u) * 358);
+    max-width: none;
+  }
+
+  .voice {
+    left: calc(var(--u) * 1275);
+    top: calc(var(--u) * 327);
+    width: calc(var(--u) * 322);
+    max-width: none;
+  }
+
+  .bill {
+    left: calc(var(--u) * 693);
+    top: calc(var(--u) * 302);
+    rotate: -9.5deg;
+  }
+
+  .calendar {
+    left: calc(var(--u) * 645);
+    top: calc(var(--u) * 571);
+    rotate: -4.7deg;
+  }
+
+  .sticky {
+    left: calc(var(--u) * 1360);
+    top: calc(var(--u) * 479);
+    rotate: 5.8deg;
+  }
+
+  .tick {
+    width: calc(var(--u) * 56);
+  }
+
+  .tickWa {
+    left: calc(var(--u) * 226);
+    right: auto;
+    top: calc(var(--u) * -58);
+  }
+
+  .tickSup {
+    left: calc(var(--u) * 317);
+    right: auto;
+    top: calc(var(--u) * -40);
+  }
+
+  .tickVoice {
+    left: calc(var(--u) * 280);
+    right: auto;
+    top: calc(var(--u) * -37);
+    width: calc(var(--u) * 52);
+  }
+
+  .tickBill {
+    display: block;
+    left: calc(var(--u) * 196);
+    top: calc(var(--u) * 4);
+    width: calc(var(--u) * 42);
+    rotate: 9.5deg;
+  }
+
+  .tickCal {
+    display: block;
+    left: calc(var(--u) * -58);
+    top: calc(var(--u) * -14);
+    width: calc(var(--u) * 42);
+    transform: scaleX(-1);
+  }
+
+  .tickHead {
+    left: calc(var(--u) * 522);
+    top: calc(var(--u) * 118);
+    width: calc(var(--u) * 56);
+  }
+
+  .leaf {
+    right: auto;
+    bottom: auto;
+    width: calc(var(--u) * 157);
+  }
+
+  .wave {
+    height: calc(var(--u) * 181);
+  }
+
+  .more {
+    position: absolute;
+    left: 50%;
+    top: calc(var(--u) * 838);
+    translate: -50% 0;
+    min-height: calc(var(--u) * 55);
+    margin: 0;
+    padding: 0 calc(var(--u) * 32) 0 calc(var(--u) * 34);
+    gap: calc(var(--u) * 27);
+    font-size: calc(var(--ut) * 24.6);
+    font-weight: 400;
+    letter-spacing: 0.004em;
+    white-space: nowrap;
+  }
+
+  .moreIcon {
+    width: calc(var(--u) * 26);
+    height: calc(var(--u) * 26);
+  }
+}
+
+/* --- Life: the waveform plays while the section is on screen; the shopkeeper blinks slowly ------------------------ */
+@media (prefers-reduced-motion: no-preference) {
+  .bar {
+    animation: probWave 1.2s ease-in-out calc(var(--i) * -97ms) infinite;
+  }
+
+  .eyes {
+    animation: probBlink 6.5s linear 1.8s infinite;
+  }
+}
+
+@keyframes probWave {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(0.45);
+  }
+}
+
+@keyframes probBlink {
+  0%,
+  96.5%,
+  100% {
+    transform: scaleY(1);
+  }
+  97.7% {
+    transform: scaleY(0.1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .more,
+  .moreIcon {
+    transition: none;
+  }
+}

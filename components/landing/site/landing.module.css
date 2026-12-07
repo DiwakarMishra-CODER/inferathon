@@ -1,0 +1,309 @@
+/*
+ * The landing page's design system (scoped: nothing here reaches the app's screens).
+ * Values come from the approved mockups (Mockups/1-7.png, 1672 x 941). The desktop composition is a proportional
+ * reproduction of the mockups: one mockup pixel is var(--u), so at a 1672px wide window the page is the mockup
+ * pixel for pixel. Contract and section map: see the comment at the top of LandingPage.tsx.
+ */
+
+.root {
+  /* Scale: 1 mockup pixel. Text never shrinks below 0.82 of the mockup size. */
+  --u: min(1px, calc(100vw / 1672));
+  --ut: max(var(--u), 0.82px);
+  --lp-gutter: clamp(20px, 5vw, 48px);
+  --lp-nav-h: 72px;
+
+  /* Colour, sampled from the mockups */
+  --lp-bg: #fbf5ef;
+  --lp-bg-deep: #f3e9de;
+  --lp-ink: #121412;
+  --lp-ink-2: #343633;
+  --lp-muted: #575e59;
+  --lp-forest: #0b3d22;
+  --lp-forest-2: #17592d;
+  --lp-green: #0b4a24;
+  --lp-leaf: #1f6a2a;
+  --lp-sage: #e9edd6;
+  --lp-sage-2: #f2f5e3;
+  --lp-orange: #fb8a00;
+  --lp-orange-ink: #b45a00;
+  --lp-orange-soft: #fdebd4;
+  --lp-card: #fffcf8;
+  --lp-card-line: #ece6dc;
+  --lp-night: #03311f;
+  --lp-night-2: #0a3d29;
+  --lp-night-line: #1d4535;
+  --lp-cream: #fcf2e3;
+  --lp-wa: #1da851;
+  --lp-maroon: #6b1e12;
+  --lp-sl: #fe552e;
+
+  /* Shape */
+  --lp-r-card: calc(var(--u) * 22);
+  --lp-r-tile: calc(var(--u) * 16);
+  --lp-r-btn: calc(var(--u) * 12);
+  --lp-r-pill: 999px;
+  --lp-shadow-card: 0 1px 2px rgb(60 40 20 / 0.05), 0 10px 30px -12px rgb(80 55 25 / 0.18);
+  --lp-shadow-soft: 0 1px 1px rgb(60 40 20 / 0.04), 0 6px 18px -10px rgb(80 55 25 / 0.16);
+
+  /* Motion */
+  --lp-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --lp-ease-pop: cubic-bezier(0.34, 1.32, 0.64, 1);
+  --lp-dur: 600ms;
+  --lp-stagger: 100ms;
+  --lp-hover: 200ms;
+
+  --lp-font: var(--lp-font-sans), "Google Sans", ui-sans-serif, system-ui, sans-serif;
+  --lp-hand: var(--lp-font-hand), "Kalam", "Comic Sans MS", cursive;
+
+  position: relative;
+  background: var(--lp-bg);
+  color: var(--lp-ink);
+  font-family: var(--lp-font);
+  font-size: 17px;
+  line-height: 1.5;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+@media (min-width: 1180px) {
+  .root {
+    --lp-nav-h: calc(var(--u) * 92);
+  }
+}
+
+:where(.root) :where(h1, h2, h3, h4, p, ul, ol, figure) {
+  margin: 0;
+}
+
+:where(.root) :where(ul, ol) {
+  padding: 0;
+  list-style: none;
+}
+
+:where(.root) :where(a) {
+  color: inherit;
+}
+
+.root :focus-visible {
+  outline: 2.5px solid var(--lp-forest);
+  outline-offset: 3px;
+  border-radius: 6px;
+}
+
+.root ::selection {
+  background: #f8d9ae;
+  color: var(--lp-ink);
+}
+
+/* Anchor links land below the sticky bar. */
+:global(html):has(.root) {
+  scroll-padding-top: calc(var(--lp-nav-h, 72px) + 8px);
+  background: #fbf5ef;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(html):has(.root) {
+    scroll-behavior: smooth;
+  }
+}
+
+/* The content frame: 1672 mockup pixels wide at most, centred. Backgrounds stay full-bleed outside it. */
+.frame {
+  position: relative;
+  width: min(100%, 1672px);
+  margin-inline: auto;
+}
+
+.skip {
+  position: absolute;
+  left: 12px;
+  top: -60px;
+  z-index: 100;
+  padding: 12px 18px;
+  border-radius: 10px;
+  background: var(--lp-forest);
+  color: #fff;
+  font-weight: 700;
+  text-decoration: none;
+  transition: top 150ms ease;
+}
+
+.skip:focus-visible {
+  top: 12px;
+  outline-color: var(--lp-orange);
+}
+
+/* --- Motion: scroll reveals -------------------------------------------------------------------------------------- */
+/*
+ * Content is visible by default (no JS, reduced motion, print). MotionRoot sets data-motion="on" on the root once it
+ * runs; only then do [data-reveal] elements wait, hidden, for their [data-observe] ancestor to get data-inview.
+ */
+.root [data-reveal] {
+  transition:
+    opacity var(--lp-dur) var(--lp-ease) var(--d, 0ms),
+    transform var(--lp-dur) var(--lp-ease) var(--d, 0ms);
+}
+
+.root[data-motion="on"] [data-observe]:not([data-inview]) [data-reveal] {
+  opacity: 0;
+  transition: none;
+}
+
+.root[data-motion="on"] [data-observe]:not([data-inview]) [data-reveal="up"] {
+  transform: translate3d(0, 18px, 0);
+}
+
+.root[data-motion="on"] [data-observe]:not([data-inview]) [data-reveal="down"] {
+  transform: translate3d(0, -14px, 0);
+}
+
+.root[data-motion="on"] [data-observe]:not([data-inview]) [data-reveal="left"] {
+  transform: translate3d(-24px, 0, 0);
+}
+
+.root[data-motion="on"] [data-observe]:not([data-inview]) [data-reveal="right"] {
+  transform: translate3d(24px, 0, 0);
+}
+
+.root[data-motion="on"] [data-observe]:not([data-inview]) [data-reveal="scale"] {
+  transform: scale(0.96);
+}
+
+.root[data-motion="on"] [data-observe]:not([data-inview]) [data-reveal="pop"] {
+  transform: scale(0.88);
+}
+
+.root [data-reveal="pop"] {
+  transition:
+    opacity 360ms var(--lp-ease) var(--d, 0ms),
+    transform 520ms var(--lp-ease-pop) var(--d, 0ms);
+}
+
+/* SVG strokes that draw themselves (the path needs pathLength="1"). */
+.root [data-draw] {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset 900ms var(--lp-ease) var(--d, 0ms);
+}
+
+.root[data-motion="on"] [data-observe]:not([data-inview]) [data-draw] {
+  stroke-dashoffset: 1;
+  transition: none;
+}
+
+/* Idle loops (a blink, a wave) pause while their section is off screen or the tab is hidden. */
+.root [data-observe]:not([data-onscreen]) [data-loop],
+.root [data-loop][data-observe]:not([data-onscreen]),
+.root[data-hidden] [data-loop] {
+  animation-play-state: paused !important;
+}
+
+/* --- Motion: the hero's load sequence (pure CSS: runs without JS and never blocks a click) ---------------------- */
+@media (prefers-reduced-motion: no-preference) {
+  .root [data-intro="up"] {
+    animation: lpIntroUp 650ms var(--lp-ease) var(--d, 0ms) both;
+  }
+
+  .root [data-intro="fade"] {
+    animation: lpIntroFade 700ms var(--lp-ease) var(--d, 0ms) both;
+  }
+
+  .root [data-intro="down"] {
+    animation: lpIntroDown 500ms var(--lp-ease) var(--d, 0ms) both;
+  }
+
+  .root [data-intro="left"] {
+    animation: lpIntroLeft 700ms var(--lp-ease) var(--d, 0ms) both;
+  }
+
+  .root [data-intro="right"] {
+    animation: lpIntroRight 700ms var(--lp-ease) var(--d, 0ms) both;
+  }
+
+  .root [data-intro="pop"] {
+    animation: lpIntroPop 560ms var(--lp-ease-pop) var(--d, 0ms) both;
+  }
+
+  .root [data-intro="draw"] {
+    stroke-dasharray: 1;
+    animation: lpIntroDraw 900ms var(--lp-ease) var(--d, 0ms) both;
+  }
+}
+
+@keyframes lpIntroUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 20px, 0);
+  }
+}
+
+@keyframes lpIntroDown {
+  from {
+    opacity: 0;
+    transform: translate3d(0, -12px, 0);
+  }
+}
+
+@keyframes lpIntroLeft {
+  from {
+    opacity: 0;
+    transform: translate3d(-28px, 0, 0);
+  }
+}
+
+@keyframes lpIntroRight {
+  from {
+    opacity: 0;
+    transform: translate3d(28px, 0, 0);
+  }
+}
+
+@keyframes lpIntroFade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes lpIntroPop {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+@keyframes lpIntroDraw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .root [data-reveal],
+  .root [data-draw] {
+    opacity: 1 !important;
+    transform: none !important;
+    stroke-dashoffset: 0 !important;
+    transition: none !important;
+  }
+
+  .root [data-loop] {
+    animation: none !important;
+  }
+}
+
+/* Visually hidden, still read by screen readers. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
