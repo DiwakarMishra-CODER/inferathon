@@ -541,6 +541,28 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
         break;
       }
       if (!amount && reportedPayment) amount = reportedPayment;
+      // B14b: a real UTR can still be an old one. Paid by another customer: the money is already counted for their order.
+      if (from.kind === "CUSTOMER" && paid.customerId !== from.id) {
+        questions.unshift(`UTR ${utr} is already linked to order #${paid.orderNumber}, paid by ${paid.customerName} on ${formatDay(paid.paidOn)}. It can't pay for an order from ${from.name}: don't hand over goods.`);
+        proposal = {
+          kind: "NOTE",
+          title: "UTR already used for another order",
+          detail: `UTR ${utr} paid ${formatRupees(paid.paymentAmountCents)} for order #${paid.orderNumber} (${paid.customerName}). One payment pays one order${source === "PHOTO" ? "; an old screenshot can be sent again" : ""}.`,
+          amountCents: paid.paymentAmountCents,
+          date: ctx.today,
+          payeeId: null,
+          dueId: null,
+          orderId: null,
+        };
+        say(`UTR ${utr} is in your UPI records, but for order #${paid.orderNumber} by ${paid.customerName}, not ${from.name}.`, false);
+        break;
+      }
+      // Same customer, but they still have an unpaid order: the screenshot may be an old payment sent for the new order.
+      const stillOpen = ctx.openOrders.filter((o) => o.customerId === paid.customerId && o.id !== paid.orderId && o.totalCents > o.receivedCents);
+      if (stillOpen.length > 0) {
+        const nums = stillOpen.map((o) => `#${o.number}`).join(", ");
+        questions.push(`UTR ${utr} already paid order #${paid.orderNumber} on ${formatDay(paid.paidOn)}. If this is meant for ${stillOpen.length === 1 ? "order" : "orders"} ${nums}, ask for that payment's own UTR.`);
+      }
       matchesExisting = true;
       const shortfall = paid.orderTotalCents - paid.totalReceivedCents;
       if (shortfall > 0) {

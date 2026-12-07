@@ -567,8 +567,11 @@ README's "New for Infer-a-thon" list and, if the inbox agent handles it, a few c
     the phone number is stored only as an HMAC; photos and voice notes download from the Graph API (v26.0, 4 MB).
     Two new tables (`WhatsAppLink`, `WhatsAppMessage`, migration `20261206180000_whatsapp`). Not done: a real Meta app
     and the hosted link; Whisper on a real WhatsApp `.opus` voice note is untested. Tick after a live run.
-14. [ ] **Small extras.** Vague dates: when the agent asks about "mahine ke end tak", suggest the date ("Thu 31
+14. [x] **Small extras.** Vague dates: when the agent asks about "mahine ke end tak", suggest the date ("Thu 31
     Dec?"). Screenshots: catch a UTR that was already used for another order.
+    Done: `askForDay` in `lib/inbox/dates.ts` adds code's suggestion (month end: the month's last day; next week:
+    next Monday; "jaldi": none) to the question, never as the date. A UTR in the records but paid by a different
+    customer becomes a NOTE warning; the same customer's old UTR while another order is unpaid adds a question.
 
 ### C. Not now (ask the team first)
 

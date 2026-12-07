@@ -178,6 +178,7 @@ describe("customers", () => {
               totalReceivedCents: 2_700_000,
               paymentAmountCents: 2_700_000,
               amountCents: 2_700_000,
+              customerId: ctx.contacts.find((c) => c.name === "Fatima Sheikh")!.id,
               customerName: "Fatima Sheikh",
               paidOn: ctx.today,
             }
@@ -455,6 +456,32 @@ describe("photos: bills and payment screenshots (OCR recorded from SIE on 3 Dec 
     const { sie } = stand({ ocr: OCR_UPI_GENUINE, kinds: spread(["payment_made", 0.85], ["customer_order", 0.05]), fields: { amount: "₹1,760", reference: "4000 0000 1648" } }); // STAND-IN
     const r = await readMessage({ sender: "Fatima Sheikh", image: photo }, sie, ctx);
     expect(r).toMatchObject({ status: "MATCHES_EXISTING", amountCents: 1_760_00, proposal: { title: "Paid: order #1648, ₹1,760", detail: "UTR 400000001648 is in your UPI records, from Fatima Sheikh, paid to chashni.sweets@sim." } });
+  });
+
+  it("a real UTR already linked to another customer's order is a warning, not a payment (B14b)", async () => {
+    const { sie } = stand({ ocr: OCR_UPI_GENUINE, kinds: spread(["payment_made", 0.85], ["customer_order", 0.05]), fields: { amount: "₹1,760", reference: "4000 0000 1648" } }); // STAND-IN
+    const r = await readMessage({ sender: "Shubh Vivah Caterers", image: photo }, sie, ctx);
+    expect(r.status).toBe("QUESTION");
+    expect(r.questions[0]).toMatch(/^UTR 400000001648 is already linked to order #1648, paid by Fatima Sheikh on .+\. It can't pay for an order from Shubh Vivah Caterers: don't hand over goods\.$/);
+    expect(r.proposal).toMatchObject({ kind: "NOTE", title: "UTR already used for another order", orderId: null });
+    expect(r.proposal?.detail).toBe("UTR 400000001648 paid ₹1,760 for order #1648 (Fatima Sheikh). One payment pays one order; an old screenshot can be sent again.");
+    expect(r.trace.find((t) => t.step === "impact")).toMatchObject({ ok: false });
+  });
+
+  it("an old UTR from a customer who still owes on another order: asks for that payment's own UTR (B14b)", async () => {
+    const shubh = ctx.contacts.find((c) => c.name === "Shubh Vivah Caterers")!;
+    const reusedCtx = {
+      ...ctx,
+      async findPaidByUtr(utr: string) {
+        return utr === "400000009999"
+          ? { orderId: "order-old", orderNumber: 1500, orderTotalCents: 20_000_00, totalReceivedCents: 20_000_00, paymentAmountCents: 20_000_00, amountCents: 20_000_00, customerId: shubh.id, customerName: shubh.name, paidOn: "2026-11-02" }
+          : null;
+      },
+    };
+    const { sie } = stand({ kinds: spread(["payment_made", 0.84], ["supplier_bill", 0.05]), fields: { amount: "Rs 20,000", reference: "400000009999" } }); // STAND-IN
+    const r = await readMessage({ sender: "Shubh Vivah Caterers", text: "Paid Rs 20,000 by UPI, UTR 400000009999." }, sie, reusedCtx);
+    expect(r.proposal).toMatchObject({ kind: "NOTE", title: "Paid: order #1500, ₹20,000" });
+    expect(r.questions).toEqual(["UTR 400000009999 already paid order #1500 on Mon 2 Nov. If this is meant for orders #1650, #1667, ask for that payment's own UTR."]);
   });
 
   it("a fake payment screenshot: the UTR isn't in the records, so don't hand over the order", async () => {

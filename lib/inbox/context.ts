@@ -34,6 +34,8 @@ export interface PaidOrder {
   totalReceivedCents: Cents;
   paymentAmountCents: Cents;
   amountCents: Cents;
+  /** Who paid it, so a UTR sent by someone else is caught as reused. */
+  customerId: string;
   customerName: string;
   paidOn: IsoDate;
 }
@@ -137,7 +139,7 @@ export function demoInboxContext(): InboxContext {
     supplierCredits: [],
     async findPaidByUtr(utr) {
       const o = paid.find((x) => x.utr === utr);
-      return o ? { orderId: o.id, orderNumber: o.number, orderTotalCents: o.totalCents, totalReceivedCents: o.netCents ?? o.totalCents, paymentAmountCents: o.netCents ?? o.totalCents, amountCents: o.netCents ?? o.totalCents, customerName: customers.get(o.customerId)?.name ?? "A customer", paidOn: o.placedOn } : null;
+      return o ? { orderId: o.id, orderNumber: o.number, orderTotalCents: o.totalCents, totalReceivedCents: o.netCents ?? o.totalCents, paymentAmountCents: o.netCents ?? o.totalCents, amountCents: o.netCents ?? o.totalCents, customerId: o.customerId, customerName: customers.get(o.customerId)?.name ?? "A customer", paidOn: o.placedOn } : null;
     },
     forecast: store.forecast,
     async preview(adjustments) {
@@ -212,6 +214,7 @@ export async function loadInboxContext(storeId: StoreId): Promise<InboxContext> 
         totalReceivedCents: order.netCents ?? attempt.netCents,
         paymentAmountCents: attempt.netCents,
         amountCents: attempt.netCents,
+        customerId: order.customerId,
         customerName: order.customer.name,
         paidOn: order.placedOn,
       };
