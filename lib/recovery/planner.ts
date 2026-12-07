@@ -9,7 +9,8 @@ import type {
   StoreId,
 } from "@/types";
 import type { ForecastInput } from "@/lib/forecast";
-import { addDays } from "@/lib/shared/dates";
+import { addDays, formatDay } from "@/lib/shared/dates";
+import { formatRupees } from "@/lib/shared/money";
 import { runForecast, withAdjustments, type Adjustment, fixOptionsFrom } from "@/lib/forecast";
 
 export interface RecoveryPlannerCandidate {
@@ -137,7 +138,7 @@ function atomicStrategies(plannerInput: RecoveryPlannerInput): { strategies: Ato
     const date = o.dueOn ?? input.today;
     strategies.push({
       id: `remind_${o.orderId}`,
-      title: `Remind ${o.customerName} about ${o.amountCents} they owe`,
+      title: `Remind ${o.customerName} about the ${formatRupees(o.amountCents)} they owe`,
       detail: `A reminder with a UPI link. Assumes ${o.customerName} pays in full if reminded.`,
       actions: [
         {
@@ -157,18 +158,19 @@ function atomicStrategies(plannerInput: RecoveryPlannerInput): { strategies: Ato
     });
   }
 
-  // 3. Supplier asks: move a due later, after asking the supplier.
-  const movable = input.outs.filter((d) => d.status !== "PAID" && d.kind !== "OWNER_TRANSFER" && d.kind !== "LOAN");
+  // 3. Supplier asks: move a supplier's bill later, after asking them. Only suppliers: staff pay, rent and other bills
+  // aren't asked to wait, and an auto-debit leaves on its day whatever anyone agrees.
+  const movable = input.outs.filter((d) => d.status !== "PAID" && d.kind === "SUPPLIER" && !d.autoDebit);
   for (const due of movable) {
     const toOn = findMoveTarget(input, due.id);
     if (!toOn) {
-      rejected.push({ id: `ask_${due.id}`, title: `Ask ${due.payeeName} for more time`, reason: `No later day in the 30-day forecast covers ${due.payeeName}'s ${due.amountCents}.` });
+      rejected.push({ id: `ask_${due.id}`, title: `Ask ${due.payeeName} for more time`, reason: `No later day in the 30-day forecast covers ${due.payeeName}'s ${formatRupees(due.amountCents)}.` });
       continue;
     }
     strategies.push({
       id: `ask_${due.id}`,
-      title: `Ask ${due.payeeName} to pay on ${toOn} instead`,
-      detail: `Ask for a few more days. If they agree, ${due.payeeName}'s ${due.amountCents} moves from ${due.dueOn} to ${toOn}.`,
+      title: `Ask ${due.payeeName} to take ${formatDay(due.dueOn)}'s ${formatRupees(due.amountCents)} on ${formatDay(toOn)}`,
+      detail: `If they agree, the ${formatRupees(due.amountCents)} for ${due.label} moves from ${formatDay(due.dueOn)} to ${formatDay(toOn)}.`,
       actions: [
         {
           kind: "ASK_SUPPLIER",
@@ -219,6 +221,12 @@ export function planRecoveryFromInput(plannerInput: RecoveryPlannerInput): Recov
       rejected.push({ id: subset.map((s) => s.id).join("+"), title: subset.map((s) => s.title).join(" + "), reason: "Two strategies move the same payment, so they can't both run." });
       return;
     }
+    // One request per supplier: asking the same supplier to wait on two bills at once reads as two favours.
+    const asked = subset.flatMap((s) => s.actions).filter((a) => a.kind === "ASK_SUPPLIER").map((a) => a.payeeId);
+    if (new Set(asked).size !== asked.length) {
+      rejected.push({ id: subset.map((s) => s.id).join("+"), title: subset.map((s) => s.title).join(" + "), reason: "It asks the same supplier for more time twice." });
+      return;
+    }
     const sig = adjustmentSignature(adjustments);
     if (seen.has(sig)) return;
     seen.add(sig);
@@ -232,16 +240,19 @@ export function planRecoveryFromInput(plannerInput: RecoveryPlannerInput): Recov
     }
     const { after, unsafeDay } = metrics;
     if (unsafeDay) {
-      rejected.push({ id: subset.map((s) => s.id).join("+"), title: subset.map((s) => s.title).join(" + "), reason: `It would leave ${unsafeDay.date} at ${unsafeDay.closingCents}, below your ${input.minimumBalanceCents} minimum and worse than before.` });
+      rejected.push({ id: subset.map((s) => s.id).join("+"), title: subset.map((s) => s.title).join(" + "), reason: `It would leave ${formatDay(unsafeDay.date)} at ${formatRupees(unsafeDay.closingCents)}, below your ${formatRupees(input.minimumBalanceCents)} minimum and worse than before.` });
       return;
     }
     const shortDaysAfter = countShortDays(after.days);
     const minAfter = minClosing(after.days);
     const cost = subset.reduce((s, x) => s + x.costCents, 0);
     const safe = shortDaysAfter === 0;
-    // Score: safe bonus, fewer short days, higher minimum, lower cost, fewer actions.
+    // Score: safe bonus, fewer short days, higher minimum, lower cost, fewer actions. A loan is the last resort: a plan
+    // with one ranks below every safe plan without one, and is picked only when nothing else covers the gap.
+    const usesLoan = subset.some((st) => st.actions.some((a) => a.kind === "GAP_LOAN"));
     const score =
-      (safe ? 100000 : 0) +
+      (safe ? 100000 : 0) -
+      (usesLoan ? 50000 : 0) +
       (baseShortDays - shortDaysAfter) * 1000 +
       Math.round((minAfter - baseMin) / 100) -
       Math.round(cost / 100) -
@@ -249,9 +260,9 @@ export function planRecoveryFromInput(plannerInput: RecoveryPlannerInput): Recov
 
     const reasons: string[] = [];
     reasons.push(safe ? "No short day remains in the 30-day forecast." : `${shortDaysAfter} short day${shortDaysAfter === 1 ? "" : "s"} remain.`);
-    if (minAfter > baseMin) reasons.push(`Lowest day rises from ${baseMin} to ${minAfter} paise.`);
-    if (cost > 0) reasons.push(`Cost ${cost} paise.`);
-    if (subset.length > 1) reasons.push(`Combines ${subset.length} strategies.`);
+    if (minAfter > baseMin) reasons.push(`The lowest day rises from ${formatRupees(baseMin)} to ${formatRupees(minAfter)}.`);
+    if (cost > 0) reasons.push(`It costs ${formatRupees(cost)}.`);
+    if (subset.length > 1) reasons.push(`It takes ${subset.length} steps together.`);
 
     options.push({
       id: subset.map((s) => s.id).join("+"),
