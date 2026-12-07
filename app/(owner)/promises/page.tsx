@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { getPromises, getPromiseHistory, getOutstanding, getPromiseAllocations, getAdjustments } from "@/lib/promises";
+import { getPromises, getPromiseHistory, getOutstanding, getPromiseAllocations, getAdjustments, obligationLabels } from "@/lib/promises";
 import { getPromiseImpacts } from "@/lib/forecast";
 import { getVisitorStoreId } from "@/lib/demo";
 import { todayForStore } from "@/lib/shared/clock";
@@ -19,6 +19,28 @@ const STATUS_WORD: Record<string, string> = {
   SUPERSEDED: "Superseded",
 };
 
+const WHO: Record<string, string> = { CUSTOMER: "Customer", SUPPLIER: "Supplier", STAFF: "Staff" };
+const FROM: Record<string, string> = { INBOX: "from a message", MANUAL: "entered by hand", SYSTEM: "added by tmrw" };
+
+/** Each kind of change in a promise's history, in plain words. */
+const CHANGE: Record<string, string> = {
+  ORIGINAL: "Promise made",
+  DATE_REVISION: "Day changed",
+  AMOUNT_REVISION: "Amount changed",
+  SPLIT: "Split into parts",
+  CANCELLATION: "Cancelled",
+  PARTIAL_FULFILLMENT: "Part paid",
+  MISSED_DEADLINE: "Day passed, payment not seen yet",
+  LATE_SETTLEMENT: "Paid late",
+  OWNER_CONFIRMATION: "Confirmed by the owner",
+  EVIDENCE_LINKED: "Earlier message linked",
+};
+
+function amountBy(amountCents: number | null, date: string | null): string {
+  if (amountCents === null) return "";
+  return date ? `${formatRupees(amountCents)} by ${formatDay(date)}` : formatRupees(amountCents);
+}
+
 const STATE_WORD: Record<string, string> = {
   short: "Short",
   tight: "Tight",
@@ -34,6 +56,10 @@ export default async function PromisesPage() {
   ]);
 
   const day = await todayForStore(storeId);
+  const labels = await obligationLabels(
+    storeId,
+    promises.filter((p) => p.obligationType === "ORDER" && p.obligationId).map((p) => p.obligationId!),
+  ).catch(() => new Map<string, string>());
 
   // Per-promise detail
   const details = await Promise.all(
@@ -74,7 +100,8 @@ export default async function PromisesPage() {
               <div>
                 <h2 className="text-lg font-semibold text-slate-900">{p.counterpartyName}</h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {p.counterpartyType.toLowerCase()} · {p.sourceType.toLowerCase()} · v{p.version}
+                  {WHO[p.counterpartyType] ?? p.counterpartyType} - {FROM[p.sourceType] ?? p.sourceType.toLowerCase()}
+                  {p.version > 1 ? ` - changed ${p.version - 1} ${p.version === 2 ? "time" : "times"}` : ""}
                 </p>
               </div>
               <span className="text-xs font-semibold px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-slate-700">
@@ -85,9 +112,13 @@ export default async function PromisesPage() {
             {/* Original obligation / latest commitment */}
             <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
               <div className="rounded-xl bg-slate-50 border border-slate-200/60 p-3">
-                <dt className="text-xs font-semibold text-slate-500">Original obligation</dt>
+                <dt className="text-xs font-semibold text-slate-500">What it&apos;s for</dt>
                 <dd className="mt-1 font-semibold text-slate-900">
-                  {p.obligationType ? `${p.obligationType} ${p.obligationId ?? ""}`.trim() : "Not linked to an order or bill"}
+                  {p.obligationType === "ORDER"
+                    ? (labels.get(p.obligationId ?? "") ?? "An order")
+                    : p.obligationType === "DUE"
+                      ? "A bill"
+                      : "Not linked to an order or bill"}
                 </dd>
               </div>
               <div className="rounded-xl bg-slate-50 border border-slate-200/60 p-3">
@@ -97,11 +128,11 @@ export default async function PromisesPage() {
                 </dd>
               </div>
               <div className="rounded-xl bg-slate-50 border border-slate-200/60 p-3">
-                <dt className="text-xs font-semibold text-slate-500">Outstanding</dt>
+                <dt className="text-xs font-semibold text-slate-500">Still owed</dt>
                 <dd className="mt-1 font-semibold text-slate-900">{formatRupees(outstanding)}</dd>
               </div>
               <div className="rounded-xl bg-slate-50 border border-slate-200/60 p-3">
-                <dt className="text-xs font-semibold text-slate-500">Deadline outcome</dt>
+                <dt className="text-xs font-semibold text-slate-500">On the day</dt>
                 <dd className="mt-1 font-semibold text-slate-900">
                   {p.promisedDate < day
                     ? p.status === "FULFILLED"
@@ -116,7 +147,7 @@ export default async function PromisesPage() {
 
             {p.sourceEvidence ? (
               <div className="text-xs text-slate-600">
-                <span className="font-semibold text-slate-700">Evidence: </span>
+                <span className="font-semibold text-slate-700">Their words: </span>
                 <span className="whitespace-pre-wrap">{p.sourceEvidence}</span>
               </div>
             ) : null}
@@ -124,22 +155,23 @@ export default async function PromisesPage() {
             {/* Verified payments / instalments */}
             {allocations.length > 0 ? (
               <div className="space-y-2">
-                <h3 className="text-sm font-semibold text-slate-900">Verified payments (instalments)</h3>
+                <h3 className="text-sm font-semibold text-slate-900">Payments checked in the UPI records</h3>
                 <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200/60">
                   {allocations.map(({ allocation: a, settlement: s }) => (
                     <li key={a.id} className="px-3 py-2 text-sm flex flex-wrap items-center justify-between gap-2">
                       <span className="text-slate-700">
-                        {formatRupees(a.amountCents)} · {s?.method ?? "unknown"} · {s ? formatDay(s.occurredOn) : "—"}
-                        {s?.transactionRef ? ` · UTR ${s.transactionRef}` : ""}
-                        {s?.verified ? " · verified" : ""}
+                        {formatRupees(a.amountCents)}
+                        {s ? ` on ${formatDay(s.occurredOn)}` : ""}
+                        {s?.method ? ` - ${s.method.toLowerCase()}` : ""}
+                        {s?.transactionRef ? ` - UTR ${s.transactionRef}` : ""}
+                        {s?.verified ? " - verified" : ""}
                       </span>
-                      <span className="text-xs text-slate-400">{a.id}</span>
                     </li>
                   ))}
                 </ul>
               </div>
             ) : (
-              <p className="text-xs text-slate-500">No verified payments recorded yet.</p>
+              <p className="text-xs text-slate-500">No payment for it in the UPI records yet.</p>
             )}
 
             {/* Adjustments */}
@@ -149,7 +181,7 @@ export default async function PromisesPage() {
                 <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200/60">
                   {relatedAdjustments.map((a) => (
                     <li key={a.id} className="px-3 py-2 text-sm flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-slate-700">{a.type.replace(/_/g, " ").toLowerCase()} · {formatRupees(a.amountCents)} · {a.reason}</span>
+                      <span className="text-slate-700">{formatRupees(a.amountCents)} - {a.type.replace(/_/g, " ").toLowerCase()} - {a.reason}</span>
                       <span className="text-xs text-slate-400">{formatDay(a.approvedAt.slice(0, 10))}</span>
                     </li>
                   ))}
@@ -160,21 +192,20 @@ export default async function PromisesPage() {
             {/* Revision history */}
             {history.length > 0 ? (
               <div className="space-y-2">
-                <h3 className="text-sm font-semibold text-slate-900">Revision history</h3>
+                <h3 className="text-sm font-semibold text-slate-900">How the promise changed</h3>
                 <ol className="space-y-2">
                   {history.map((h) => (
                     <li key={h.id} className="rounded-xl border border-slate-200/60 bg-slate-50 px-3 py-2 text-xs text-slate-700">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-semibold">{h.revisionType.replace(/_/g, " ").toLowerCase()}</span>
-                        <span className="text-slate-400">{formatDay(h.createdAt.slice(0, 10))}</span>
-                      </div>
-                      <p className="mt-1">
-                        {h.previousAmountCents !== null ? `${formatRupees(h.previousAmountCents)} on ${h.previousDate ?? "—"}` : "—"}
-                        {" → "}
-                        {h.newAmountCents !== null ? `${formatRupees(h.newAmountCents)} on ${h.newDate ?? "—"}` : "—"}
+                      <p>
+                        <span className="font-semibold">{CHANGE[h.revisionType] ?? h.revisionType.replace(/_/g, " ").toLowerCase()}</span>
+                        {h.previousAmountCents !== null && h.newAmountCents !== null
+                          ? `: ${amountBy(h.previousAmountCents, h.previousDate)} → ${amountBy(h.newAmountCents, h.newDate)}`
+                          : h.newAmountCents !== null
+                            ? `: ${amountBy(h.newAmountCents, h.newDate)}`
+                            : ""}
                       </p>
                       {h.reason ? <p className="mt-1 text-slate-500">{h.reason}</p> : null}
-                      {h.evidence ? <p className="mt-1 text-slate-400">Evidence: {h.evidence}</p> : null}
+                      {h.evidence && h.evidence !== p.sourceEvidence ? <p className="mt-1 text-slate-400">{h.evidence}</p> : null}
                     </li>
                   ))}
                 </ol>
@@ -184,14 +215,14 @@ export default async function PromisesPage() {
             {/* Promise impact chain */}
             {impact ? (
               <div className="space-y-2 rounded-xl border border-slate-200/60 bg-slate-50 p-4">
-                <h3 className="text-sm font-semibold text-slate-900">Promise impact: if it arrives vs if it doesn&apos;t</h3>
+                <h3 className="text-sm font-semibold text-slate-900">What it does to the month: without it, and with it</h3>
                 <dl className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm">
                   <div>
-                    <dt className="text-xs text-slate-500">First affected day</dt>
+                    <dt className="text-xs text-slate-500">First day it changes</dt>
                     <dd className="font-semibold text-slate-900">{formatDay(impact.firstAffectedDate)}</dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-slate-500">Closing balance that day</dt>
+                    <dt className="text-xs text-slate-500">Money at the end of that day, without it → with it</dt>
                     <dd className="font-semibold text-slate-900">
                       {formatRupees(impact.closingBalanceBefore)} ({STATE_WORD[impact.stateBefore] ?? impact.stateBefore})
                       {" → "}
@@ -199,26 +230,28 @@ export default async function PromisesPage() {
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-slate-500">Short by</dt>
+                    <dt className="text-xs text-slate-500">Short by, without it → with it</dt>
                     <dd className="font-semibold text-slate-900">
                       {formatRupees(impact.shortByBefore)} → {formatRupees(impact.shortByAfter)}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-slate-500">Difference attributable</dt>
+                    <dt className="text-xs text-slate-500">This promise adds</dt>
                     <dd className="font-semibold text-slate-900">{formatRupees(impact.differenceAttributable)}</dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-slate-500">Reserve violation</dt>
+                    <dt className="text-xs text-slate-500">Without it, below your minimum?</dt>
                     <dd className="font-semibold text-slate-900">{impact.reserveViolation ? "Yes" : "No"}</dd>
                   </div>
                   <div>
-                    <dt className="text-xs text-slate-500">Funding shortage</dt>
+                    <dt className="text-xs text-slate-500">Without it, out of money?</dt>
                     <dd className="font-semibold text-slate-900">{impact.fundingShortage ? "Yes" : "No"}</dd>
                   </div>
                 </dl>
                 {impact.affectedObligations.length > 0 ? (
-                  <p className="text-xs text-slate-600">Affected obligations: {impact.affectedObligations.join(", ")}</p>
+                  <p className="text-xs text-slate-600">
+                    {impact.affectedObligations.length} {impact.affectedObligations.length === 1 ? "payment is" : "payments are"} due that day.
+                  </p>
                 ) : null}
                 {impact.affectedGoals.length > 0 ? (
                   <p className="text-xs text-slate-600">Affected goals: {impact.affectedGoals.join(", ")}</p>

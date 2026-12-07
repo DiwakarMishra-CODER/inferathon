@@ -573,3 +573,22 @@ export async function getPromiseAllocations(
 // ---------------------------------------------------------------------------
 
 
+
+/**
+ * What each promise is about, in words for the Promise Memory page: "Order #1650: 40 × Wedding mithai, per kg"
+ * rather than the order's database id. Keyed by obligation id; an id with no row found is left out.
+ */
+export async function obligationLabels(storeId: StoreId, orderIds: readonly string[]): Promise<Map<string, string>> {
+  const labels = new Map<string, string>();
+  if (!isDatabaseConfigured() || orderIds.length === 0) return labels;
+  const orders = await getDb().order.findMany({
+    where: { storeId, id: { in: [...new Set(orderIds)] } },
+    select: { id: true, number: true, items: { select: { quantity: true, product: { select: { name: true } } } } },
+  });
+  for (const o of orders) {
+    const items = o.items.slice(0, 3).map((i) => `${i.quantity} × ${i.product.name}`);
+    const more = o.items.length > 3 ? ` and ${o.items.length - 3} more` : "";
+    labels.set(o.id, `Order #${o.number}${items.length ? `: ${items.join(", ")}${more}` : ""}`);
+  }
+  return labels;
+}
