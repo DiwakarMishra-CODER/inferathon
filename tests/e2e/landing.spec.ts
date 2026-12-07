@@ -144,7 +144,7 @@ test.describe("landing page", () => {
   test("the outcomes show measured numbers, not invented percentages", async ({ page }) => {
     await settle(page);
     const outcomes = page.locator("#outcomes");
-    await expect(outcomes).toContainText("38 of 40");
+    await expect(outcomes).toContainText("37 of 41");
     await expect(outcomes).not.toContainText(/\b(40|30|50)%/);
     await expect(page.locator("main")).not.toContainText(/lightning|AI-powered|seamless/i);
   });
