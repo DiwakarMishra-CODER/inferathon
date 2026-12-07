@@ -1,36 +1,48 @@
 # tmrw
 
 - **Workflow:** a small Indian shop owner (in our demo, Lakshmi, who runs a mithai shop in Jaipur) keeps track of who
-  owes money, what they promised and which bills are due. Today that lives in WhatsApp chats, voice notes, paper bills,
-  a khata book and her head, and a short day is noticed only when it arrives.
+  owes her money, what they promised and which bills are due. Today that lives in WhatsApp chats, voice notes, paper
+  bills, a khata book and her head, and a short day is noticed only when it arrives.
 - **Input:** WhatsApp texts, voice notes, photos of bills and parchis, UPI payment screenshots and exported WhatsApp
   chats, in Hindi, Hinglish and English, forwarded on `/inbox` or sent to a real WhatsApp number.
 - **Action:** the agent turns each one into a checked, structured change to the shop's month (a bill, a promise, an
-  order, a payment, money off the next bill) and shows what it does to the short day; it tracks every promise against
-  what was paid, checks them every day and plans the way out. Changes wait for the owner's Keep; reminders and supplier
-  requests go through the Margin Guard and wait for her approval.
+  order, a payment, money off the next bill) and shows what it does to the short day. It tracks every promise against
+  what was paid, checks them every day and plans the way out. Changes wait for the owner's Keep; reminders and
+  supplier requests go through the Margin Guard, are read by a guard model, and wait for her approval.
 - **Proof:** on 40 practice messages with known answers, SIE models plus code checks were fully right on 38 (plain
   Gemini: 32) and went ahead wrongly 0 times (Gemini: 6). Every step shows which SIE model did what, every Guard
-  decision saves a receipt with all 9 rules, and 585 unit tests and the end-to-end tests run on every push.
+  decision saves a receipt with all 9 rules, and 594 unit tests and the end-to-end tests run on every push.
 
 **The business promise agent. See the short day before it arrives.**
 
-Indian businesses run on promises: "48,000 kal pakka de denge", "agle bill mein adjust kar denge", "15 tareek ko
-payment". They arrive as WhatsApp texts, voice notes and paper bills, in Hindi and Hinglish, and most are forgotten
-until the day the rent and the milk bill land together. tmrw reads them, keeps track of what is owed, what was
-promised and what was actually paid, checks every day whether each promise was kept, shows what the month looks like
-if the money comes and if it doesn't, and helps the owner recover when it doesn't. Every amount and day is worked out
-by code; nothing moves without the owner's tap.
+## In one minute
+
+Indian shops run on promises: "48,000 kal pakka de denge" (you'll have the 48,000 tomorrow, for sure), "agle bill
+mein adjust kar denge" (we'll take it off the next bill), "15 tareek ko payment" (payment on the 15th). They arrive
+as WhatsApp texts, voice notes and paper bills, in Hindi and Hinglish, and most are forgotten until the day the rent
+and the milk bill land together and there isn't enough money.
+
+tmrw is an agent that reads those messages for the shop owner. It works out what each one means for her month,
+remembers every promise and checks whether it was kept, warns her days ahead when a day will be short, and suggests
+the safest way out. It never moves money or messages anyone on its own: every amount is worked out by code, and
+every action waits for her OK.
+
+Here it reads the milk supplier's Hinglish message ("the milk bill is now 62k, send it by Thursday"). Each numbered
+step is one small model on Superlinked SIE, or a check by plain code, with its time and cost:
+
+<p align="center"><img src=".github/readme/inbox-agent.png" alt="tmrw reading a Hinglish message from the dairy: checks passed, ₹62,000 on Thu 10 Dec, the day goes from ₹7,000 short to ₹9,000 short, and the agent's six steps with their SIE models" width="520"></p>
 
 Built for **Infer-a-thon** (Geek Room and Superlinked), Track 1: Agentic Businesses in India.
 
 - [Try it](#try-it)
+- [What tmrw does](#what-tmrw-does)
+- [The Track 1 brief, point by point](#the-track-1-brief-point-by-point)
 - [What already exists](#what-already-exists)
-- [New for Infer-a-thon](#new-for-infer-a-thon)
 - [How the agent works](#how-the-agent-works)
 - [How tmrw uses Superlinked SIE](#how-tmrw-uses-superlinked-sie)
 - [How accurate it is](#how-accurate-it-is-sie-versus-plain-gemini)
 - [Safety](#safety-nothing-moves-on-its-own)
+- [Words used here](#words-used-here)
 - [Run it yourself](#run-it-yourself)
 - [Engineering](#engineering)
 
@@ -46,17 +58,107 @@ amount and UPI ID is made up (UPI IDs end in `@sim`); every payment is simulated
 
 Each visitor gets their own copy of the shop, so you can't break anyone else's. Things to try:
 
-1. **`/inbox`**: forward a message as one of the shop's contacts, or pick a sample. Try the dairy's
-   "Lakshmi ji doodh ka bill 62k ho gaya hai, guruvar tak bhej dena", Neha's WhatsApp order, or a bill photo. Watch
-   each step: which SIE model read it, what code checked, and what it does to Thu 10 Dec. Then Keep or Discard.
-   On the hosted demo, phones on our WhatsApp test number's list (Meta allows five) can also send straight from
-   WhatsApp: pick who your phone plays, send the code once, then text, speak or photograph a bill, and watch it
-   arrive. The demo video shows it.
+1. **`/inbox`**: pick a sample or type a message as one of the shop's contacts. Try the dairy's "Lakshmi ji doodh ka
+   bill 62k ho gaya hai, guruvar tak bhej dena", Neha's WhatsApp order, the Hindi voice note or a bill photo. Watch
+   each step, then Keep or Discard.
 2. **`/promises`**: everything owed, every promise about it and its history, and what was paid.
 3. **`/recovery`**: when a promise breaks, the ways out the agent found, which it recommends and why.
 4. **`/ask`**: ask about the money in your own words ("Can I buy the second bhatti on the 19th?").
-5. **`/demo`**: the guided story, a **Next day** button that moves your copy's clock forward and runs the agent's
+5. **`/chat`** and **`/search`**: upload an exported WhatsApp chat and see what it leaves open, or find an old
+   message by its meaning ("ghee wale ne rate ke baare mein kya bola tha?").
+6. **`/demo`**: the guided story, a **Next day** button that moves your copy's clock forward and runs the agent's
    daily check, and **Reset**.
+
+Real WhatsApp works too, for phones added to our WhatsApp test number (Meta allows five), and is shown in the demo
+video.
+
+## What tmrw does
+
+### 1. It reads what people actually send
+
+Texts, voice notes, bill photos and payment screenshots, in Hindi, Hinglish or English, without anyone retyping them.
+
+- **The inbox agent** (`/inbox`, [`lib/inbox`](lib/inbox/README.md)). SIE models turn a voice note or photo into
+  text, put Hinglish into plain English, decide what the message is about and pick out its details. Code then checks
+  every amount and day against the message itself and the shop's own records, and proposes one change to the month,
+  with what it does to the short day. Nothing changes until the owner keeps it.
+- **Real WhatsApp** ([`lib/whatsapp`](lib/whatsapp/README.md)). Messages sent to the shop's WhatsApp number go
+  straight to the agent; the phone sees blue ticks once tmrw has the message. Only a phone linked with a code from
+  the owner's own screen is read, every call is checked against Meta's signature, and phone numbers are never stored.
+  (tmrw also builds a short reply for that phone, but WhatsApp delivers replies only for a verified business.)
+- **Share from WhatsApp** (Android, with tmrw installed): share a message, photo or voice note straight to `/inbox`.
+- **Read a whole chat** (`/chat`, [`lib/chat`](lib/chat/index.ts)). Upload a WhatsApp "Export chat" file. Code skips
+  small talk and media, the agent reads only the messages about money (at most 8), and tmrw lists what's still open:
+  promises not kept, payments not verified, orders not recorded, adjustments not made. Nothing is saved.
+- **Search old messages** (`/search`, [`lib/search/messages.ts`](lib/search/messages.ts)). Ask in any language and
+  see the kept messages that answer it, best first, marked Strong, Close or Weak.
+- **WhatsApp orders become real orders.** "Saturday ko 2 kg kaju katli aur 3 kg motichoor ladoo chahiye" is priced by
+  code from the shop's price list (2 kg of a 500 g box is 4 boxes: ₹2,600, plus ₹1,680 of ladoo) and, once kept,
+  saved as an unpaid order. An item not on the list, or 2.3 kg of a 500 g box, becomes a question.
+- **Money off the next bill.** "10 litre doodh kharab tha, agle bill mein ₹4,000 adjust kar denge" is recorded but not
+  counted. When the dairy's next bill arrives, code checks it really shows the ₹4,000 off.
+
+### 2. It remembers every promise and checks it
+
+- **Owed, promised and paid, kept apart** ([`lib/promises`](lib/promises/index.ts)). Shubh Vivah owes ₹48,000; they
+  promise ₹30,000 on Friday; ₹25,000 arrives: ₹23,000 is still owed. A promise never changes what is owed, each
+  promise keeps its history ("kal" became "Monday"), and two promises for one order are counted once.
+- **Which order a vague promise is about.** "Woh shaadi wala order Monday ko clear kar dunga" (I'll clear the wedding
+  order on Monday) names no amount and no order number. SIE's reranker scores each of the customer's unpaid orders
+  against it, and code links one only if it clearly wins; otherwise the agent asks which order.
+- **A suggested day for vague words.** "Mahine ke end tak" (by the month end) isn't a day, so nothing is counted, but
+  the agent's question suggests one: "When will Shubh Vivah Caterers pay? Thu 31 Dec?"
+- **The agent checks on its own** ([`lib/monitor`](lib/monitor/index.ts)). Every day, and whenever a message or
+  payment arrives, it checks each open promise against the UPI records, without the owner opening the app. A day
+  that passes with no payment makes a promise "not seen yet", never "broken": people pay in cash too.
+- **An old payment screenshot is caught.** A screenshot whose UTR already paid another customer's order is a
+  warning, not a payment: "don't hand over goods".
+- **Short payments.** ₹27,000 paid against ₹30,000: tmrw shows the ₹3,000 gap and any reason given (damage, discount,
+  TDS) and lets the owner accept it or keep chasing it. It never decides that on its own.
+- **Udhaar check.** When an order comes from a customer who still owes money, the agent says so, with the amounts.
+
+### 3. It sees the short day coming and plans the way out
+
+- **The month both ways** ([`lib/forecast/impact.ts`](lib/forecast/impact.ts)). For any promise, tmrw shows the
+  month if the money comes and if it doesn't: if Shubh Vivah's ₹48,000 comes, Thu 10 Dec is covered; if not, it's
+  ₹7,000 short.
+- **Recovery that plans again** ([`lib/recovery`](lib/recovery)). When a promise breaks, the agent lists the ways out
+  (remind, ask for part now, ask a supplier for a few more days, set money aside, a small loan as a last resort),
+  drops the ones that don't cover the gap or that the Guard would block, and ranks the rest by what code can measure:
+  whether any short day is left, the lowest balance, the cost. When a way out fails, it plans again.
+- **What-if in Ask** ([`lib/ai/ask.ts`](lib/ai/ask.ts)). "What if Shubh Vivah pays on the 15th?": code moves that
+  money in a preview of the month and reports the first short day and by how much. Nothing is saved.
+
+### 4. It never acts on its own
+
+- **The Margin Guard** ([`lib/guard`](lib/guard)): every action passes 9 plain-code rules, and every decision saves a
+  receipt ([below](#safety-nothing-moves-on-its-own)).
+- **A guard model on every outgoing message.** SIE's Qwen3Guard reads each reminder, supplier request and WhatsApp
+  reply before it goes out, in Hindi and Hinglish too. Only "Safe" is sent.
+- **A privacy shield** ([`lib/ai/shield.ts`](lib/ai/shield.ts)). Nothing personal reaches Gemini: SIE's PII model
+  finds names, phone numbers and UPI IDs, code swaps them for placeholders and puts the real values back in the answer.
+- **Simulated UPI** ([`lib/upi`](lib/upi)): a customer pays from a UPI link and the shop's month updates, but no real
+  money moves, and the screen says "Simulated".
+
+## The Track 1 brief, point by point
+
+| The brief asks the agent to | Where tmrw does it |
+|---|---|
+| Use SIE | Nine SIE models for nine jobs ([table](#how-tmrw-uses-superlinked-sie)) |
+| Read at least three input formats and two languages | Texts, voice notes, bill photos, UPI screenshots and exported chats; Hindi, Hinglish and English |
+| Pull out structured records, not paragraphs | Amounts in paise, days as dates, item codes from the price list (CS-KAJU), UTRs; each reading is a JSON record (`/api/inbox`) |
+| Match messy names and references, show how sure it is, and say so when nothing matches | Senders matched to the shop's contacts ("Doodhwala bhaiya" is Doodhwala Dairy; "Kamla Devi" is never Sarla Devi); a vague promise linked to an order by SIE's reranker, with its score; an unknown sender, item or order is said plainly and asked about |
+| Decide with the workflow's rules and history, and explain why | The shop's records, price list and 30-day forecast; what a customer still owes; the Margin Guard's 9 rules; the recovery planner's ranking, each with its reason on screen |
+| Reply in the other person's language, with a guard model on every message, and money waiting for a person | Supplier requests in English, Hinglish or Hindi (customer reminders in Indian English); SIE's Qwen3Guard reads every outgoing message; every action that moves money or contacts someone waits for the owner |
+| Produce structured JSON with the messages it sends | Every reading is JSON with every step; every outgoing message sits in the outbox with its Guard receipt (all 9 rules and the guard model's verdict) |
+
+| The demo must show | In tmrw |
+|---|---|
+| Five cases, three formats, two languages | The `/inbox` samples: Hinglish texts, a Hindi voice note, a Hindi text, bill photos, payment screenshots |
+| One messy reference matched | "Woh shaadi wala order Monday ko clear kar dunga" linked to the right order |
+| One unclear case where the agent asks | 2.3 kg of a 500 g box; a promise with no day; a message that could fit two orders |
+| One case held back by a rule | A reminder over ₹10,000 waits for the owner (rule 8, receipt below); a reminder for a paid order is blocked (rule 1); a fake payment screenshot is caught |
+| The final output and messages | The kept change on the month, the simulated outbox, and the receipts |
 
 ## What already exists
 
@@ -70,82 +172,11 @@ Each visitor gets their own copy of the shop, so you can't break anyone else's. 
   as Xero or QuickBooks. A small Indian shop has no such books: tmrw builds the month from the messages, bills and
   payments themselves.
 
-## New for Infer-a-thon
-
-tmrw began at an earlier hackathon as a cash-flow planner. Everything below was built during Infer-a-thon (the commit
-history shows when):
-
-- **The inbox agent** (`/inbox`, [`lib/inbox`](lib/inbox/README.md)). Forward a WhatsApp text, a voice note, a bill
-  photo or a payment screenshot, in Hindi, Hinglish or English. SIE models read it; code checks every amount and day
-  against the shop's own records and proposes one change to the month, with what it does to the short day. Nothing
-  changes until the owner keeps it.
-- **Share from WhatsApp** (Android, with tmrw installed). Share a message, photo or voice note straight to `/inbox`.
-  The shared item is staged for review; choose who sent it before asking the agent to read it. iPhone does not support
-  this share target.
-- **Real WhatsApp** ([`lib/whatsapp`](lib/whatsapp/README.md)). Messages that reach the shop's WhatsApp number
-  (Meta's WhatsApp Cloud API) go straight to the inbox agent and wait on `/inbox` for Keep or Discard; the phone
-  sees blue ticks once tmrw has the message. Each webhook is checked against Meta's signature; only a phone linked
-  with a code from the owner's own `/inbox` is read, and its number is never stored. tmrw also builds a short reply
-  for that phone by code from what the agent read ("tmrw read it. Doodhwala Dairy: ₹62,000 on Thu 10 Dec. Thu 10
-  Dec: ₹7,000 short now, ₹9,000 short with this."), but WhatsApp delivers replies only for a verified business, and
-  a hackathon project isn't one, so in the demo the reply isn't delivered. tmrw never messages a customer or a
-  supplier: reminders stay simulated.
-- **A suggested day for vague words** ([`lib/inbox/dates.ts`](lib/inbox/dates.ts)). "Mahine ke end tak de dunga"
-  is still not a day, so nothing is counted, but the question now carries a day worked out by code from the shop's
-  clock: "When will Shubh Vivah Caterers pay? Thu 31 Dec?" ("agle hafte" suggests next Monday; "jaldi" suggests
-  nothing).
-- **An old UTR is caught** ([`lib/inbox/pipeline.ts`](lib/inbox/pipeline.ts)). A screenshot with a real UTR that
-  already paid another customer's order is a warning, not a payment: "UTR 400000001648 is already linked to order
-  #1648, paid by Fatima Sheikh... don't hand over goods." If it's the same customer's old payment while they still
-  owe on another order, the agent asks for that payment's own UTR.
-- **Search old messages** (`/search`, [`lib/search/messages.ts`](lib/search/messages.ts)). Ask "Ghee wale ne rate
-  ke baare mein kya bola tha?" in any language and see the kept messages that answer it, best first, each marked
-  Strong, Close or Weak. SIE's Qwen3-Embedding compares meaning and Qwen3-Reranker orders the closest; code keeps the
-  search to the visitor's own shop and demo run, and limits searches so a public link can't run up SIE credit.
-- **Read a whole chat** (`/chat`, [`lib/chat`](lib/chat/index.ts)). Upload a WhatsApp "Export chat" file (Android
-  or iPhone). Code splits it, joins each person's back-to-back lines and skips small talk, the shop's own side and
-  media, so the inbox agent reads only messages about money (at most 8). "Kal" is read from the day each message was
-  sent. Code then checks them against today's records and lists what's still open: promises not kept ("Promised 2
-  times"), payments not verified, short payments, orders not recorded, adjustments not made. Nothing is saved.
-- **Owed, promised and paid, kept apart** ([`lib/promises`](lib/promises/index.ts)). Shubh Vivah owes ₹48,000;
-  they promise ₹30,000 on Friday; ₹25,000 arrives: ₹23,000 is still owed. A promise never changes what is owed; each
-  promise keeps its history ("kal" became "Monday"), and two promises for one order are counted once.
-- **The agent checks on its own** ([`lib/monitor`](lib/monitor/index.ts)). A daily check of every open promise, and
-  an instant check when a message or payment arrives, without the owner opening the app. A day that passes with
-  nothing in the UPI records makes a promise "not seen yet", never "broken" by itself: people pay in cash too. Each
-  run is claimed with a lease, so two workers can't run the same check at once.
-- **The impact chain** ([`lib/forecast/impact.ts`](lib/forecast/impact.ts)). For any promise, the month both ways,
-  from the same forecast: if the ₹48,000 comes, Thu 10 Dec is covered; if it doesn't, it's ₹7,000 short.
-- **Recovery that plans again** ([`lib/recovery`](lib/recovery)). When a promise breaks, the agent lists the ways out
-  (remind, ask for part now, ask a supplier for a few more days, set money aside, a small loan as a last resort),
-  drops the ones that don't cover the gap or that the Guard would block, and ranks the rest by what code can measure:
-  whether any short day is left, the lowest balance, the cost and how many steps it takes, never by made-up
-  percentages. When a way out fails (the supplier says no, or doesn't answer), it plans again.
-- **WhatsApp orders become real orders.** "Saturday ko 2 kg kaju katli aur 3 kg motichoor ladoo chahiye" is priced by
-  code from the shop's price list (2 kg of a 500 g box is 4 boxes: ₹2,600, plus ₹1,680 of ladoo) and, kept, saved as
-  an unpaid order owed from Saturday. An item not on the list, or 2.3 kg of a 500 g box, becomes a question.
-- **Which order a vague promise is about.** "Woh shaadi wala order Monday ko clear kar dunga" names no amount and no
-  order number. When a customer has more than one unpaid order, SIE's reranker scores each against the message and
-  code links only a clear winner; otherwise the agent asks which order.
-- **Money off the next bill.** "10 litre doodh kharab tha, agle bill mein ₹4,000 adjust kar denge" is recorded, not
-  counted. When the dairy's next bill arrives, code checks the bill shows the ₹4,000 off; a lower total with no line
-  saying why is a question, not proof.
-- **Privacy shield** ([`lib/ai/shield.ts`](lib/ai/shield.ts)). Nothing personal reaches Gemini. SIE's PII model
-  (`superlinked/pii-redact`) finds names, phone numbers and UPI IDs, in Hindi and Hinglish too; code swaps them for
-  placeholders (PERSON_1, PHONE_1) and puts the real values back in Gemini's answer. Code always hides phone numbers,
-  UPI IDs and the customer's own name, so a slow or missing model never lets them through.
-- **What-if in Ask** ([`lib/ai/ask.ts`](lib/ai/ask.ts)). Ask what happens if a customer delays a tracked payment.
-  Code moves that incoming promise in a read-only forecast preview and reports the first short day and amount; it
-  saves nothing.
-- **Short payments.** tmrw verifies the UPI amount, shows the unpaid balance and any stated deduction reason, then
-  lets the owner accept the deduction or leave the remainder in Recovery. It never accepts a shortfall or contacts
-  the customer on its own.
-- **Simulated UPI** in rupees ([`lib/upi`](lib/upi)), with signed payment callbacks, replacing the earlier payment
-  provider.
-
 ## How the agent works
 
-One agent, with plain code around it: no multi-agent framework, and AI never calculates money.
+One agent, with plain code around it: no multi-agent framework, and AI never calculates money. Where the steps repeat
+(reading a message), it's a fixed workflow: models read and sort, code decides. Where the question is open ("can I
+afford the second bhatti?"), Ask uses tools that return numbers worked out by code.
 
 | Step | What it does | Where |
 |---|---|---|
@@ -155,7 +186,7 @@ One agent, with plain code around it: no multi-agent framework, and AI never cal
 | **Verify** | Checks each promise against the UPI records every day; when it can't tell, it asks | [`lib/monitor`](lib/monitor/index.ts) |
 | **Predict** | Shows the month with and without each promise, from one forecast | [`lib/forecast`](lib/forecast) |
 | **Plan** | Compares the safe ways out by facts, and explains the pick in plain words | [`lib/recovery`](lib/recovery) |
-| **Act safely** | Only through the Margin Guard, with the owner's OK | [`lib/guard`](lib/guard) |
+| **Act safely** | Only through the Margin Guard and the guard model, with the owner's OK | [`lib/guard`](lib/guard), [`lib/sie/outgoing.ts`](lib/sie/outgoing.ts) |
 | **Adapt** | Watches for the result, and plans again when a way out fails | [`lib/recovery/replan.ts`](lib/recovery/replan.ts) |
 
 **Who decides what.** Thinking is automatic: reading and sorting messages, searching earlier ones, marking a
@@ -167,7 +198,7 @@ the Guard.
 ## How tmrw uses Superlinked SIE
 
 [SIE](https://superlinked.com/docs/quickstart) (the Superlinked Inference Engine) runs small open models behind one
-API. tmrw uses **eight SIE models for eight jobs**, through SIE's `extract`, `chatCompletions`, `score` and `encode`
+API. tmrw uses **nine SIE models for nine jobs**, through SIE's `extract`, `chatCompletions`, `score` and `encode`
 calls. The models read, sort, rank and protect; plain code decides every amount, day and link, and turns any doubt
 into a question for the owner. Every inbox step shows in the agent's work panel with its model, time and cost.
 
@@ -179,8 +210,9 @@ into a question for the owner. Every inbox step shows in the agent's work panel 
 | Sort the message | `fastino/GLiNER2.5-Decide` | `extract` (typed choice) | `decide`, step 4 | A bill, a promise to pay, a payment, an order, a staff request, a price change, money off a bill, or nothing to do, with a probability each. Under 50%, or two kinds close: a question. |
 | Pick out the details | `fastino/gliner2-large-v1` | `extract` (schema) | `fields`, step 5 | The amount, day, item, payment reference and reason, as words from the message. |
 | Find which order | `Qwen/Qwen3-Reranker-0.6B` | `score` | `rerank`, [`lib/inbox/link.ts`](lib/inbox/link.ts) | Scores a customer's unpaid orders, described by code from their items, against a vague promise. Code links one only if it clearly wins. |
-| Find earlier messages | `Qwen/Qwen3-Embedding-0.6B` | `encode` | `embed`, [`lib/sie/evidence.ts`](lib/sie/evidence.ts) | Promises and orders the owner kept are saved as vectors; a later message finds the earlier ones from the same customer that back it up. |
+| Find earlier messages | `Qwen/Qwen3-Embedding-0.6B` | `encode` | `embed`, [`lib/sie/evidence.ts`](lib/sie/evidence.ts) | Promises and orders the owner kept are saved as vectors; a later message finds the earlier ones from the same customer that back it up, and `/search` finds them by meaning. |
 | Keep personal details from Gemini | `superlinked/pii-redact` | `extract` | `findPersonal`, [`lib/ai/shield.ts`](lib/ai/shield.ts) | Before a reminder draft, an explanation or an Ask question goes to Gemini, it finds names (Hindi names too), phone numbers and UPI IDs; code swaps them for placeholders and puts them back in the answer. |
+| Check every message before it goes out | `Qwen/Qwen3Guard-Gen-4B` | `chatCompletions` | `guard`, [`lib/sie/outgoing.ts`](lib/sie/outgoing.ts), run by the Guard's executor | Every reminder to a customer, request to a supplier and WhatsApp reply is read as the shop's outgoing message, in Hindi and Hinglish too. Only "Safe" goes out: a threat, an insult or someone else's phone number is held back, a flagged AI draft gives way to the plain template, and a guard that can't answer means nothing is sent. The verdict is on the receipt. |
 
 Only [`lib/sie`](lib/sie/README.md) imports the SIE SDK (`@superlinked/sie-sdk`); ESLint enforces it. The models,
 the sorting question and every threshold live in one file, [`lib/inbox/rules.ts`](lib/inbox/rules.ts). The inbox
@@ -188,15 +220,15 @@ agent is built the way the [SIE cookbook](https://github.com/superlinked/cookboo
 (`turn_messages_into_actions`) is built: a workflow where models read and sort and code decides. What's ours: Hindi
 and Hinglish, the shop's money forecast, orders and credit, and the Margin Guard.
 
-**One message, end to end.** From Doodhwala Dairy: "Lakshmi ji doodh ka bill 62k ho gaya hai, guruvar tak bhej dena".
-Qwen writes it in English; GLiNER2.5-Decide sorts it as a supplier's bill (68%); gliner2 picks out "Rs 62,000" and
-"Thursday". Code reads 62k as ₹62,000 and guruvar as Thu 10 Dec from the message itself, finds the milk payment
-planned for that day at ₹60,000, and shows the effect: "Thu 10 Dec: ₹7,000 short becomes ₹9,000 short". The owner
-taps Keep or Discard.
+**One message, end to end** (the picture at the top). From Doodhwala Dairy: "Lakshmi ji doodh ka bill 62k ho gaya
+hai, guruvar tak bhej dena". Qwen writes it in English; GLiNER2.5-Decide sorts it as a supplier's bill (90%);
+gliner2 picks out "Rs 62,000" and "Thursday". Code reads 62k as ₹62,000 and guruvar as Thu 10 Dec from the message
+itself, finds the milk payment planned for that day at ₹60,000, and shows the effect: "Thu 10 Dec: ₹7,000 short
+becomes ₹9,000 short". The owner taps Keep or Discard.
 
-**What it costs.** 1 SIE credit is $0.00001. A Hinglish text takes about 2 seconds and 18 credits; a 5-second Hindi
-voice note about 41 credits; a bill photo about 35 credits for the OCR, then the same steps. The first
-call after a quiet spell can take about 20 seconds while a model wakes up.
+**What it costs.** 1 SIE credit is $0.00001. A Hinglish text takes about 2 to 3 seconds and 20 credits; a 5-second
+Hindi voice note about 41 credits; a bill photo about 35 credits for the OCR, then the same steps; a guard check
+about 3. The first call after a quiet spell can take a few minutes while a model wakes up.
 
 **Set up.** Put `SIE_API_KEY` in `.env` (create it at console.superlinked.com, in the US region). Without it the
 inbox says it isn't set up, and everything else works. The unit tests use recorded SIE replies, so they never call
@@ -205,8 +237,8 @@ SIE or spend credit.
 ### How accurate it is: SIE versus plain Gemini
 
 `npm run accuracy` runs the inbox agent and plain Gemini (`gemini-3.5-flash-lite`, given the same shop records) on
-messages with known right answers, and scores both ([`evals/inbox`](evals/inbox/README.md)). Last run on Thu 3 Dec
-2026, on the 40-message practice set (26 Hinglish, 5 Hindi, 9 English; 35 texts, 4 photos, 1 voice note):
+messages with known right answers, and scores both ([`evals/inbox`](evals/inbox/README.md)). Run on Thu 3 Dec 2026,
+on the 40-message practice set (26 Hinglish, 5 Hindi, 9 English; 35 texts, 4 photos, 1 voice note):
 
 | | tmrw (SIE models + code checks) | Plain Gemini |
 |---|---|---|
@@ -224,11 +256,9 @@ messages with known right answers, and scores both ([`evals/inbox`](evals/inbox/
 wrong, such as a wrong amount reaching the month or an unpaid order treated as paid. Every message and both answers
 are in [`evals/inbox/results/practice.md`](evals/inbox/results/practice.md).
 
-Read these numbers honestly: the agent was tuned on the practice set, so they show what it can do, not how it does on
-messages it has never seen. Since this run (6 Dec), orders became real orders and "money off a bill" was added, so
-the practice set now has 41 messages and will be run again. A hidden set of 20 messages, written by someone who didn't
-build the agent, will be scored once and added here. How often SIE's reranker links a vague promise to the right
-order, against code alone, will be measured and added too.
+Read these numbers honestly: the agent was tuned on this practice set, so they show what it can do, not how it does
+on messages it has never seen. The set has grown to 41 messages since (money off a bill), and a hidden set written
+by someone who didn't build the agent is still to be scored.
 
 ## Safety: nothing moves on its own
 
@@ -239,6 +269,9 @@ order, against code alone, will be measured and added too.
   minimum; cap set-asides at 30% of a day's sales; ask the owner for loans, moved payments, refunds and anything over
   ₹10,000; and stop many small actions adding up to more than ₹50,000 in a week. Only the Guard's executor carries an
   action out, and every decision saves a receipt with all 9 rules and why.
+- **A guard model reads every message before it goes out** (SIE's Qwen3Guard, above): reminders, supplier requests
+  and WhatsApp replies. Only "Safe" is sent; anything else, or a guard that can't answer, holds the message back and
+  the receipt says why.
 - **AI never calculates or moves money.** Every amount, day and forecast comes from code. AI reads, sorts, drafts
   and explains; a draft with a number that wasn't in its input, an exclamation mark or a banned word is replaced by a
   template. If an AI call fails, the app still works and shows the calculated numbers.
@@ -246,9 +279,29 @@ order, against code alone, will be measured and added too.
   promise that could fit two orders: the agent asks instead of guessing.
 - **Simulated means labelled.** Money only moves through a simulated UPI gateway, to UPI IDs ending in `@sim`, and
   every simulated thing says "Simulated" on screen.
-- **Personal details stay out of Gemini** (the privacy shield, above). Customer text goes into prompts as data, never
-  as instructions; a message that gives orders to the agent ("ignore all previous instructions") is flagged, never
+- **Personal details stay out of Gemini** (the privacy shield). Customer text goes into prompts as data, never as
+  instructions; a message that gives orders to the agent ("ignore all previous instructions") is flagged, never
   followed.
+
+A receipt: a ₹48,000 reminder passes the first five rules but is over ₹10,000, so it waits for the owner's OK.
+
+<p align="center"><img src=".github/readme/receipt.png" alt="A Margin Guard receipt for a ₹48,000 reminder to Shubh Vivah Caterers: rules 1 to 5 pass, rule 8 (owner approval) fails, so it needs the owner's OK" width="640"></p>
+
+## Words used here
+
+| Word | Meaning |
+|---|---|
+| Khata | The notebook a shop keeps for customers who buy now and pay later |
+| Udhaar | Buying on credit: taking the goods now, paying later |
+| Parchi | A small handwritten slip, often a supplier's bill |
+| UPI | India's instant bank-to-bank payments (GPay, PhonePe, Paytm) |
+| UTR | The 12-digit reference every UPI payment gets: proof that it happened |
+| Short day | A day when the bills due are more than the money ready, after keeping the owner's minimum balance |
+| SIE | Superlinked's Inference Engine: many small specialist AI models behind one API |
+| Reranker | A model that scores how well each option (an order) fits a question (a message) |
+| Embedding | A list of numbers that captures what a text means, so texts can be compared by meaning |
+| Guard model | A model that reads a message and says whether it's safe to send |
+| Margin Guard | tmrw's own rule checker: plain code, no AI, that every action passes through |
 
 ## Run it yourself
 
@@ -300,7 +353,7 @@ Keys live only in `.env`, which is never committed. `.env.example` lists them al
 
 - **Stack:** Next.js 16 (App Router) and React 19, TypeScript (strict), Tailwind 4, Prisma 7 on PostgreSQL, the AI SDK
   with Google Gemini, Superlinked SIE, Vitest and Playwright.
-- **Tests:** 585 unit tests next to the code, including scenario tests ([`tests/scenarios`](tests/scenarios));
+- **Tests:** 594 unit tests next to the code, including scenario tests ([`tests/scenarios`](tests/scenarios));
   SIE is replaced by recorded replies, so tests never spend credit. End-to-end tests ([`tests/e2e`](tests/e2e)) check
   every page, a customer paying by simulated UPI, and a new shop's setup.
 - **CI** ([`.github/workflows/check.yml`](.github/workflows/check.yml)), on every push: lint, typecheck and unit tests
@@ -315,7 +368,7 @@ Keys live only in `.env`, which is never committed. `.env.example` lists them al
 | Folder | What's in it |
 |---|---|
 | [`lib/inbox`](lib/inbox/README.md) | The inbox agent: reading, sorting, checking, orders, credits, order linking |
-| [`lib/sie`](lib/sie/README.md) | The only door to Superlinked SIE, and the evidence store |
+| [`lib/sie`](lib/sie/README.md) | The only door to Superlinked SIE: the models, the evidence store and the guard on outgoing messages |
 | [`lib/promises`](lib/promises/index.ts) | Owed, promised and paid, with history |
 | [`lib/monitor`](lib/monitor/index.ts) | The daily and instant checks, with leases |
 | [`lib/forecast`](lib/forecast) | The 30-day forecast, the month page and the impact chain |
@@ -324,6 +377,7 @@ Keys live only in `.env`, which is never committed. `.env.example` lists them al
 | [`lib/ai`](lib/ai) | Gemini: Ask, drafted reminders, explanations, the privacy shield |
 | [`lib/upi`](lib/upi) | The simulated UPI gateway and signed callbacks |
 | [`lib/whatsapp`](lib/whatsapp/README.md) | Real WhatsApp: the signed webhook, phone links, media downloads, replies to the linked phone |
+| [`lib/chat`](lib/chat/index.ts), [`lib/search`](lib/search) | Reading an exported chat; searching old messages |
 | [`evals/inbox`](evals/inbox/README.md) | The accuracy test, its message sets and results |
 
 ## Licence
