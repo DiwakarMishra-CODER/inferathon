@@ -18,7 +18,7 @@ const upi = {
   message:
     "Only the Margin Guard (lib/guard), app/api/upi and app/store may use the UPI gateway. See AGENTS.md section 6.",
 };
-const providers = ["@ai-sdk/google", "@openrouter/ai-sdk-provider"].map((name) => ({
+const providers = ["@ai-sdk/google", "@ai-sdk/openai-compatible", "@openrouter/ai-sdk-provider"].map((name) => ({
   name,
   message: "All AI provider setup lives in lib/ai/model.ts. See AGENTS.md section 5.",
 }));

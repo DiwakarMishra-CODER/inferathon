@@ -15,7 +15,7 @@ import { draftReminder as draft, type DraftInput } from "./reminder";
 import { draftSupplierExtension as draftSupplier, type SupplierExtensionInput } from "./supplier";
 
 /** The budgeted model itself: for the inbox accuracy test's plain-Gemini baseline (evals/inbox). */
-export { getLanguageModel, getModelId, isAiConfigured } from "./model";
+export { getGeminiLanguageModel, getGeminiModelId, getLanguageModel, getModelId, getSieChatModelId, isAiConfigured } from "./model";
 export { SUGGESTED_QUESTIONS, type AskData } from "./ask";
 export { reminderTemplate, type DraftInput } from "./reminder";
 export { supplierExtensionTemplate, supplierMessageProblem, type SupplierExtensionInput, type SupplierExtensionLanguage } from "./supplier";

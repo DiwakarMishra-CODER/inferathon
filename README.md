@@ -150,7 +150,7 @@ Texts, voice notes, bill photos and payment screenshots, in Hindi, Hinglish or E
   receipt ([below](#safety-nothing-moves-on-its-own)).
 - **A guard model on every outgoing message.** SIE's Qwen3Guard reads each reminder, supplier request and WhatsApp
   reply before it goes out, in Hindi and Hinglish too. Only "Safe" is sent.
-- **A privacy shield** ([`lib/ai/shield.ts`](lib/ai/shield.ts)). Nothing personal reaches Gemini: SIE's PII model
+- **A privacy shield** ([`lib/ai/shield.ts`](lib/ai/shield.ts)). Nothing personal reaches the writing model: SIE's PII model
   finds names, phone numbers and UPI IDs, code swaps them for placeholders and puts the real values back in the answer.
 - **Simulated UPI** ([`lib/upi`](lib/upi)): a customer pays from a UPI link and the shop's month updates, but no real
   money moves, and the screen says "Simulated".
@@ -159,7 +159,7 @@ Texts, voice notes, bill photos and payment screenshots, in Hindi, Hinglish or E
 
 | The brief asks the agent to | Where tmrw does it |
 |---|---|
-| Use SIE | Nine SIE models for nine jobs ([table](#how-tmrw-uses-superlinked-sie)) |
+| Use SIE | Ten SIE models for ten jobs, from reading voice notes to writing the reminders ([table](#how-tmrw-uses-superlinked-sie)) |
 | Read at least three input formats and two languages | Texts, voice notes, bill photos, UPI screenshots and exported chats; Hindi, Hinglish and English |
 | Pull out structured records, not paragraphs | Amounts in paise, days as dates, item codes from the price list (CS-KAJU), UTRs; each reading is a JSON record (`/api/inbox`) |
 | Match messy names and references, show how sure it is, and say so when nothing matches | Senders matched to the shop's contacts ("Doodhwala bhaiya" is Doodhwala Dairy; "Kamla Devi" is never Sarla Devi); a vague promise linked to an order by SIE's reranker, with its score; an unknown sender, item or order is said plainly and asked about |
@@ -213,7 +213,7 @@ the Guard.
 ## How tmrw uses Superlinked SIE
 
 [SIE](https://superlinked.com/docs/quickstart) (the Superlinked Inference Engine) runs small open models behind one
-API. tmrw uses **nine SIE models for nine jobs**, through SIE's `extract`, `chatCompletions`, `score` and `encode`
+API. tmrw uses **ten SIE models for ten jobs**, through SIE's `extract`, `chatCompletions`, `score` and `encode`
 calls. The models read, sort, rank and protect; plain code decides every amount, day and link, and turns any doubt
 into a question for the owner. Every inbox step shows in the agent's work panel with its model, time and cost.
 
@@ -226,7 +226,8 @@ into a question for the owner. Every inbox step shows in the agent's work panel 
 | Pick out the details | `fastino/gliner2-large-v1` | `extract` (schema) | `fields`, step 5 | The amount, day, item, payment reference and reason, as words from the message. |
 | Find which order | `Qwen/Qwen3-Reranker-0.6B` | `score` | `rerank`, [`lib/inbox/link.ts`](lib/inbox/link.ts) | Scores a customer's unpaid orders, described by code from their items, against a vague promise. Code links one only if it clearly wins. |
 | Find earlier messages | `Qwen/Qwen3-Embedding-0.6B` | `encode` | `embed`, [`lib/sie/evidence.ts`](lib/sie/evidence.ts) | Promises and orders the owner kept are saved as vectors; a later message finds the earlier ones from the same customer that back it up, and `/search` finds them by meaning. |
-| Keep personal details from Gemini | `superlinked/pii-redact` | `extract` | `findPersonal`, [`lib/ai/shield.ts`](lib/ai/shield.ts) | Before a reminder draft, an explanation or an Ask question goes to Gemini, it finds names (Hindi names too), phone numbers and UPI IDs; code swaps them for placeholders and puts them back in the answer. |
+| Keep personal details from the writing model | `superlinked/pii-redact` | `extract` | `findPersonal`, [`lib/ai/shield.ts`](lib/ai/shield.ts) | Before a reminder draft, an explanation or an Ask question goes to the writing model (below), it finds names (Hindi names too), phone numbers and UPI IDs; code swaps them for placeholders and puts them back in the answer. |
+| Write and answer | `deepseek-ai/DeepSeek-V4.1-Flash-1017` | `chatCompletions` (through the AI SDK) | [`lib/ai/model.ts`](lib/ai/model.ts) | Answers Ask questions by calling tools that return numbers worked out by code, drafts reminders and supplier requests, and words one-line explanations; code checks every draft. If it's slow or busy, Gemini answers instead. Its "thinking" is off: it only words numbers code already worked out. |
 | Check every message before it goes out | `Qwen/Qwen3Guard-Gen-4B` | `chatCompletions` | `guard`, [`lib/sie/outgoing.ts`](lib/sie/outgoing.ts), run by the Guard's executor | Every reminder to a customer, request to a supplier and WhatsApp reply is read as the shop's outgoing message, in Hindi and Hinglish too. Only "Safe" goes out: a threat, an insult or someone else's phone number is held back, a flagged AI draft gives way to the plain template, and a guard that can't answer means nothing is sent. The verdict is on the receipt. |
 
 Only [`lib/sie`](lib/sie/README.md) imports the SIE SDK (`@superlinked/sie-sdk`); ESLint enforces it. The models,
@@ -294,7 +295,7 @@ by someone who didn't build the agent is still to be scored.
   promise that could fit two orders: the agent asks instead of guessing.
 - **Simulated means labelled.** Money only moves through a simulated UPI gateway, to UPI IDs ending in `@sim`, and
   every simulated thing says "Simulated" on screen.
-- **Personal details stay out of Gemini** (the privacy shield). Customer text goes into prompts as data, never as
+- **Personal details stay out of the writing model** (the privacy shield). Customer text goes into prompts as data, never as
   instructions; a message that gives orders to the agent ("ignore all previous instructions") is flagged, never
   followed.
 
@@ -350,7 +351,8 @@ npm run dev             # http://localhost:3000
 | `UPI_CALLBACK_SECRET` | Signs the simulated UPI payment callbacks (a long random string) |
 | `CRON_SECRET` | Protects the route the scheduler calls for the daily check |
 | `SIE_API_KEY` | Superlinked SIE, from console.superlinked.com (US region) |
-| `AI_MODEL`, `GOOGLE_GENERATIVE_AI_API_KEY` | Gemini, for drafted reminders, explanations and Ask (default `gemini-3.5-flash-lite`) |
+| `SIE_CHAT_MODEL` | The SIE model that writes and answers (default `deepseek-ai/DeepSeek-V4.1-Flash-1017`; `off` for Gemini only) |
+| `AI_MODEL`, `GOOGLE_GENERATIVE_AI_API_KEY` | Gemini: the backup writer, and the accuracy test's baseline (default `gemini-3.5-flash-lite`) |
 | `WHATSAPP_NUMBER`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_ACCESS_TOKEN` | Real WhatsApp (optional; [setup](lib/whatsapp/README.md)) |
 
 Keys live only in `.env`, which is never committed. `.env.example` lists them all with no values.
@@ -367,7 +369,7 @@ Keys live only in `.env`, which is never committed. `.env.example` lists them al
 ## Engineering
 
 - **Stack:** Next.js 16 (App Router) and React 19, TypeScript (strict), Tailwind 4, Prisma 7 on PostgreSQL, the AI SDK
-  with Google Gemini, Superlinked SIE, Vitest and Playwright.
+  (SIE's DeepSeek first, Google Gemini as backup), Superlinked SIE, Vitest and Playwright.
 - **Tests:** 594 unit tests next to the code, including scenario tests ([`tests/scenarios`](tests/scenarios));
   SIE is replaced by recorded replies, so tests never spend credit. End-to-end tests ([`tests/e2e`](tests/e2e)) check
   every page, a customer paying by simulated UPI, and a new shop's setup.
@@ -389,7 +391,7 @@ Keys live only in `.env`, which is never committed. `.env.example` lists them al
 | [`lib/forecast`](lib/forecast) | The 30-day forecast, the month page and the impact chain |
 | [`lib/recovery`](lib/recovery) | Reminders, the recovery planner, supplier requests and planning again |
 | [`lib/guard`](lib/guard) | The Margin Guard: 9 rules, receipts, the executor |
-| [`lib/ai`](lib/ai) | Gemini: Ask, drafted reminders, explanations, the privacy shield |
+| [`lib/ai`](lib/ai) | The writing model: Ask, drafted reminders, explanations, the privacy shield |
 | [`lib/upi`](lib/upi) | The simulated UPI gateway and signed callbacks |
 | [`lib/whatsapp`](lib/whatsapp/README.md) | Real WhatsApp: the signed webhook, phone links, media downloads, replies to the linked phone |
 | [`lib/chat`](lib/chat/index.ts), [`lib/search`](lib/search) | Reading an exported chat; searching old messages |

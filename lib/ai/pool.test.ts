@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { APICallError, generateText } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { AiBudgetError, createPool, isQuotaError, restFor, rotatingModel } from "./pool";
@@ -70,5 +70,24 @@ describe("the rotating model", () => {
     const model = rotatingModel([{ id: "m#key1", model: broken }, { id: "m#key2", model: fine }], createPool(["m#key1", "m#key2"], { perMinute: 10, perDay: 10 }));
     await expect(generateText({ model, prompt: "hi", maxRetries: 0 })).rejects.toThrow("bad prompt");
     expect(fine.doGenerateCalls).toHaveLength(0);
+  });
+
+  it("hands any failure of SIE's chat model over to Gemini, and rests it a while", async () => {
+    const quiet = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const waking = new MockLanguageModelV4({ doGenerate: async () => Promise.reject(new Error("model is loading")) });
+    const gemini = says("From Gemini.");
+    const pool = createPool(["sie:deepseek#sie", "flash#key1"], (id) => (id.startsWith("sie:") ? { perMinute: 60, perDay: 5000 } : { perMinute: 8, perDay: 200 }));
+    const model = rotatingModel([{ id: "sie:deepseek#sie", model: waking, moveOnAnyError: true }, { id: "flash#key1", model: gemini }], pool);
+    expect((await generateText({ model, prompt: "hi", maxRetries: 0 })).text).toBe("From Gemini.");
+    // Resting: the next request goes straight to Gemini.
+    await generateText({ model, prompt: "again", maxRetries: 0 });
+    expect(waking.doGenerateCalls).toHaveLength(1);
+    expect(gemini.doGenerateCalls).toHaveLength(2);
+    quiet.mockRestore();
+  });
+
+  it("gives each slot its own limits", () => {
+    const pool = createPool(["sie:m#sie", "g#key1"], (id) => (id.startsWith("sie:") ? { perMinute: 3, perDay: 100 } : { perMinute: 1, perDay: 100 }), () => 0);
+    expect([pool.take(), pool.take(), pool.take(), pool.take(), pool.take()]).toEqual(["sie:m#sie", "sie:m#sie", "sie:m#sie", "g#key1", null]);
   });
 });

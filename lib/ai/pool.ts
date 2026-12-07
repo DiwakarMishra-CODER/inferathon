@@ -12,7 +12,7 @@ import { APICallError, wrapLanguageModel, type LanguageModel, type LanguageModel
 
 export class AiBudgetError extends Error {
   constructor() {
-    super("Every Gemini key is at its budget for now; using the plain fallback.");
+    super("Every AI model is busy or at its budget for now; using the plain fallback.");
     this.name = "AiBudgetError";
   }
 }
@@ -25,7 +25,8 @@ export interface Limits {
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
-export function createPool(ids: readonly string[], limits: Limits, now: () => number = Date.now) {
+export function createPool(ids: readonly string[], limits: Limits | ((id: string) => Limits), now: () => number = Date.now) {
+  const limitsOf = (id: string) => (typeof limits === "function" ? limits(id) : limits);
   const uses = new Map<string, number[]>(ids.map((id) => [id, []]));
   const restUntil = new Map<string, number>();
   const groups: string[][] = [];
@@ -41,7 +42,8 @@ export function createPool(ids: readonly string[], limits: Limits, now: () => nu
     if ((restUntil.get(id) ?? 0) > t) return false;
     const recent = (uses.get(id) ?? []).filter((u) => t - u < DAY);
     uses.set(id, recent);
-    return recent.filter((u) => t - u < MINUTE).length < limits.perMinute && recent.length < limits.perDay;
+    const l = limitsOf(id);
+    return recent.filter((u) => t - u < MINUTE).length < l.perMinute && recent.length < l.perDay;
   }
 
   return {
@@ -88,9 +90,14 @@ export function restFor(error: unknown): number {
 
 type V4 = Parameters<typeof wrapLanguageModel>[0]["model"] & { doGenerate: (p: never) => unknown; doStream: (p: never) => unknown };
 
-/** One model that sends each request to a slot with budget left, moving on when a slot is out of quota. */
-export function rotatingModel(slots: readonly { id: string; model: V4 }[], pool: Pool): LanguageModel {
+/**
+ * One model that sends each request to a slot with budget left, moving on when a slot is out of quota. A slot marked
+ * `moveOnAnyError` (SIE's chat model, first in line) also hands over on any other failure, such as a model still
+ * waking up, so Gemini answers instead and the owner never waits on one slow model.
+ */
+export function rotatingModel(slots: readonly { id: string; model: V4; moveOnAnyError?: boolean }[], pool: Pool): LanguageModel {
   const byId = new Map(slots.map((s) => [s.id, s.model]));
+  const movesOn = new Set(slots.filter((s) => s.moveOnAnyError).map((s) => s.id));
   async function attempt<T>(call: (model: V4) => PromiseLike<T>): Promise<T> {
     let lastQuotaError: unknown = null;
     for (let i = 0; i < slots.length; i++) {
@@ -99,9 +106,13 @@ export function rotatingModel(slots: readonly { id: string; model: V4 }[], pool:
       try {
         return await call(byId.get(id)!);
       } catch (error) {
-        if (!isQuotaError(error)) throw error;
-        console.warn(`[ai] ${id} is out of quota; resting it and trying the next key.`);
-        pool.rest(id, restFor(error));
+        if (isQuotaError(error)) {
+          console.warn(`[ai] ${id} is out of quota; resting it and trying the next key.`);
+          pool.rest(id, restFor(error));
+        } else if (movesOn.has(id)) {
+          console.warn(`[ai] ${id} failed (${error instanceof Error ? error.message.slice(0, 120) : "error"}); trying the next model.`);
+          pool.rest(id, 2 * MINUTE);
+        } else throw error;
         lastQuotaError = error;
       }
     }

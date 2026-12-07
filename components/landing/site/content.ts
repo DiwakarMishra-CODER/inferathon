@@ -55,5 +55,5 @@ export const ACCURACY = {
   wentAheadWrong: "0",
   geminiWentAheadWrong: "6",
   guardRules: "9",
-  sieModels: "9",
+  sieModels: "10",
 } as const;

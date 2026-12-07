@@ -82,7 +82,7 @@ async function main(): Promise<void> {
   const { buildDemoSeed } = await import("@/lib/demo");
   const { demoInboxContext, readMessage, INBOX_MODELS } = await import("@/lib/inbox");
   const { isSieConfigured, liveSie, SieStopped } = await import("@/lib/sie");
-  const { getLanguageModel, getModelId } = await import("@/lib/ai");
+  const { getGeminiLanguageModel, getGeminiModelId } = await import("@/lib/ai");
   const { getEnv } = await import("@/lib/shared/env");
   const { addDays } = await import("@/lib/shared/dates");
   const { realNow } = await import("@/lib/shared/clock");
@@ -148,9 +148,9 @@ async function main(): Promise<void> {
   }
 
   if (!values.rescore && values.only !== "agent") {
-    const model = getLanguageModel();
+    const model = getGeminiLanguageModel();
     if (!model) throw new Error("AI_MODEL or GOOGLE_GENERATIVE_AI_API_KEY isn't set in .env, so plain Gemini can't run.");
-    results.gemini.model = getModelId();
+    results.gemini.model = getGeminiModelId();
     const seed = buildDemoSeed("st_preview", ctx.today, "run_preview");
     const names = new Map(seed.customers.map((c) => [c.id, c.name]));
     const since = addDays(ctx.today, -7);

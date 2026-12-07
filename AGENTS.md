@@ -281,9 +281,11 @@ never edited in. A receipt holds:
   answers (models, thresholds, the sorting question, the tidy instructions) live in `lib/inbox/rules.ts`. Models read
   and sort; code decides. An amount or day an SIE model returns is used only if code finds it in the message itself.
   Test SIE live once per change, never in loops; the unit tests use recorded replies.
-- **One file.** All AI setup lives in `lib/ai/model.ts`. It reads `AI_MODEL` and builds the provider with
-  `@ai-sdk/google` (the AI SDK, package `ai`). Switching to OpenRouter (`@openrouter/ai-sdk-provider`) must mean editing only
-  that file. No other file imports a provider package.
+- **One file.** All AI setup lives in `lib/ai/model.ts`. The first choice is SIE's chat model (`SIE_CHAT_MODEL`, default
+  `deepseek-ai/DeepSeek-V4.1-Flash-1017`) through SIE's OpenAI-compatible endpoint (`@ai-sdk/openai-compatible`); any
+  failure there hands the same request to Gemini (`AI_MODEL`, `@ai-sdk/google`), which is also the accuracy test's
+  "plain Gemini" baseline (`getGeminiLanguageModel`). Switching to OpenRouter (`@openrouter/ai-sdk-provider`) must mean
+  editing only that file. No other file imports a provider package (ESLint enforces it).
 - **Model.** Use a model that supports tool calling and structured output. The chosen default goes in
   `.env.example` and the README.
 - **Structured output.** Agents return JSON validated with zod. Invalid output counts as a failure and uses the
@@ -364,8 +366,9 @@ away. These rules stay:
   - Region: Supabase in Paris (`eu-west-3`).
   - A free uptime pinger opens `/api/health` every 10 minutes. That stops Supabase pausing the project. `/api/health` stays fast: one `SELECT 1`, nothing else, never cached.
 - **Payments:** simulated UPI only (section 6).
-- **AI:** AI SDK (package `ai`) with Google Gemini (`@ai-sdk/google`), model from `AI_MODEL` (section 5), for Ask
-  and drafted reminders.
+- **AI:** AI SDK (package `ai`): SIE's DeepSeek-V4.1-Flash first, Google Gemini (`@ai-sdk/google`) as backup
+  (section 5), for Ask, drafted reminders and explanations. Gemini's free quota ran out on 6 and 7 Dec; SIE has no
+  daily cap.
 - **Superlinked SIE** (`@superlinked/sie-sdk`, `lib/sie`): the inbox agent's models, on SIE Serverless.
 - **Tables and charts:** AG Grid Community for tables, AG Charts Community for the forecast chart. Both are
   hackathon sponsors (AG Grid has the biggest sponsor prize), so use them meaningfully and style them in our
@@ -422,6 +425,7 @@ OPENROUTER_API_KEY=             # only if we switch provider
 
 SIE_API_KEY=                    # Superlinked SIE key (US region), for the inbox agent
 SIE_BASE_URL=                   # only for your own SIE server; empty = SIE Serverless
+SIE_CHAT_MODEL=                 # the SIE model that writes and answers; empty = DeepSeek-V4.1-Flash, "off" = Gemini only
 
 WHATSAPP_NUMBER=                # real WhatsApp (lib/whatsapp): the number visitors send to
 WHATSAPP_VERIFY_TOKEN=          # any long random string, also typed into Meta's webhook settings

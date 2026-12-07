@@ -1,5 +1,5 @@
 import { OUTGOING_GUARD_MODEL, type SieApi } from "@/lib/sie";
-import { PII_MODEL } from "@/lib/ai";
+import { getSieChatModelId, PII_MODEL } from "@/lib/ai";
 import { MODELS } from "./rules";
 
 /**
@@ -43,6 +43,12 @@ export function silentWav(seconds = 0.5): Uint8Array {
 /** A 1x1 white PNG: enough to wake the OCR model. */
 const TINY_PNG = new Uint8Array(Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=", "base64"));
 
+/** The chat model that writes reminders and answers Ask, when it runs on SIE. */
+function chatModel(sie: SieApi): [string, () => Promise<unknown>][] {
+  const id = getSieChatModelId();
+  return id ? [[id, () => sie.chat(id, "Answer with one word.", "OK?", 4)]] : [];
+}
+
 export function warmCalls(sie: SieApi): [string, () => Promise<unknown>][] {
   return [
     [MODELS.speech, () => sie.transcribe(MODELS.speech, { data: silentWav(), format: "wav" })],
@@ -54,6 +60,7 @@ export function warmCalls(sie: SieApi): [string, () => Promise<unknown>][] {
     [MODELS.evidence, () => sie.embed(MODELS.evidence, ["milk bill"])],
     [PII_MODEL, () => sie.findPersonal(PII_MODEL, "Ram ji")],
     [OUTGOING_GUARD_MODEL, () => sie.guard(OUTGOING_GUARD_MODEL, "Say hello to the shop owner.", "Namaste.")],
+    ...chatModel(sie),
   ];
 }
 

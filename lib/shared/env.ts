@@ -19,6 +19,8 @@ const envSchema = z.object({
   /** Superlinked Inference Engine (lib/sie): a key for SIE Serverless (US region), or the URL of your own SIE server. */
   SIE_API_KEY: z.string().min(1).optional(),
   SIE_BASE_URL: z.string().url().optional(),
+  /** The SIE chat model tmrw writes and answers with (lib/ai/model.ts); "off" uses Gemini only. */
+  SIE_CHAT_MODEL: z.string().min(1).optional(),
 
   /**
    * Real WhatsApp (lib/whatsapp): Meta's WhatsApp Cloud API sends messages that reach the shop's number
