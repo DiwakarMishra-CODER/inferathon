@@ -217,6 +217,7 @@ export async function verifyPromiseWith(
     promisedAmountCents: number;
     promisedDate: string;
     status: string;
+    version?: number;
   } | null = null;
 
   if (db.promise && typeof db.promise.findFirst === "function") {
@@ -224,44 +225,65 @@ export async function verifyPromiseWith(
   } else {
     const list = await getPromises(storeId);
     const found = list.find((x) => x.id === promiseId);
-    if (found) p = { id: found.id, storeId: found.storeId, promisedAmountCents: found.promisedAmountCents, promisedDate: found.promisedDate, status: found.status };
+    if (found) p = { id: found.id, storeId: found.storeId, promisedAmountCents: found.promisedAmountCents, promisedDate: found.promisedDate, status: found.status, version: found.version };
   }
 
   if (!p) return false;
   if (p.promisedDate >= today) return false;
-  if (p.status !== "OPEN") return false;
+  // An overdue promise still waiting on money: OPEN (nothing allocated yet) or PARTIALLY_FULFILLED (some
+  // allocated, the rest overdue). A partially fulfilled promise used to vanish here: its allocations made
+  // "payment found" true forever, so it was never marked missed even though money was still owed.
+  if (p.status !== "OPEN" && p.status !== "PARTIALLY_FULFILLED") return false;
 
-  // Payment found?
-  let paymentFound = false;
-  if (db.settlementAllocation && typeof db.settlementAllocation.count === "function") {
-    const c = await db.settlementAllocation.count({ where: { promiseId, storeId } });
-    paymentFound = c > 0;
+  // How much is still owed? Allocated cents if the client can sum them; when only a count is available, an
+  // allocation on an OPEN promise still counts as found (as before), and a PARTIALLY_FULFILLED promise with
+  // an unknown remainder is left alone rather than guessed at.
+  let allocatedCents: number | null = null;
+  if (db.settlementAllocation && typeof db.settlementAllocation.aggregate === "function") {
+    const res = await db.settlementAllocation.aggregate({ where: { promiseId, storeId }, _sum: { amountCents: true } });
+    allocatedCents = res?._sum?.amountCents ?? 0;
   } else if (db.settlementAllocation && typeof db.settlementAllocation.findMany === "function") {
     const rows = await db.settlementAllocation.findMany({ where: { promiseId, storeId } });
-    paymentFound = Array.isArray(rows) && rows.length > 0;
+    if (Array.isArray(rows) && rows.every((r) => typeof (r as { amountCents?: unknown }).amountCents === "number")) {
+      allocatedCents = rows.reduce((sum, r) => sum + ((r as { amountCents: number }).amountCents ?? 0), 0);
+    } else if (Array.isArray(rows) && rows.length > 0) {
+      allocatedCents = p.status === "PARTIALLY_FULFILLED" ? null : p.promisedAmountCents;
+    } else {
+      allocatedCents = 0;
+    }
+  } else if (db.settlementAllocation && typeof db.settlementAllocation.count === "function") {
+    const c = await db.settlementAllocation.count({ where: { promiseId, storeId } });
+    allocatedCents = c > 0 ? (p.status === "PARTIALLY_FULFILLED" ? null : p.promisedAmountCents) : 0;
   } else {
     try {
       const outstanding = await getOutstanding(promiseId, storeId);
-      paymentFound = outstanding < p.promisedAmountCents;
+      allocatedCents = p.promisedAmountCents - outstanding;
     } catch {
-      paymentFound = false;
+      allocatedCents = null;
     }
   }
 
-  if (paymentFound) return false;
+  if (allocatedCents === null) return false;
+  if (p.promisedAmountCents - allocatedCents <= 0) return false;
 
-  // Transition to NOT_SEEN_YET.
+  // Transition to NOT_SEEN_YET, guarded by the version loaded above: if the promise changed since the load
+  // (a settlement landed, the owner edited it), this writes nothing and records no history. Allocations are
+  // kept either way; only the status moves.
+  let updatedCount = 0;
   if (db.promise && typeof db.promise.updateMany === "function") {
-    await db.promise.updateMany({
-      where: { id: promiseId, storeId },
+    const res = await db.promise.updateMany({
+      where: { id: promiseId, storeId, status: { in: ["OPEN", "PARTIALLY_FULFILLED"] }, ...(p.version !== undefined ? { version: p.version } : {}) },
       data: { status: "NOT_SEEN_YET", version: { increment: 1 }, updatedAt: realNow() },
     });
+    updatedCount = res?.count ?? 0;
   } else if (db.promise && typeof db.promise.update === "function") {
     await db.promise.update({
       where: { id: promiseId },
       data: { status: "NOT_SEEN_YET", version: { increment: 1 }, updatedAt: realNow() },
     });
+    updatedCount = 1;
   }
+  if (updatedCount !== 1) return false;
 
   if (db.promiseHistory && typeof db.promiseHistory.create === "function") {
     try {

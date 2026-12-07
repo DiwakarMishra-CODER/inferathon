@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "tmrw",
     short_name: "tmrw",
     description: "See the short day before it arrives. A small Indian shop's money month, on one page, kept up to date by an agent.",
-    start_url: "/app",
+    start_url: "/today",
     scope: "/",
     display: "standalone",
     background_color: "#0e1a2b",

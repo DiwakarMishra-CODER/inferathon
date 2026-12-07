@@ -27,6 +27,13 @@ export interface BoloOwed {
   totalCents?: Cents;
   /** Verified amount already received against this order. Absent means nothing received is recorded. */
   receivedCents?: Cents;
+  /** The latest promise commitment for this order (the amount the customer promised to pay, for example
+   *  ₹30,000 of a ₹48,000 order), when a promise row is known. This is the commitment, not the obligation:
+   *  any part of the order total above it (here ₹18,000) stays outstanding in amountCents and is not
+   *  forgiven merely because no promise covers it. Absent means no promise row is available. */
+  promisedAmountCents?: Cents;
+  /** The day that latest promise is for, when known. */
+  promisedDate?: IsoDate | null;
 }
 
 /** One order's obligation, for the outstanding calculation. */
@@ -224,6 +231,27 @@ function owedSums(rows: readonly BoloOwed[]): { totalCents: Cents; receivedCents
   return { totalCents: total as Cents, receivedCents: received as Cents, outstandingCents: outstanding as Cents };
 }
 
+/**
+ * The latest-promise commitment behind a matched group of orders, when every row carries one. The
+ * commitment is what was promised (for example ₹30,000), not the obligation total (₹48,000); the amount
+ * still to come under it is the commitment minus what was received against that order (₹25,000 paid,
+ * so ₹5,000 to come). The rest of the obligation stays outstanding - it is not forgiven. Returns null
+ * when no commitment is known for the whole group, so the promised question keeps its old meaning.
+ */
+function promisedSums(rows: readonly BoloOwed[]): { commitmentCents: Cents; remainingCents: Cents; promisedDate: IsoDate | null } | null {
+  if (rows.length === 0 || rows.some((r) => r.promisedAmountCents === undefined)) return null;
+  let commitment = 0;
+  let remaining = 0;
+  for (const row of rows) {
+    const promised = Math.max(0, row.promisedAmountCents ?? 0);
+    commitment += promised;
+    remaining += Math.max(0, promised - Math.max(0, row.receivedCents ?? 0));
+  }
+  if (commitment <= 0) return null;
+  const dates = rows.map((r) => r.promisedDate ?? r.dueOn).filter((d): d is IsoDate => d !== null && d !== undefined).sort();
+  return { commitmentCents: commitment as Cents, remainingCents: remaining as Cents, promisedDate: dates[0] ?? null };
+}
+
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -296,6 +324,23 @@ export async function answerBoloQuestionText(
         };
       }
       if (PROMISED_QUESTION.test(question)) {
+        const promised = promisedSums(match.rows);
+        if (promised) {
+          // Headline the commitment that was actually promised, not the whole obligation. What is still
+          // to come under that promise is said plainly, and any outstanding beyond it (the part of the
+          // order nobody promised) is still reported as pending - never presented as forgiven.
+          const promisedDue = promised.promisedDate ? `, due ${formatDay(promised.promisedDate)}` : due;
+          const beyondPromise =
+            outstandingCents !== promised.remainingCents ? ` ${formatRupees(outstandingCents)} is still pending in total.` : "";
+          const answer = `${match.name} promised ${formatRupees(promised.commitmentCents)}${across}${promisedDue}. ${formatRupees(receivedCents)} is paid and ${formatRupees(promised.remainingCents)} is still to come under that promise.${beyondPromise}`;
+          return {
+            question,
+            answer,
+            facts: [{ label: `${match.name} promised`, cents: promised.commitmentCents, date: promised.promisedDate ?? dueOn }],
+            toolsUsed: ["boloOwed"],
+            source: "fallback",
+          };
+        }
         const settled = receivedCents > 0 ? ` ${formatRupees(receivedCents)} is paid and ${formatRupees(outstandingCents)} is still pending.` : "";
         const answer = `${match.name} promised ${formatRupees(totalCents)}${across}${due}.${settled}`;
         return {

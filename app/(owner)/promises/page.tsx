@@ -6,6 +6,7 @@ import { getVisitorStoreId } from "@/lib/demo";
 import { todayForStore } from "@/lib/shared/clock";
 import { formatDay } from "@/lib/shared/dates";
 import { formatRupees } from "@/lib/shared/money";
+import { markPromiseBroken, recordCashPromise } from "./actions";
 
 export const metadata: Metadata = { title: "Promise Memory" };
 
@@ -25,7 +26,8 @@ const STATE_WORD: Record<string, string> = {
   covered: "Covered",
 };
 
-export default async function PromisesPage() {
+export default async function PromisesPage({ searchParams }: { searchParams: Promise<{ error?: string; recorded?: string }> }) {
+  const { error, recorded } = await searchParams;
   const storeId = await getVisitorStoreId();
   const [promises, impacts, adjustments] = await Promise.all([
     getPromises(storeId),
@@ -56,6 +58,12 @@ export default async function PromisesPage() {
         <p className="text-sm text-slate-500">
           What was owed, what was promised, what was paid, and what changed. Nothing here moves money on its own.
         </p>
+        {error ? (
+          <p role="alert" className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">{error}</p>
+        ) : null}
+        {recorded ? (
+          <p role="status" className="rounded-xl bg-green-50 border border-green-200 px-4 py-3 text-sm text-green-800">Recorded. Promise Memory is updated.</p>
+        ) : null}
       </div>
 
       {details.length === 0 ? (
@@ -141,6 +149,28 @@ export default async function PromisesPage() {
             ) : (
               <p className="text-xs text-slate-500">No verified payments recorded yet.</p>
             )}
+
+            {/* Owner-confirmed outcomes the payment records cannot show */}
+            {outstanding > 0 && (p.status === "NOT_SEEN_YET" || p.promisedDate < day) ? (
+              <div className="space-y-3 rounded-xl border border-dashed border-slate-300 p-3">
+                <h3 className="text-sm font-semibold text-slate-900">UPI records show nothing for this promise</h3>
+                <p className="text-xs text-slate-600">If it was paid in cash, record it here. If it was not paid, confirm that instead. Either way only this page changes - no money moves.</p>
+                <form action={recordCashPromise} className="flex flex-wrap items-end gap-2">
+                  <input type="hidden" name="promiseId" value={p.id} />
+                  <label className="text-xs font-semibold text-slate-700">
+                    Cash received (₹)
+                    <input name="amountRupees" type="number" min="1" step="1" required defaultValue={Math.round(outstanding / 100)} className="mt-1 block w-36 rounded-lg border border-slate-300 px-2 py-1.5 text-sm" />
+                  </label>
+                  <button type="submit" className="rounded-lg bg-slate-900 px-3 py-1.5 text-sm font-semibold text-white">Record cash received</button>
+                </form>
+                {p.status === "NOT_SEEN_YET" ? (
+                  <form action={markPromiseBroken}>
+                    <input type="hidden" name="promiseId" value={p.id} />
+                    <button type="submit" className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700">Confirm: not paid</button>
+                  </form>
+                ) : null}
+              </div>
+            ) : null}
 
             {/* Adjustments */}
             {relatedAdjustments.length > 0 ? (

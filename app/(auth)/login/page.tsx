@@ -6,7 +6,8 @@ export const metadata: Metadata = {
   title: "Sign In • tmrw",
 };
 
-export default function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  const { error } = await searchParams;
   return (
     <div className="space-y-6">
       <div className="text-center">
@@ -17,6 +18,11 @@ export default function LoginPage() {
           Sign in to access your business cash forecast and approvals.
         </p>
       </div>
+      {error ? (
+        <p role="alert" className="rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-sm text-red-700">
+          {error}
+        </p>
+      ) : null}
       <LoginForm />
       <form action={demoLoginAction}>
         <button

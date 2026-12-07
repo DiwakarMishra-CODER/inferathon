@@ -18,6 +18,19 @@ describe("recovery planner", () => {
     expect(plan.options).toBeDefined();
   });
 
+  it("keeps the same ranked options for the demo fixture", () => {
+    // The base forecast is memoised and threaded through the planner; the options, their order and their
+    // scores must be exactly what recomputing it per subset used to produce.
+    const input = previewDemoInput({});
+    const plan = planRecoveryFromInput({ input });
+    expect(plan.options.length).toBe(469);
+    expect(plan.options.slice(0, 3).map((o) => `${o.id}:${o.score}`)).toEqual([
+      "fix_gap_loan+ask_st_preview_due_gas_2026-12-12+ask_st_preview_due_staff_2026-12-07:151536",
+      "ask_st_preview_due_gas_2026-12-12+ask_st_preview_due_staff_2026-12-07:145426",
+      "ask_st_preview_due_electricity_2026-12-05+ask_st_preview_due_gas_2026-12-12+ask_st_preview_due_staff_2026-12-07:145421",
+    ]);
+  });
+
   it("rejects unsafe combinations", () => {
     const input = previewDemoInput({});
     const plan = planRecoveryFromInput({ input, maxCombine: 2 });

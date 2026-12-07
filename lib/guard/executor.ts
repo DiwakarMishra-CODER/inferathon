@@ -3,7 +3,7 @@ import type { ActionProposal, Due, PayeeKind } from "@/types";
 import { createPaymentRequest, payToUpiId, refundPayment, UpiError } from "@/lib/upi";
 import { getDues } from "@/lib/forecast";
 import { recordAttempt } from "@/lib/store";
-import { today } from "@/lib/shared/clock";
+import { realNow, today } from "@/lib/shared/clock";
 import { formatDay } from "@/lib/shared/dates";
 import { formatCents } from "@/lib/shared/money";
 import { ExecutionError, type ExecutionResult } from "./flow";
@@ -187,6 +187,9 @@ export function createExecutor(db: PrismaClient) {
   async function askSupplier(p: Proposal<"ASK_SUPPLIER">): Promise<ExecutionResult> {
     const payee = await db.payee.findFirst({ where: { id: p.params.payeeId, storeId: p.storeId } });
     if (!payee) throw new ExecutionError("That supplier isn't there any more, so nothing was asked.");
+    // Send the text the owner saw and approved (draftText). Both propose paths set draftText and
+    // params.message to the same checked body; preferring draftText keeps display and send identical.
+    const body = p.draftText ?? p.params.message;
     await db.outboxMessage.create({
       data: {
         storeId: p.storeId,
@@ -196,14 +199,41 @@ export function createExecutor(db: PrismaClient) {
         orderId: null,
         to: payee.name,
         subject: `Message to ${payee.name}`,
-        // Send the text the owner saw and approved (draftText). Both propose paths set draftText and
-        // params.message to the same checked body; preferring draftText keeps display and send identical.
-        body: p.draftText ?? p.params.message,
+        body,
         checkoutUrl: "",
         upiRequestId: null,
         simulated: true,
       },
     });
+    // The ask is now waiting on the supplier: record it as a WAITING recovery action (same fields
+    // createRecoveryAction writes in lib/recovery/lifecycle.ts), so the supplier's reply can be marked
+    // accepted or refused against it and stale asks expire. The proposal carries no requested/original
+    // dates (its params are payee, due and message), so the due links the original date and the message
+    // carries the ask itself. Best-effort: the message above is already sent, so a failure here must
+    // never fail the send or change what was asked.
+    try {
+      if (typeof db.recoveryAction?.create === "function") {
+        await db.recoveryAction.create({
+          data: {
+            id: `${p.storeId}_ra_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`,
+            storeId: p.storeId,
+            kind: "ASK_SUPPLIER",
+            status: "WAITING",
+            targetKind: "PAYEE",
+            targetId: payee.id,
+            payeeId: payee.id,
+            orderId: null,
+            dueId: p.params.dueId ?? null,
+            amountCents: p.amountCents,
+            message: body,
+            maxAttempts: 3,
+            expiresAt: new Date(realNow().getTime() + 7 * 24 * 60 * 60 * 1000),
+          },
+        });
+      }
+    } catch {
+      // best-effort lifecycle record; the simulated message above is the send
+    }
     return { detail: `Asked ${payee.name} for more time (simulated). No payment date was changed.`, paymentIds: [] };
   }
 

@@ -1,14 +1,28 @@
 import { after } from "next/server";
 import { AppShell } from "@/components/app/AppShell";
 import { agentsHaveRun, runAgents } from "./agents";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, TenantAccessDeniedError } from "@/lib/auth";
 import { ensureStore, getVisitorStoreId } from "@/lib/demo";
 import { getStoreSettings } from "@/lib/store";
 import { today } from "@/lib/shared/clock";
 
 /** Every owner page: makes sure this visitor's store exists, reads real settings, then draws the shell. */
 export default async function OwnerLayout({ children }: { children: React.ReactNode }) {
-  const storeId = await getVisitorStoreId();
+  let storeId: Awaited<ReturnType<typeof getVisitorStoreId>>;
+  try {
+    storeId = await getVisitorStoreId();
+  } catch (error) {
+    // Fail closed, but say so plainly for a denied tenant; other errors stay
+    // a generic 500 rather than leaking another store's data.
+    if (error instanceof TenantAccessDeniedError) {
+      return (
+        <AppShell today={today()} storeName="tmrw" isDemo user={null}>
+          <p className="text-sm text-slate-700">This shop is not yours to open. Sign in with the right account, or use the demo button on the home page.</p>
+        </AppShell>
+      );
+    }
+    throw error;
+  }
   const user = await getCurrentUser();
   let storeName = "Chashni Sweets";
   let isDemo = true;

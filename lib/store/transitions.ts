@@ -22,11 +22,46 @@ export function isValidPaymentAmount(paymentCents: Cents, totalCents: Cents, rec
   return Number.isSafeInteger(paymentCents) && paymentCents > 0 && remainingCents > 0 && paymentCents <= remainingCents;
 }
 
+/** The settlement already recorded for a UTR, as far as UTR-reuse checks need it. */
+export interface UtrSettlementRecord {
+  amountCents: Cents;
+  evidence: string | null;
+}
+
+/** The payment request id recorded in a settlement's evidence (`upiRequestId=...`), or null when absent. */
+export function upiRequestIdFromEvidence(evidence: string | null): string | null {
+  const match = /upiRequestId=([^\s;]+)/.exec(evidence ?? "");
+  return match?.[1] ?? null;
+}
+
+/**
+ * Whether allocating against this UTR must be skipped because the UTR is already tied to something else:
+ * another payment attempt used the same UTR under a different request id, an existing settlement for the
+ * UTR is for a different amount, or its evidence names a different payment request. The ledger entry is
+ * not affected by this check (it is already deduplicated by UTR in afterPaid); this only stops a second
+ * allocation being built on a reused or mismatched reference.
+ */
+export function shouldSkipAllocationForUtrConflict(input: {
+  currentUpiRequestId: string;
+  amountCents: Cents;
+  existingSettlement: UtrSettlementRecord | null;
+  otherAttemptUpiRequestId: string | null;
+}): boolean {
+  if (input.otherAttemptUpiRequestId && input.otherAttemptUpiRequestId !== input.currentUpiRequestId) return true;
+  const settlement = input.existingSettlement;
+  if (!settlement) return false;
+  if (settlement.amountCents !== input.amountCents) return true;
+  const evidenceRequestId = upiRequestIdFromEvidence(settlement.evidence);
+  return evidenceRequestId !== null && evidenceRequestId !== input.currentUpiRequestId;
+}
+
 /** The customer paid: the order is paid, and what arrived goes in the ledger once (UPI to a shop has no fee). */
 export function afterPaid(s: PaymentState, upiRequestId: string, payment: UpiPayment): PaymentState {
   if (settled(s.attempt.status)) return s;
   const sales = s.ledger.sales.some((x) => x.utr === payment.utr) ? s.ledger.sales : [...s.ledger.sales, { utr: payment.utr, netCents: payment.netCents }];
-  const receivedCents = sales.reduce((total, sale) => total + sale.netCents, 0);
+  // Received never exceeds the order total, even if a caller bypasses the payment amount validation in
+  // lib/store/payments.ts: the order is PAID once the capped received amount reaches the total.
+  const receivedCents = Math.min(s.order.totalCents, sales.reduce((total, sale) => total + sale.netCents, 0)) as Cents;
   return {
     attempt: { status: "PAID", utr: payment.utr, grossCents: payment.grossCents, feeCents: payment.feeCents, netCents: payment.netCents },
     order: {

@@ -3,6 +3,7 @@ import { InboxBusyError, type InboxInput } from "@/lib/inbox";
 import { SieStopped } from "@/lib/sie";
 import { audioFormat, isReadableImage, MediaError } from "./media";
 import { linkCodeIn, otherNote, type Arrival } from "./webhook";
+import { handleSupplierResponse, parseSupplierResponse, replan } from "@/lib/recovery";
 
 /**
  * What happens to one message that reached the shop's WhatsApp number. Receive only: nothing here ever replies.
@@ -74,6 +75,20 @@ export async function receive(a: Arrival, deps: ReceiveDeps): Promise<ReceiveOut
       }
     }
     const result = await deps.read(link.storeId, input);
+    // Same evidence-only refusal marking as the forwarded-message path
+    // (app/api/inbox/route.ts): an explicit supplier refusal closes the
+    // waiting ask and replans. Photos are bills, never replies.
+    try {
+      const from = result.from;
+      if (!a.media && from?.kind === "SUPPLIER" && from.id && result.original && parseSupplierResponse(result.original).refused) {
+        const handled = await handleSupplierResponse(link.storeId, from.id, result.original);
+        if (handled?.status === "REFUSED" && handled.recoveryActionId) {
+          void replan(link.storeId, "supplier-refusal").catch(() => {});
+        }
+      }
+    } catch {
+      // Evidence marking only; the read result above already stands.
+    }
     await deps.finish(a.id, { status: "READ", result, changeId: result.changeId });
     return "read";
   } catch (error) {

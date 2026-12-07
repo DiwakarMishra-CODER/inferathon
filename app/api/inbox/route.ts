@@ -5,6 +5,8 @@ import { z } from "zod";
 import { ensureStore, getVisitorStoreId } from "@/lib/demo";
 import { INBOX_SAMPLES, InboxBusyError, isInboxReady, readForwardedMessage, type InboxInput } from "@/lib/inbox";
 import { SieStopped } from "@/lib/sie";
+import { handleSupplierResponse, parseSupplierResponse, replan } from "@/lib/recovery";
+import type { InboxResult, StoreId } from "@/types";
 
 /**
  * The inbox agent: one forwarded message (text, a voice note or a photo) read for this visitor's shop. Nothing is
@@ -39,7 +41,37 @@ function audioFormat(url: string, name?: string): string {
 /** SIE models can take 20 to 30 seconds to wake after a quiet spell. */
 export const maxDuration = 60;
 
+/**
+ * A supplier's forwarded refusal ("Nahi, 10 tareekh ko hi payment chahiye") closes the ask that was waiting on
+ * them, and the shop replans without it. Evidence only: handleSupplierResponse never moves a due date or sends
+ * anything, so no Guard decision is needed. Acceptance is left to the owner's Keep (lib/inbox/changes.ts), so
+ * only an explicit refusal is acted on here; anything else (an acceptance, or words that could be either) is
+ * left exactly as it was. The payee is the matched sender (`result.from`, matched by code against the shop's
+ * suppliers): never guessed, and never taken from a photo, which is a bill or screenshot rather than a reply.
+ * Best-effort throughout: a failure here never fails the inbox read it follows.
+ */
+async function noteSupplierRefusal(storeId: StoreId, result: InboxResult): Promise<void> {
+  try {
+    const payeeId = result.from.kind === "SUPPLIER" ? result.from.id : null;
+    if (!payeeId || result.source === "PHOTO") return;
+    if (!parseSupplierResponse(result.original).refused) return;
+    const handled = await handleSupplierResponse(storeId, payeeId, result.original);
+    if (handled.status !== "REFUSED" || !handled.recoveryActionId) return;
+    void replan(storeId, "supplier-refusal").catch((error) => {
+      console.error("[inbox] couldn't replan after the supplier refused:", error instanceof Error ? error.message : error);
+    });
+  } catch (error) {
+    console.error("[inbox] couldn't record the supplier's refusal:", error instanceof Error ? error.message : error);
+  }
+}
+
 export async function POST(request: NextRequest) {
+  // Reject an oversized body before parsing any of it. The per-file caps below still apply after
+  // parsing; this header check just stops a huge payload reaching request.json() at all.
+  const contentLength = Number(request.headers.get("content-length"));
+  if (Number.isFinite(contentLength) && contentLength > 5_000_000) {
+    return NextResponse.json({ error: "That message is too large." }, { status: 413 });
+  }
   if (!isInboxReady()) return NextResponse.json({ error: "The inbox agent isn't set up yet: SIE_API_KEY is missing." }, { status: 503 });
   const parsed = body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "That message couldn't be read." }, { status: 400 });
@@ -72,7 +104,9 @@ export async function POST(request: NextRequest) {
   const storeId = await getVisitorStoreId();
   try {
     await ensureStore(storeId);
-    return NextResponse.json({ result: await readForwardedMessage(storeId, input) });
+    const result = await readForwardedMessage(storeId, input);
+    await noteSupplierRefusal(storeId, result);
+    return NextResponse.json({ result });
   } catch (error) {
     if (error instanceof InboxBusyError) return NextResponse.json({ error: error.message }, { status: 429 });
     if (error instanceof SieStopped) {

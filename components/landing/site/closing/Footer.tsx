@@ -24,6 +24,11 @@ export function LandingFooter() {
               </a>
             </li>
             <li>
+              <a className={c.footLink} href={LINKS.tryNumbers}>
+                Try your own numbers
+              </a>
+            </li>
+            <li>
               <a className={c.footLink} href={LINKS.docs} target="_blank" rel="noopener noreferrer">
                 <Document className={c.footIcon} />
                 Documentation

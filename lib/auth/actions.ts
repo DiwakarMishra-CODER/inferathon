@@ -225,6 +225,18 @@ export async function logoutAction(): Promise<void> {
 }
 
 export async function demoLoginAction(): Promise<void> {
+  // Rate limit: max 5 demo logins per 15 minutes per IP (same shape as registerAction/loginAction).
+  // Each call creates a user, a store and a copy of the demo shop, so an unlimited public demo
+  // button would let anyone flood the database. This is a form action (Promise<void>), so on
+  // exceed we redirect back to login carrying the same wording login uses; no account is created.
+  const reqHeaders = await headers().catch(() => null);
+  const clientIp = reqHeaders?.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
+  const rateLimit = checkRateLimit(`demo-login:${clientIp}`, 5, 15 * 60 * 1000);
+  if (!rateLimit.allowed) {
+    const message = `Too many demo login attempts. Please try again in ${Math.ceil(rateLimit.retryAfterSeconds / 60)} minutes.`;
+    redirect(`/login?error=${encodeURIComponent(message)}`);
+  }
+
   if (!isDatabaseConfigured()) {
     redirect("/today");
   }

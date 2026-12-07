@@ -41,9 +41,10 @@ export {
  * delegate still answers the question.
  *
  * Which orders count as owed, and what has been received, follows the writers on this branch:
- * - Unpaid statuses are ABANDONED, FAILED and PENDING. Recovery and the month page chase ABANDONED/FAILED
- *   orders (lib/recovery, lib/forecast/index.ts), and the forecast counts PENDING orders as money still to
- *   arrive (lib/forecast/load.ts pendingOrders); all three are orders whose total has not been paid in full.
+ * - Unpaid statuses are ABANDONED, FAILED, PENDING and PARTIALLY_PAID. Recovery and the month page chase
+ *   ABANDONED/FAILED orders (lib/recovery, lib/forecast/index.ts), the forecast counts PENDING orders as
+ *   money still to arrive (lib/forecast/load.ts pendingOrders), and a PARTIALLY_PAID order still owes its
+ *   remainder (total minus what was received); all four are orders whose total has not been paid in full.
  *   PAID and REFUNDED orders owe nothing and are excluded (outstandingCentsForOrder also returns 0 for them).
  * - Received money on this branch is recorded by the Promise Memory writers: a verified Settlement allocated
  *   to a promise for the order (lib/promises recordSettlement/allocateSettlement, allocated by
@@ -69,7 +70,7 @@ async function loadBoloFacts(storeId: StoreId): Promise<BoloFacts> {
     const db = getDb();
     const [orders, customers, payees] = await Promise.all([
       db.order.findMany({
-        where: { storeId, status: { in: ["ABANDONED", "FAILED", "PENDING"] } },
+        where: { storeId, status: { in: ["ABANDONED", "FAILED", "PENDING", "PARTIALLY_PAID"] } },
         select: {
           id: true,
           status: true,
@@ -91,8 +92,22 @@ async function loadBoloFacts(storeId: StoreId): Promise<BoloFacts> {
         ? []
         : await db.promise.findMany({
             where: { storeId, obligationId: { in: orderIds } },
-            select: { id: true, obligationId: true },
+            select: { id: true, obligationId: true, promisedAmountCents: true, promisedDate: true, createdAt: true },
           });
+    // The latest promise per order (by promised day, then creation), so a promised question headlines the
+    // commitment actually promised rather than the whole order total.
+    const latestPromiseByOrder = new Map<string, (typeof promises)[number]>();
+    for (const promise of promises) {
+      if (!promise.obligationId) continue;
+      const current = latestPromiseByOrder.get(promise.obligationId);
+      if (
+        !current ||
+        promise.promisedDate > current.promisedDate ||
+        (promise.promisedDate === current.promisedDate && promise.createdAt.getTime() >= current.createdAt.getTime())
+      ) {
+        latestPromiseByOrder.set(promise.obligationId, promise);
+      }
+    }
     const [allocations, ledgerSales] =
       orderIds.length === 0
         ? [[], []]
@@ -123,6 +138,7 @@ async function loadBoloFacts(storeId: StoreId): Promise<BoloFacts> {
       const receivedCents = combinedReceivedCents([allocatedByOrder.get(o.id), ledgerByOrder.get(o.id), o.netCents]);
       const amountCents = outstandingCentsForOrder({ totalCents: o.totalCents, receivedCents, status: o.status });
       if (amountCents <= 0) return []; // fully received already; no longer owed
+      const latestPromise = latestPromiseByOrder.get(o.id);
       return [{
         customerName: o.customer.name,
         amountCents,
@@ -130,6 +146,9 @@ async function loadBoloFacts(storeId: StoreId): Promise<BoloFacts> {
         receivedCents,
         dueOn: o.dueOn ?? null,
         orderNumber: o.number,
+        ...(latestPromise
+          ? { promisedAmountCents: latestPromise.promisedAmountCents as Cents, promisedDate: latestPromise.promisedDate as IsoDate }
+          : {}),
       }];
     });
     const customerNames = [...new Set([...customers.map((c) => c.name), ...owed.map((o) => o.customerName)])];
