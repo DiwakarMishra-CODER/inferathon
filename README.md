@@ -11,11 +11,13 @@
   supplier requests go through the Margin Guard, are read by a guard model, and wait for her approval.
 - **Proof:** on 41 practice messages with known answers (run 7 Dec), SIE models plus code checks were fully right on
   37 (plain Gemini: 28) and went ahead wrongly 0 times (Gemini: 5). Every step shows which SIE model did what, every
-  Guard decision saves a receipt with all 9 rules, and 677 unit tests and the end-to-end tests run on every push.
+  Guard decision saves a receipt with all 9 rules, and 690 unit tests and the end-to-end tests run on every push.
 
 <p align="center"><img src=".github/readme/landing-hero.jpg" alt="The tmrw landing page: From promises to action. A shopkeeper at Chashni Sweets with tmrw's assistant, and cards for a ₹48,000 promise, a ₹25,000 payment received and the next action" width="860"></p>
 
 **The business promise agent. See the short day before it arrives.**
+
+**Watch the demo (3 min):** https://youtu.be/rQsfO78hxKc - **Try it:** https://tmrw-inferathon.vercel.app
 
 **What's different:** a WhatsApp bot or a khata app stops at "entry saved". tmrw asks what each message does to the
 shop's month:
@@ -393,7 +395,7 @@ Keys live only in `.env`, which is never committed. `.env.example` lists them al
 
 - **Stack:** Next.js 16 (App Router) and React 19, TypeScript (strict), Tailwind 4, Prisma 7 on PostgreSQL, the AI SDK
   (SIE's DeepSeek first, Google Gemini as backup), Superlinked SIE, Vitest and Playwright.
-- **Tests:** 677 unit and scenario tests next to the code ([`tests/scenarios`](tests/scenarios)), plus 8 database
+- **Tests:** 690 unit and scenario tests next to the code ([`tests/scenarios`](tests/scenarios)), plus 8 database
   concurrency tests in [`tests/db`](tests/db) that run against a disposable Postgres when `TEST_DATABASE_URL`
   and `DATABASE_URL` both point at it (they skip otherwise); SIE is replaced by recorded replies, so tests never
   spend credit. End-to-end tests ([`tests/e2e`](tests/e2e)) check every page, a customer paying by simulated UPI,
