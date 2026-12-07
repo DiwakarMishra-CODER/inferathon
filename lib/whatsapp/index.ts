@@ -102,6 +102,40 @@ function liveDeps(config: WhatsAppConfig): ReceiveDeps {
   };
 }
 
+/**
+ * Twilio: reads one message and gives back the reply to put in the webhook's own answer (TwiML). Twilio's trial
+ * WhatsApp number refuses free text through its API (21654, it wants a template), but a reply in the answer to the
+ * message goes through. Waits up to `waitMs` (Twilio gives up after 15 s); if the reading isn't done by then it
+ * carries on in the background (`later`), lands on /inbox as usual, and the phone gets no reply. The guard model still
+ * reads every reply first.
+ */
+export function receiveForTwilio(arrival: Arrival, waitMs = 11_000): { reply: Promise<string | null>; later: Promise<void> } {
+  const config = whatsAppConfig();
+  if (!config || config.provider !== "twilio") return { reply: Promise.resolve(null), later: Promise.resolve() };
+  let answer: string | null = null;
+  let answered = false;
+  const deps: ReceiveDeps = {
+    ...liveDeps(config),
+    reply: async (_a, body) => {
+      const check = await checkOutgoing(body, "owner_reply");
+      if (!check.ok) {
+        console.error(`[whatsapp] reply held back: ${check.note}`);
+        return;
+      }
+      if (!answered) answer = body;
+    },
+  };
+  const work = receive(arrival, deps).then(
+    (outcome) => console.info(`[whatsapp] ${arrival.kind.toLowerCase()} message: ${outcome}`),
+    (error) => console.error("[whatsapp] a message couldn't be handled:", error instanceof Error ? error.message : error),
+  );
+  const reply = Promise.race([work.then(() => answer), new Promise<null>((r) => setTimeout(() => r(null), waitMs))]).then((a) => {
+    answered = true;
+    return a;
+  });
+  return { reply, later: work };
+}
+
 /** Handles one webhook call's messages, one at a time. Logs outcomes, never phone numbers or message text. */
 export async function receiveAll(arrivals: readonly Arrival[]): Promise<void> {
   const config = whatsAppConfig();

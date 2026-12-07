@@ -2,7 +2,8 @@ import { createHmac } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { digitsOf, downloadTwilioMedia, sendTwilioText, twilioArrival, twilioSignatureOk } from "./twilio";
 
-const TOKEN = "0123456789abcdef0123456789abcdef";
+// Plainly fake, so secret scanners don't mistake it for a real auth token.
+const TOKEN = "f".repeat(32);
 const URL_ = "https://tmrw-inferathon.vercel.app/api/whatsapp/twilio";
 const sign = (url: string, p: Record<string, string>) =>
   createHmac("sha1", TOKEN).update(url + Object.keys(p).sort().map((k) => k + p[k]).join("")).digest("base64");
@@ -17,7 +18,7 @@ describe("Twilio's signature", () => {
     expect(twilioSignatureOk(URL_, { ...text, Body: "paid" }, sign(URL_, text), TOKEN)).toBe(false);
     expect(twilioSignatureOk(URL_ + "x", text, sign(URL_, text), TOKEN)).toBe(false);
     expect(twilioSignatureOk(URL_, text, null, TOKEN)).toBe(false);
-    expect(twilioSignatureOk(URL_, text, sign(URL_, text), "f".repeat(32))).toBe(false);
+    expect(twilioSignatureOk(URL_, text, sign(URL_, text), "e".repeat(32))).toBe(false);
   });
 });
 

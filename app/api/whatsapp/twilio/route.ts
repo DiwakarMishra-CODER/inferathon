@@ -1,11 +1,11 @@
 import { after, type NextRequest } from "next/server";
 import { getEnv } from "@/lib/shared/env";
-import { receiveAll, twilioArrival, twilioConfig, twilioSignatureOk } from "@/lib/whatsapp";
+import { receiveForTwilio, twilioArrival, twilioConfig, twilioSignatureOk } from "@/lib/whatsapp";
 
 /**
  * Twilio's WhatsApp sandbox calls this when a message reaches the sandbox number. Refused unless Twilio's signature
- * matches; it answers at once with an empty TwiML reply and reads the message afterwards (replies to the linked phone
- * go out through Twilio's API, after the guard model has read them).
+ * matches. It reads the message and replies in its own answer (TwiML), after the guard model has read the reply;
+ * a reading slower than about 11 s carries on in the background and the phone gets no reply.
  */
 export const dynamic = "force-dynamic";
 /** The reading after the answer counts too: a voice note can take a model 30 seconds to wake for. */
@@ -13,7 +13,12 @@ export const maxDuration = 120;
 
 /** Twilio's message webhooks are a few kilobytes; anything far bigger isn't one. */
 const MAX_BODY = 64 * 1024;
-const EMPTY = '<?xml version="1.0" encoding="UTF-8"?><Response></Response>';
+const xml = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** Twilio's answer format: an empty <Response/>, or one <Message> that Twilio sends back to the phone. */
+function twiml(message: string | null): Response {
+  const body = message ? `<Message>${xml(message)}</Message>` : "";
+  return new Response(`<?xml version="1.0" encoding="UTF-8"?><Response>${body}</Response>`, { status: 200, headers: { "content-type": "text/xml; charset=utf-8" } });
+}
 
 export async function POST(request: NextRequest): Promise<Response> {
   const config = twilioConfig();
@@ -28,6 +33,10 @@ export async function POST(request: NextRequest): Promise<Response> {
   if (!urls.some((u) => twilioSignatureOk(u, params, signature, config.authToken))) return new Response("Bad signature", { status: 401 });
 
   const arrival = twilioArrival(params);
-  if (arrival) after(() => receiveAll([arrival]));
-  return new Response(EMPTY, { status: 200, headers: { "content-type": "text/xml" } });
+  if (!arrival) return twiml(null);
+  // Read it now and reply in this answer (Twilio's trial number refuses free text through its API). A slow reading
+  // finishes in the background and still lands on /inbox.
+  const { reply, later } = receiveForTwilio(arrival);
+  after(() => later);
+  return twiml(await reply);
 }
