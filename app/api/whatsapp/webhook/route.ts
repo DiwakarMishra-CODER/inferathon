@@ -9,7 +9,7 @@ import { arrivalsIn, receiveAll, signatureOk, subscriptionReply, whatsAppConfig 
  */
 export const dynamic = "force-dynamic";
 /** The reading after the answer counts too: a voice note can take a model 30 seconds to wake for. */
-export const maxDuration = 60;
+export const maxDuration = 120;
 
 /** Meta's message webhooks are a few kilobytes; anything far bigger isn't one. */
 const MAX_BODY = 256 * 1024;

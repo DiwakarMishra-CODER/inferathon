@@ -20,6 +20,7 @@ export { SUGGESTED_QUESTIONS, type AskData } from "./ask";
 export { reminderTemplate, type DraftInput } from "./reminder";
 export { supplierExtensionTemplate, supplierMessageProblem, type SupplierExtensionInput, type SupplierExtensionLanguage } from "./supplier";
 export { regularPaymentTemplate, riskTemplate, shortfallTemplate, type RiskFacts } from "./explain";
+export { PII_MODEL } from "./shield";
 
 async function liveData(storeId: StoreId): Promise<AskData> {
   return {

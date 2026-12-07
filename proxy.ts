@@ -38,5 +38,5 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   // Pages and API routes; not static files, images, webhooks, health checks or pings (no visitor there).
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|api/upi/callback|api/whatsapp/webhook|api/health|api/ping|.*\\.(?:png|jpg|svg|ico|webmanifest)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|api/upi/callback|api/whatsapp/webhook|api/warm|api/health|api/ping|.*\\.(?:png|jpg|svg|ico|webmanifest)$).*)"],
 };

@@ -36,8 +36,8 @@ function audioFormat(url: string, name?: string): string {
   return { mpeg: "mp3", "x-m4a": "m4a", mp4: "m4a", "x-wav": "wav" }[type] ?? type;
 }
 
-/** SIE models can take 20 to 30 seconds to wake after a quiet spell. */
-export const maxDuration = 60;
+/** A sleeping SIE model can take minutes to wake; SIE gives up after 60 s and the agent asks to try again. */
+export const maxDuration = 120;
 
 export async function POST(request: NextRequest) {
   if (!isInboxReady()) return NextResponse.json({ error: "The inbox agent isn't set up yet: SIE_API_KEY is missing." }, { status: 503 });
