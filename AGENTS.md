@@ -384,8 +384,8 @@ away. These rules stay:
   production deploy applies the migrations first (`scripts/vercel-build.sh`); preview deploys of other branches never
   change the database. Vercel's cron calls the daily check (`/api/cron/monitor`, with `CRON_SECRET`). Vercel refuses
   a request over 4.5 MB, so files sent to the inbox are capped at 3 MB (4 MB once base64-encoded). New keys reach
-  only new deploys: redeploy after changing one. `render.yaml` is the earlier Render setup, kept until the Vercel
-  site is confirmed. Until the Vercel link exists, `APP_URL` is `http://localhost:3000`.
+  only new deploys: redeploy after changing one. The live site is https://tmrw-inferathon.vercel.app (`APP_URL`); the
+  earlier Render setup (`render.yaml`) was removed on 7 Dec.
 - **Package manager:** npm.
 
 ---
@@ -490,28 +490,25 @@ the same thing. When it's done, tick it here (`[x]`) in the same commit.
   specs) plus the phone project for landing/smoke/bolo/supplier-ask/search. The 8 DB tests in
   `tests/db/financial-concurrency.integration.test.ts` pass against a disposable Postgres when both URLs point
   at it; CI does not set `TEST_DATABASE_URL`, so they skip there.
-- [ ] **Hosting.** A Supabase project (Paris) and a Vercel project, section 8. Keys go into Vercel's Environment
-  Variables, never the repo; a production deploy runs the migrations. Load the demo shop, set `APP_URL`. Done when anyone
-  can open the link and try their own message or bill photo on `/inbox`. Update 7 Dec: Vercel is connected to
-  this repo (Vercel status checks on `main` commits; production deploys run `prisma migrate deploy`), and
-  `render.yaml` keeps automatic deploys off. The public URL is not recorded in the repo yet, and the integrated
-  branch was deliberately not merged to `main` until the team confirms the Vercel environment (pushing `main`
-  deploys production and migrates the production database).
-- [ ] **README.** Setup steps; how SIE is used (each model and its job, from `lib/inbox/README.md`); the "New for
-  Infer-a-thon" list; the accuracy numbers from `evals/inbox/results/practice.md`, including the before-the-fixes
-  numbers, and the hidden-set number once it exists.
+- [x] **Hosting.** A Supabase project (Paris) and a Vercel project, section 8. Keys go into Vercel's Environment
+  Variables, never the repo; a production deploy runs the migrations. Done 7 Dec: live at
+  https://tmrw-inferathon.vercel.app, with the integration branch merged into `main` and its migrations applied.
+- [x] **README.** Setup steps, how SIE is used (each model and its job), what tmrw does, and the accuracy numbers from
+  `evals/inbox/results/practice.md` (re-run on the final code on 7 Dec: 37 of 41 vs plain Gemini's 28), with the
+  earlier runs kept as dated history. The hidden-set number is still to come.
 - [ ] **Hidden test set.** 20 messages written by someone who hasn't read the agent's code, in
   `evals/inbox/hidden.json` (format and rules in `evals/inbox/README.md`). Run `npm run accuracy -- --set hidden`
   once, then commit the set and its results.
 - [ ] **Real samples.** A voice note recorded by a person, with shop noise; one real WhatsApp voice note (`.opus`), to
   check SIE's Whisper reads that format; more bill photos and payment screenshots (made up: no real people's data).
-- [ ] **Demo video (2 to 3 minutes) and slides.**
-- [ ] **Ask the organisers** for the submission deadline (event WhatsApp group).
-- [ ] **Sat 5 Dec:** read the official briefs and scoring, then update section 0 and this list.
-- [ ] **Check every fact in the pitch.** A report we quote (for example a KPMG FMCG report) must be found and linked,
-  or dropped.
-- [ ] **Before judging:** wake the SIE models (send one message of each kind) so the first judge doesn't wait about
-  20 seconds.
+- [x] **Demo video (2 to 3 minutes) and slides.** Video: https://youtu.be/rQsfO78hxKc (2:59, recorded from the live
+  site). The pitch deck is shared with the submission.
+- [x] **Ask the organisers** for the submission deadline: Mon 7 Dec, midnight IST (section 0).
+- [x] **Sat 5 Dec:** read the official briefs and scoring, then update section 0 and this list. Done: section 0.
+- [x] **Check every fact in the pitch.** The deck quotes no outside reports; its numbers are our own measurements
+  (the accuracy run, the test count, SIE credits).
+- [x] **Before judging:** wake the SIE models so the first judge doesn't wait about 20 seconds. `/api/warm` wakes every
+  model; an UptimeRobot monitor calls it every 10 minutes (keep it on until 12 Dec, and again for 20 Dec).
 
 ### B. Agent features (suggested order)
 
@@ -676,19 +673,17 @@ provider redelivery; there is no sweeper), supplier-ask e2e still mocks its POST
 unit/DB tested link by link), Bolo sorting-model routing (every voice question goes to read-only Ask).
 
 ### Not implemented
-Hidden inbox test set and its scored run, demo video/slides, cashback/scheme tracking (item B7), supplier-language
-reliability mention in extension drafts, a drafted supplier reminder when a credit is missing from a bill,
-`affectedGoals` in the Impact Chain (hardcoded empty), pitch-fact verification, SIE model wake-up, hosted public
-URL recorded in the repo.
+Hidden inbox test set and its scored run, cashback/scheme tracking (item B7), supplier-language reliability mention in
+extension drafts, a drafted supplier reminder when a credit is missing from a bill, `affectedGoals` in the Impact Chain
+(hardcoded empty).
 
 ### Blocked
-Live SIE and Gemini verification (missing `SIE_API_KEY` / `GOOGLE_GENERATIVE_AI_API_KEY` in the integration
-environment); merging `integration/final-release` into `main` (a push to `main` triggers a Vercel production
-deploy that applies migrations to the production database - merge only after the team confirms the Vercel
-environment); official brief/scoring update (Sat 5 Dec briefs not yet read into section 0).
+WhatsApp replies: Meta paused our unverified WhatsApp app on 7 Dec, and Twilio's trial number (used since) sends only
+Twilio's own template messages. Incoming WhatsApp messages are read live through Twilio; replies wait for a verified or
+paid WhatsApp sender.
 
 ### Deployment safety
-Hosting moved to Vercel on Sun 6 Dec (section 8): every push to `main` deploys, and a production deploy applies the database migrations first. Migrations must only add things (new tables, new columns with defaults), so a rollback to an earlier deploy keeps working. `render.yaml` (automatic deploys off) is the earlier Render setup. The 7 Dec integration branch is merge-ready but was not pushed to `main` during the integration session: confirm the Vercel project environment first (production branch, `CRON_SECRET`, `SIE_API_KEY`, `DIRECT_URL` production-only), then merge - the deploy will apply `20261207120000`, `20261207130000` and `20261207140000` additively before serving.
+Hosting moved to Vercel on Sun 6 Dec (section 8): every push to `main` deploys, and a production deploy applies the database migrations first. Migrations must only add things (new tables, new columns with defaults), so a rollback to an earlier deploy keeps working. The 7 Dec integration branch was merged into `main` the same day (`55409dc`); its migrations `20261207120000`, `20261207130000` and `20261207140000` were applied additively by that deploy.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
