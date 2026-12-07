@@ -31,7 +31,7 @@ export default async function DataPage() {
       <section className="bg-white rounded-2xl border border-slate-200/80 p-5 sm:p-6 shadow-xs space-y-4">
         <h2 className="text-base font-semibold text-slate-900">Opening cash balance</h2>
         <p className="text-xs text-slate-500">
-          Current opening balance: {formatRupees(settings.openingBalanceCents)} on {settings.openingBalanceOn} (source: {settings.openingBalanceSource}).
+          Current opening balance: {formatRupees(settings.openingBalanceCents)} on {formatDay(settings.openingBalanceOn)} (source: {settings.openingBalanceSource}).
         </p>
         <form action={async (fd) => {
           "use server";
