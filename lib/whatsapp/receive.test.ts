@@ -75,7 +75,7 @@ describe("receive: linking", () => {
     const s = stand({ linked: false, code: "K7Q2MP" });
     expect(await receive(text("tmrw k7q2mp"), s.deps)).toBe("linked");
     expect(s.links.get(`key:${PHONE}`)).toEqual({ storeId: STORE, playsAs: "Doodhwala Dairy" });
-    expect(s.replies).toEqual(["Linked. What you send to this number now goes to your copy of tmrw, read as Doodhwala Dairy. Send a text, a voice note or a bill photo."]);
+    expect(s.replies).toEqual(["You're connected to the Chashni Sweets demo as Doodhwala Dairy. Send a text, a voice note or a bill photo."]);
     expect(s.rows.size).toBe(0);
     expect(s.reads).toHaveLength(0);
   });
@@ -90,7 +90,7 @@ describe("receive: linking", () => {
   it("answers a wrong code only when the message clearly meant one", async () => {
     const s = stand({ linked: false, code: "K7Q2MP" });
     expect(await receive(text("tmrw ABCDEF"), s.deps)).toBe("unknown-code");
-    expect(s.replies).toEqual([`That code didn't work: it may be old or mistyped. Get a new one on tmrw's Inbox page: ${INBOX}`]);
+    expect(s.replies).toEqual([`Chashni Sweets demo: that link code didn't work. Get a new one on the demo's Inbox page: ${INBOX}`]);
     // A stranger's six-letter word is tried as a code, then ignored without a word.
     const stranger = stand({ linked: false, code: "K7Q2MP" });
     expect(await receive(text("THANKS"), stranger.deps)).toBe("not-linked");
@@ -123,7 +123,7 @@ describe("receive: reading", () => {
     expect(s.rows.get("wamid.T1")).toMatchObject({ storeId: STORE, kind: "TEXT", playsAs: "Doodhwala Dairy", status: "READ", result: reading, changeId: `${STORE}_chg_1` });
     expect(s.seen).toEqual(["wamid.T1"]);
     expect(s.replies).toEqual([
-      ["tmrw read it. Doodhwala Dairy: ₹62,000 on Thu 10 Dec.", "Thu 10 Dec: ₹7,000 short now, ₹9,000 short with this.", `Keep or discard it on tmrw. Nothing changes until you do: ${INBOX}`].join("\n"),
+      `Chashni Sweets demo: read. It changes Thu 10 Dec. Review it on the demo's Inbox page: ${INBOX}`,
     ]);
   });
 

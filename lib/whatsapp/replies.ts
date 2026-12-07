@@ -22,25 +22,25 @@ export function impactLine(impact: InboxImpact): string {
   return `${formatDay(impact.date)}: ${dayState(impact.beforeState, impact.beforeShortCents)} now, ${dayState(impact.afterState, impact.afterShortCents)} with this.`;
 }
 
-/** After the agent has read a message from the linked phone. */
+/**
+ * After the agent has read a message from the linked phone. Kept free of names and amounts: the guard model
+ * (Qwen3Guard on SIE) reads every reply and holds back anything it rates as personal or financial data, and the
+ * rule is that only "Safe" goes out. The full reading, with every amount, waits on the Inbox page.
+ */
 export function replyFor(r: InboxResult, inboxUrl: string): string {
-  if (r.status === "QUESTION") {
-    return [`tmrw read it, and needs your answer first: ${sentence(r.questions[0] ?? "Something isn't clear")}`, `Answer it on tmrw: ${inboxUrl}`].join("\n");
-  }
-  if (r.status === "NO_ACTION") return "tmrw read it. Nothing in your month changes.";
-  if (r.status === "MATCHES_EXISTING") return `tmrw read it. It's already on your month${r.proposal ? `: ${sentence(r.proposal.title)}` : "."} Nothing to change.`;
-  const lines = [r.proposal ? `tmrw read it. ${sentence(r.proposal.title)}` : "tmrw read it."];
-  if (r.impact) lines.push(impactLine(r.impact));
-  lines.push(r.changeId ? `Keep or discard it on tmrw. Nothing changes until you do: ${inboxUrl}` : `Open tmrw: ${inboxUrl}`);
-  return lines.join("\n");
+  if (r.status === "QUESTION") return `Chashni Sweets demo: read, with one question for you first. Answer it on the demo's Inbox page: ${inboxUrl}`;
+  if (r.status === "NO_ACTION") return "Chashni Sweets demo: read. Nothing in the month changes.";
+  if (r.status === "MATCHES_EXISTING") return "Chashni Sweets demo: read. It's already on the month, nothing to change.";
+  if (r.impact) return `Chashni Sweets demo: read. It changes ${formatDay(r.impact.date)}. Review it on the demo's Inbox page: ${inboxUrl}`;
+  return `Chashni Sweets demo: read. Review it on the demo's Inbox page: ${inboxUrl}`;
 }
 
 export function linkedReply(playsAs: string): string {
-  return `Linked. What you send to this number now goes to your copy of tmrw, read as ${playsAs}. Send a text, a voice note or a bill photo.`;
+  return `You're connected to the Chashni Sweets demo as ${playsAs}. Send a text, a voice note or a bill photo.`;
 }
 
 export function codeFailedReply(inboxUrl: string): string {
-  return `That code didn't work: it may be old or mistyped. Get a new one on tmrw's Inbox page: ${inboxUrl}`;
+  return `Chashni Sweets demo: that link code didn't work. Get a new one on the demo's Inbox page: ${inboxUrl}`;
 }
 
 export function notReadReply(note: string): string {
