@@ -60,6 +60,10 @@ history shows when):
   Discard. Each webhook is checked against Meta's signature; only phones linked to a copy of the shop are read, and
   the phone number itself is never stored. tmrw never replies: reminders stay simulated, so a real customer can't be
   messaged by mistake.
+- **A suggested day for vague words** ([`lib/inbox/dates.ts`](lib/inbox/dates.ts)). "Mahine ke end tak de dunga"
+  is still not a day, so nothing is counted, but the question now carries a day worked out by code from the shop's
+  clock: "When will Shubh Vivah Caterers pay? Thu 31 Dec?" ("agle hafte" suggests next Monday; "jaldi" suggests
+  nothing).
 - **Owed, promised and paid, kept apart** ([`lib/promises`](lib/promises/index.ts)). Shubh Vivah owes ₹48,000;
   they promise ₹30,000 on Friday; ₹25,000 arrives: ₹23,000 is still owed. A promise never changes what is owed; each
   promise keeps its history ("kal" became "Monday"), and two promises for one order are counted once.

@@ -18,6 +18,11 @@ export interface ResolvedDay {
   vague: boolean;
   /** How it was read, shown in the agent's work panel. */
   note: string | null;
+  /**
+   * For a vague phrase that still points at a day ("mahine ke end", "next week"): the day code suggests, asked as a
+   * question ("Thu 31 Dec?"), never used as the date until the owner says so.
+   */
+  suggested?: IsoDate;
 }
 
 const WEEKDAYS: string[][] = [
@@ -30,7 +35,9 @@ const WEEKDAYS: string[][] = [
   ["saturday", "sat", "shanivar", "shaniwar", "shanivaar", "शनिवार"],
 ];
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-const VAGUE = /\b(?:next week|this week|agle hafte|agle hafta|is hafte|jaldi|soon|sometime|kabhi|later|baad mein|baad me|end of (?:the )?month|mahine ke end|month end)\b|अगले हफ्ते|जल्दी/i;
+const VAGUE = /\b(?:next week|this week|agle hafte|agle hafta|is hafte|jaldi|soon|sometime|kabhi|later|baad mein|baad me|end of (?:the )?month|(?:mahine|month) ke (?:end|aakhir|akhir)|month end|month-end)\b|अगले हफ्ते|जल्दी|महीने के (?:अंत|आखिर)/i;
+const MONTH_END = /\b(?:end of (?:the )?month|(?:mahine|month) ke (?:end|aakhir|akhir)|month end|month-end)\b|महीने के (?:अंत|आखिर)/i;
+const NEXT_WEEK = /\b(?:next week|agle hafte|agle hafta)\b|अगले हफ्ते/i;
 const TODAY = /\b(?:today|aaj|tonight)\b|आज/i;
 const TOMORROW = /\b(?:tomorrow|kal)\b|कल/i;
 const DAY_AFTER = /\b(?:day after tomorrow|parso|parson|parsoon)\b|परसों/i;
@@ -82,12 +89,35 @@ export function dayNamedIn(text: string, date: IsoDate, today: IsoDate): boolean
     .some((t) => t.length > 0 && t.length <= 2 && Number(t) === day);
 }
 
+/** The last day of `today`'s month. */
+function monthEnd(today: IsoDate): IsoDate {
+  let day = today;
+  while (addDays(day, 1).slice(5, 7) === today.slice(5, 7)) day = addDays(day, 1);
+  return day;
+}
+
+/** The day code suggests for a vague phrase, or nothing when the words point at no day ("jaldi", "baad mein"). */
+function suggestFor(text: string, today: IsoDate): IsoDate | undefined {
+  if (MONTH_END.test(text)) return monthEnd(today);
+  if (NEXT_WEEK.test(text)) return nextWeekday(today, 1);
+  return undefined;
+}
+
+/** A question for a missing day, with code's suggestion when the words pointed at one: "When will X pay? Thu 31 Dec?" */
+export function askForDay(question: string, day: Pick<ResolvedDay, "vague" | "suggested">): string {
+  return day.vague && day.suggested ? `${question} ${formatDay(day.suggested)}?` : question;
+}
+
 export function resolveDay(span: string, today: IsoDate): ResolvedDay {
   const text = normalizeDigits(span).trim();
   if (!text) return { date: null, vague: false, note: null };
   const iso = /\b(\d{4}-\d{2}-\d{2})\b/.exec(text);
   if (iso && isIsoDate(iso[1]!)) return { date: iso[1]!, vague: false, note: null };
-  if (VAGUE.test(text)) return { date: null, vague: true, note: `"${span}" isn't a day` };
+  if (VAGUE.test(text)) {
+    const suggested = suggestFor(text, today);
+    const note = suggested ? `"${span}" isn't a day; suggested ${formatDay(suggested)}` : `"${span}" isn't a day`;
+    return suggested ? { date: null, vague: true, note, suggested } : { date: null, vague: true, note };
+  }
   if (DAY_AFTER.test(text)) return { date: addDays(today, 2), vague: false, note: `"${span}" read as ${formatDay(addDays(today, 2))}` };
   if (TOMORROW.test(text)) {
     const kal = /\bkal\b|कल/i.test(text);

@@ -297,6 +297,13 @@ describe("which order a vague promise is about: SIE's reranker, then code decide
     expect(calls).not.toContain("rerank");
     expect(r.proposal).toMatchObject({ kind: "EXPECT_MONEY", orderId: giftBoxes!.id, amountCents: 12_000_00 });
   });
+
+  it("asks about a vague day with a day worked out by code (B14a), and counts nothing yet", async () => {
+    const { sie } = stand({ english: "I will pay 12,000 by the end of the month.", kinds: spread(["payment_promise", 0.8], ["customer_order", 0.1]), fields: { amount: "12,000", when: "mahine ke end tak" }, ranks: { [giftBoxes!.id]: 0.93, [wedding!.id]: 0.05 } }); // STAND-IN
+    const r = await readMessage({ sender: "Shubh Vivah Caterers", text: "12,000 mahine ke end tak de dunga" }, sie, ctx);
+    expect(r).toMatchObject({ status: "QUESTION", proposal: null });
+    expect(r.questions).toEqual(["When will Shubh Vivah Caterers pay? Thu 31 Dec?"]);
+  });
 });
 
 describe("a WhatsApp order becomes a real order (B1)", () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dayNamedIn, resolveDay } from "./dates";
+import { askForDay, dayNamedIn, resolveDay } from "./dates";
 
 /** Today in the demo is Thu 3 Dec 2026. */
 const TODAY = "2026-12-03";
@@ -39,5 +39,35 @@ describe("days the way people write them", () => {
     expect(dayNamedIn(msg, "2026-12-20", TODAY)).toBe(true);
     expect(dayNamedIn(msg, "2026-12-18", TODAY)).toBe(false);
     expect(dayNamedIn("guruvar tak bhej dena", "2026-12-10", TODAY)).toBe(true);
+  });
+});
+
+describe("a suggested day for vague words (B14a)", () => {
+  it("suggests the month's last day for month end, in Hinglish, English and Hindi", () => {
+    for (const span of ["mahine ke end tak", "month ke aakhir mein", "end of the month", "month-end", "महीने के अंत तक"]) {
+      expect(resolveDay(span, TODAY)).toMatchObject({ date: null, vague: true, suggested: "2026-12-31" });
+    }
+    expect(resolveDay("mahine ke end tak", TODAY).note).toBe(`"mahine ke end tak" isn't a day; suggested Thu 31 Dec`);
+  });
+
+  it("works out the month's end from the store's day, short months and leap years included", () => {
+    expect(resolveDay("month end", "2027-02-10").suggested).toBe("2027-02-28");
+    expect(resolveDay("month end", "2028-02-10").suggested).toBe("2028-02-29");
+    expect(resolveDay("month end", "2026-12-31").suggested).toBe("2026-12-31");
+  });
+
+  it("suggests next Monday for next week", () => {
+    expect([resolveDay("agle hafte", TODAY).suggested, resolveDay("next week", TODAY).suggested]).toEqual(["2026-12-07", "2026-12-07"]);
+    expect(resolveDay("agle hafte", "2026-12-07").suggested).toBe("2026-12-14");
+  });
+
+  it("suggests nothing when the words point at no day", () => {
+    for (const span of ["jaldi", "baad mein", "soon"]) expect(resolveDay(span, TODAY).suggested).toBeUndefined();
+  });
+
+  it("puts the suggestion in the question only when there is one", () => {
+    expect(askForDay("When will Shubh Vivah Caterers pay?", resolveDay("mahine ke end", TODAY))).toBe("When will Shubh Vivah Caterers pay? Thu 31 Dec?");
+    expect(askForDay("When will Shubh Vivah Caterers pay?", resolveDay("jaldi", TODAY))).toBe("When will Shubh Vivah Caterers pay?");
+    expect(askForDay("When will Shubh Vivah Caterers pay?", resolveDay("", TODAY))).toBe("When will Shubh Vivah Caterers pay?");
   });
 });

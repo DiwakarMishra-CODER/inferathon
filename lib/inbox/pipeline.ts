@@ -4,7 +4,7 @@ import { SieUnsure, type SieApi, type SieCallInfo, searchEvidence } from "@/lib/
 import { addDays, daysBetween, formatDay } from "@/lib/shared/dates";
 import { formatRupees, formatShortfall } from "@/lib/shared/money";
 import type { InboxContext, OpenOrder } from "./context";
-import { dayNamedIn, resolveDay } from "./dates";
+import { askForDay, dayNamedIn, resolveDay } from "./dates";
 import { billAddsUp, billTotal, dueLine, plainLines, upiIdsIn, utrIn, withoutItemRows } from "./documents";
 import { amountOf, amountsIn, normalizeDigits, replacedAmount, type FoundAmount } from "./numbers";
 import { orderTotal, pricedLines, quantitiesInMessage, readOrder } from "./order";
@@ -348,7 +348,7 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
     const cents = amount?.cents ?? due!.amountCents;
     if (!due) {
       if (!date) {
-        questions.push(`When is ${supplier.name}'s ${formatRupees(cents)} due?`);
+        questions.push(askForDay(`When is ${supplier.name}'s ${formatRupees(cents)} due?`, day));
         say("No payment to this supplier is coming up, and the message gives no day.", false);
         return;
       }
@@ -477,7 +477,7 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
       const outstanding = Math.max(0, order.totalCents - order.receivedCents);
       const promised = amount?.cents ?? outstanding;
       if (!date) {
-        questions.push(`When will ${from.name} pay?`);
+        questions.push(askForDay(`When will ${from.name} pay?`, day));
         say("The promise has no day, so it isn't counted.", false);
         break;
       }
