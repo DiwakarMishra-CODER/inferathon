@@ -1,5 +1,18 @@
 # tmrw
 
+- **Workflow:** a small Indian shop owner (in our demo, Lakshmi, who runs a mithai shop in Jaipur) keeps track of who
+  owes money, what they promised and which bills are due. Today that lives in WhatsApp chats, voice notes, paper bills,
+  a khata book and her head, and a short day is noticed only when it arrives.
+- **Input:** WhatsApp texts, voice notes, photos of bills and parchis, UPI payment screenshots and exported WhatsApp
+  chats, in Hindi, Hinglish and English, forwarded on `/inbox` or sent to a real WhatsApp number.
+- **Action:** the agent turns each one into a checked, structured change to the shop's month (a bill, a promise, an
+  order, a payment, money off the next bill) and shows what it does to the short day; it tracks every promise against
+  what was paid, checks them every day and plans the way out. Changes wait for the owner's Keep; reminders and supplier
+  requests go through the Margin Guard and wait for her approval.
+- **Proof:** on 40 practice messages with known answers, SIE models plus code checks were fully right on 38 (plain
+  Gemini: 32) and went ahead wrongly 0 times (Gemini: 6). Every step shows which SIE model did what, every Guard
+  decision saves a receipt with all 9 rules, and 585 unit tests and the end-to-end tests run on every push.
+
 **The business promise agent. See the short day before it arrives.**
 
 Indian businesses run on promises: "48,000 kal pakka de denge", "agle bill mein adjust kar denge", "15 tareek ko
@@ -12,6 +25,7 @@ by code; nothing moves without the owner's tap.
 Built for **Infer-a-thon** (Geek Room and Superlinked), Track 1: Agentic Businesses in India.
 
 - [Try it](#try-it)
+- [What already exists](#what-already-exists)
 - [New for Infer-a-thon](#new-for-infer-a-thon)
 - [How the agent works](#how-the-agent-works)
 - [How tmrw uses Superlinked SIE](#how-tmrw-uses-superlinked-sie)
@@ -27,7 +41,7 @@ demo is Thu 3 Dec 2026, and Thu 10 Dec is ₹7,000 short: rent (₹35,000) and t
 the same day, and Shubh Vivah Caterers still owe ₹48,000 for 40 kg of wedding mithai, due Tue 1 Dec. Every name,
 amount and UPI ID is made up (UPI IDs end in `@sim`); every payment is simulated.
 
-- **Hosted demo:** the link is added here with the final deploy.
+- **Hosted demo:** https://tmrw-inferathon.vercel.app
 - **On your own machine:** `docker compose up`, then open http://localhost:3000 ([details](#run-it-yourself)).
 
 Each visitor gets their own copy of the shop, so you can't break anyone else's. Things to try:
@@ -35,13 +49,26 @@ Each visitor gets their own copy of the shop, so you can't break anyone else's. 
 1. **`/inbox`**: forward a message as one of the shop's contacts, or pick a sample. Try the dairy's
    "Lakshmi ji doodh ka bill 62k ho gaya hai, guruvar tak bhej dena", Neha's WhatsApp order, or a bill photo. Watch
    each step: which SIE model read it, what code checked, and what it does to Thu 10 Dec. Then Keep or Discard.
-   On the hosted demo you can also send it from your own WhatsApp: pick who your phone plays, send the code once,
-   then text, speak or photograph a bill, and watch it arrive.
+   On the hosted demo, phones on our WhatsApp test number's list (Meta allows five) can also send straight from
+   WhatsApp: pick who your phone plays, send the code once, then text, speak or photograph a bill, and watch it
+   arrive. The demo video shows it.
 2. **`/promises`**: everything owed, every promise about it and its history, and what was paid.
 3. **`/recovery`**: when a promise breaks, the ways out the agent found, which it recommends and why.
 4. **`/ask`**: ask about the money in your own words ("Can I buy the second bhatti on the 19th?").
 5. **`/demo`**: the guided story, a **Next day** button that moves your copy's clock forward and runs the agent's
    daily check, and **Reset**.
+
+## What already exists
+
+- **Khatabook and OkCredit** are the closest products: digital khata apps used by millions of Indian shops. The owner
+  types in each credit entry, and the app sends payment reminders. tmrw reads what people actually send instead:
+  WhatsApp texts, voice notes and bill photos in Hindi and Hinglish, with nothing retyped. It keeps what was promised
+  ("kal pakka") apart from what is owed and what was paid, checks each promise against the UPI records every day,
+  works out which day of the month will be short and by how much, and plans the way out under rules the owner can
+  read.
+- **Float** (and similar cash-flow forecasting tools) forecasts a business's cash from clean accounting software such
+  as Xero or QuickBooks. A small Indian shop has no such books: tmrw builds the month from the messages, bills and
+  payments themselves.
 
 ## New for Infer-a-thon
 
@@ -273,7 +300,7 @@ Keys live only in `.env`, which is never committed. `.env.example` lists them al
 
 - **Stack:** Next.js 16 (App Router) and React 19, TypeScript (strict), Tailwind 4, Prisma 7 on PostgreSQL, the AI SDK
   with Google Gemini, Superlinked SIE, Vitest and Playwright.
-- **Tests:** 396 unit tests next to the code, including scenario tests ([`tests/scenarios`](tests/scenarios));
+- **Tests:** 585 unit tests next to the code, including scenario tests ([`tests/scenarios`](tests/scenarios));
   SIE is replaced by recorded replies, so tests never spend credit. End-to-end tests ([`tests/e2e`](tests/e2e)) check
   every page, a customer paying by simulated UPI, and a new shop's setup.
 - **CI** ([`.github/workflows/check.yml`](.github/workflows/check.yml)), on every push: lint, typecheck and unit tests
@@ -302,3 +329,5 @@ Keys live only in `.env`, which is never committed. `.env.example` lists them al
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
+
+Superlinked has permission to republish this project as an example.
