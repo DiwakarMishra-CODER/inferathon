@@ -357,3 +357,5 @@ export async function search(
 }
 // Workstream C: evidence retrieval helpers (re-exported from lib/sie/evidence).
 export * from "./evidence";
+// B11: the search page's engine (kept messages, scoped to the visitor's copy).
+export { MAX_QUERY_LENGTH, SearchBusyError, SearchNotReadyError, cleanQuery, isSearchReady, resetSearchLimitsForTests, searchMessages, strengthOf, type MatchStrength, type MessageHit, type MessageSearch } from "./messages";
