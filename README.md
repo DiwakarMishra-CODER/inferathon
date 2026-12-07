@@ -13,6 +13,8 @@
   Gemini: 32) and went ahead wrongly 0 times (Gemini: 6). Every step shows which SIE model did what, every Guard
   decision saves a receipt with all 9 rules, and 594 unit tests and the end-to-end tests run on every push.
 
+<p align="center"><img src=".github/readme/landing-hero.jpg" alt="The tmrw landing page: From promises to action. A shopkeeper at Chashni Sweets with tmrw's assistant, and cards for a ₹48,000 promise, a ₹25,000 payment received and the next action" width="860"></p>
+
 **The business promise agent. See the short day before it arrives.**
 
 ## In one minute
@@ -117,6 +119,8 @@ Texts, voice notes, bill photos and payment screenshots, in Hindi, Hinglish or E
   TDS) and lets the owner accept it or keep chasing it. It never decides that on its own.
 - **Udhaar check.** When an order comes from a customer who still owes money, the agent says so, with the amounts.
 
+<p align="center"><img src=".github/readme/promises.png" alt="Promise Memory: Shubh Vivah Caterers promised ₹48,000 by Fri 4 Dec for order #1650 (40 kg of wedding mithai), their words, how the promise changed, and what it does to the month with and without it" width="720"></p>
+
 ### 3. It sees the short day coming and plans the way out
 
 - **The month both ways** ([`lib/forecast/impact.ts`](lib/forecast/impact.ts)). For any promise, tmrw shows the
@@ -128,6 +132,17 @@ Texts, voice notes, bill photos and payment screenshots, in Hindi, Hinglish or E
   whether any short day is left, the lowest balance, the cost. When a way out fails, it plans again.
 - **What-if in Ask** ([`lib/ai/ask.ts`](lib/ai/ask.ts)). "What if Shubh Vivah pays on the 15th?": code moves that
   money in a preview of the month and reports the first short day and by how much. Nothing is saved.
+
+<table>
+  <tr>
+    <td width="50%"><img src=".github/readme/month.png" alt="The month page: You may fall ₹7,000 below your cash reserve next Thu 10 Dec, with the 30-day chart showing that day in red"></td>
+    <td width="50%"><img src=".github/readme/recovery.png" alt="The recovery plan: rank 1 moves the milk bill to Sat 12 Dec, reminds a customer and asks the gas agency for a few more days, leaving no short day, at no cost"></td>
+  </tr>
+  <tr>
+    <td align="center">The short day, a week ahead</td>
+    <td align="center">The ways out, ranked by facts</td>
+  </tr>
+</table>
 
 ### 4. It never acts on its own
 
