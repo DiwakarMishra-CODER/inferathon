@@ -158,8 +158,14 @@ export function WhatsAppPanel({ initial, senders, onOpen }: Props) {
         </div>
       ) : view.code ? (
         <div role="status" className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900 space-y-2">
+          {view.joinPhrase ? (
+            <p>
+              First time on this number? Send <span className="font-mono font-bold">{view.joinPhrase}</span> to <span className="font-semibold">{view.number}</span> on WhatsApp (Twilio&apos;s sandbox asks for it once).
+            </p>
+          ) : null}
           <p>
-            From your phone, send <span className="font-mono font-bold tracking-wider">tmrw {view.code}</span> to <span className="font-semibold">{view.number}</span> on WhatsApp.
+            {view.joinPhrase ? "Then send " : "From your phone, send "}
+            <span className="font-mono font-bold tracking-wider">tmrw {view.code}</span> to <span className="font-semibold">{view.number}</span> on WhatsApp.
           </p>
           <p className="text-xs">The code works until {view.codeExpiresAt ? timeOf(view.codeExpiresAt) : "half an hour from now"}. Waiting for it...</p>
           <a href={`https://wa.me/${digits}?text=${encodeURIComponent(`tmrw ${view.code}`)}`} target="_blank" rel="noreferrer" className="inline-block text-xs font-semibold underline underline-offset-4">
@@ -211,7 +217,7 @@ export function WhatsAppPanel({ initial, senders, onOpen }: Props) {
       ) : null}
 
       <p className="text-[11px] text-slate-400 leading-relaxed">
-        Your phone sees blue ticks once tmrw has a message. tmrw writes back only to the phone you link, and WhatsApp delivers that only for a verified business, so in this demo the reading shows here. It never messages your customers or suppliers: reminders stay in the simulated outbox. Your phone number isn&apos;t stored, and messages from phones that aren&apos;t linked are ignored.
+        {view.joinPhrase ? "tmrw writes back only to the phone you link, with what it read; the reading and its Keep or Discard are here." : "Your phone sees blue ticks once tmrw has a message. tmrw writes back only to the phone you link, and WhatsApp delivers that only for a verified business, so in this demo the reading shows here."} It never messages your customers or suppliers: reminders stay in the simulated outbox. Your phone number isn&apos;t stored, and messages from phones that aren&apos;t linked are ignored.
       </p>
     </section>
   );

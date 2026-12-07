@@ -1,5 +1,5 @@
 import { after, type NextRequest } from "next/server";
-import { arrivalsIn, receiveAll, signatureOk, subscriptionReply, whatsAppConfig } from "@/lib/whatsapp";
+import { arrivalsIn, metaConfig, receiveAll, signatureOk, subscriptionReply } from "@/lib/whatsapp";
 
 /**
  * Meta's WhatsApp Cloud API calls this when a message reaches the shop's number (replies go only to a linked phone).
@@ -15,7 +15,7 @@ export const maxDuration = 120;
 const MAX_BODY = 256 * 1024;
 
 export function GET(request: NextRequest): Response {
-  const config = whatsAppConfig();
+  const config = metaConfig();
   if (!config) return new Response("Not found", { status: 404 });
   const challenge = subscriptionReply(request.nextUrl.searchParams, config.verifyToken);
   if (!challenge) return new Response("Forbidden", { status: 403 });
@@ -23,7 +23,7 @@ export function GET(request: NextRequest): Response {
 }
 
 export async function POST(request: NextRequest): Promise<Response> {
-  const config = whatsAppConfig();
+  const config = metaConfig();
   if (!config) return new Response("Not found", { status: 404 });
   if (Number(request.headers.get("content-length")) > MAX_BODY) return new Response("Too large", { status: 413 });
   const raw = await request.text();

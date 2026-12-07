@@ -97,7 +97,7 @@ export async function unlink(storeId: StoreId): Promise<void> {
   await getDb().whatsAppLink.deleteMany({ where: { storeId } });
 }
 
-export async function viewFor(storeId: StoreId, number: string): Promise<WhatsAppView> {
+export async function viewFor(storeId: StoreId, number: string, joinPhrase: string | null = null): Promise<WhatsAppView> {
   const db = getDb();
   const [link, rows] = await Promise.all([
     db.whatsAppLink.findUnique({ where: { storeId } }),
@@ -120,6 +120,7 @@ export async function viewFor(storeId: StoreId, number: string): Promise<WhatsAp
   });
   return {
     number,
+    joinPhrase,
     playsAs: link?.playsAs ?? null,
     linked: Boolean(link?.phoneKey),
     code: codeLive ? link!.code : null,

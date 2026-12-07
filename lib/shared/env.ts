@@ -31,6 +31,17 @@ const envSchema = z.object({
   WHATSAPP_APP_SECRET: z.string().min(16).optional(),
   WHATSAPP_ACCESS_TOKEN: z.string().min(1).optional(),
 
+  /**
+   * WhatsApp through Twilio's sandbox instead (no business verification): Twilio posts to /api/whatsapp/twilio.
+   * When the SID and token are set, Twilio is used and the Meta keys are ignored.
+   */
+  TWILIO_ACCOUNT_SID: z.string().regex(/^AC[0-9a-f]{32}$/, "Twilio's Account SID, AC followed by 32 characters").optional(),
+  TWILIO_AUTH_TOKEN: z.string().min(16).optional(),
+  /** The sandbox number messages go to, as Twilio writes it: whatsapp:+14155238886. */
+  TWILIO_WHATSAPP_FROM: z.string().regex(/^whatsapp:\+\d{8,15}$/).optional(),
+  /** The phrase a phone sends first to join the sandbox ("join happy-tiger"), shown on /inbox. */
+  TWILIO_SANDBOX_JOIN: z.string().min(4).max(60).optional(),
+
   /** Secret for protecting the cron monitor endpoint. */
   CRON_SECRET: z.string().min(1).optional(),
 

@@ -744,6 +744,8 @@ export interface WhatsAppArrival {
 export interface WhatsAppView {
   /** The shop's WhatsApp number, as visitors type it. */
   number: string;
+  /** Twilio's sandbox: what a phone sends once before anything else ("join happy-tiger"). Null on Meta. */
+  joinPhrase: string | null;
   /** The contact the visitor's phone plays, once they've asked for a code. */
   playsAs: string | null;
   linked: boolean;

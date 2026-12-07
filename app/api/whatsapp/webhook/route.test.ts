@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("next/server", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/server")>()), after: mocks.after }));
 vi.mock("@/lib/whatsapp", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/whatsapp")>()),
-  whatsAppConfig: () => mocks.config,
+  metaConfig: () => mocks.config,
   receiveAll: mocks.receiveAll,
 }));
 
