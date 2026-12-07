@@ -12,12 +12,15 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
   const user = await getCurrentUser();
   let storeName = "Chashni Sweets";
   let isDemo = true;
+  // The visitor's own demo day: "Next day" on /demo moves it, so the banner and sidebar must follow it.
+  let day = today();
 
   try {
     const copy = await ensureStore(storeId);
     const settings = await getStoreSettings(storeId);
     storeName = settings.name;
     isDemo = settings.isDemo ?? (settings.name === "Chashni Sweets");
+    day = await today(storeId);
 
     // Once the page is sent, let the reminder helper and the risk check do their round, so Approvals is ready.
     if (copy !== null && !agentsHaveRun(storeId)) after(() => runAgents(storeId));
@@ -28,7 +31,7 @@ export default async function OwnerLayout({ children }: { children: React.ReactN
 
   return (
     <AppShell
-      today={today()}
+      today={day}
       storeName={storeName}
       isDemo={isDemo}
       user={user ? { email: user.email, name: user.name } : null}
