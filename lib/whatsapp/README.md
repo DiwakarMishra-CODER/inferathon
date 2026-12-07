@@ -1,7 +1,8 @@
 # lib/whatsapp: real WhatsApp
 
-Messages that reach the shop's WhatsApp number go straight to the inbox agent, without the owner forwarding them, and
-the phone that sent them gets a short reply. tmrw talks only to a phone linked with a code from the owner's own
+Messages that reach the shop's WhatsApp number go straight to the inbox agent, without the owner forwarding them.
+tmrw builds a short reply for the phone that sent them, but WhatsApp delivers it only for a verified business (see
+"Replies" below). tmrw talks only to a phone linked with a code from the owner's own
 `/inbox` screen: the owner, or whoever they chose. It never messages a customer or a supplier: reminders and supplier
 requests stay in the simulated outbox. Forwarding on `/inbox` still works, with or without this.
 
@@ -17,7 +18,7 @@ requests stay in the simulated outbox. Forwarding on `/inbox` still works, with 
 4. A message from a linked phone is saved, photos and voice notes are downloaded from Meta (4 MB at most, and the
    access token only ever goes to Meta's own hosts), and the inbox agent reads it exactly like a forwarded one: the
    same SIE models, the same checks, the same Keep or Discard. `/inbox` shows it within a few seconds.
-5. The linked phone sees blue ticks and "typing…" while the agent reads, then a reply built by code from the
+5. The linked phone sees blue ticks once the message is saved, then (for a verified business) a reply built by code from the
    agent's checked result (never written by AI, so it can't state an amount the agent didn't work out): what it
    read, what it does to the short day, or the agent's question, with the `/inbox` link. Linking gets a "Linked"
    reply; a wrong code gets one only when the message clearly said "tmrw".
@@ -32,7 +33,7 @@ requests stay in the simulated outbox. Forwarding on `/inbox` still works, with 
 | `media.ts` | Downloading a photo or voice note from the Graph API (`v26.0`) |
 | `receive.ts` | What happens to one message: link, ignore, skip or read, and what to reply (database and network passed in, so it's unit-tested) |
 | `replies.ts` | The reply texts, built by code from the agent's result |
-| `send.ts` | Blue ticks with "typing…", and sending a reply (never throws: a failed reply is logged, the message is still read) |
+| `send.ts` | Blue ticks, and sending a reply (never throws: a failed reply is logged, the message is still read) |
 | `links.ts` | The database side: link codes, linked phones, saved messages |
 
 **Privacy.** The phone number is never stored, only an HMAC of it keyed with the app secret. A phone links to one
@@ -70,6 +71,12 @@ It needs the hosted link: Meta has to reach the webhook over HTTPS.
 
    A `GET` on the same address lists the subscribed apps: yours must be there.
 7. Open `/inbox`: the "Send it from your own WhatsApp" panel is there. Link your phone and send something.
+
+**Replies.** Meta lets a new, unverified business receive messages but not send any, not even replies: the account
+shows "Account restricted: verify your business" in WhatsApp Manager, and each reply comes back as a failed status
+(error 131031, "Business Account locked") on the webhook, after Meta accepted it. Verifying needs a registered
+company's documents. The reply code is built and tested and works once a business is verified; until then the demo
+shows blue ticks, and the reading on `/inbox`.
 
 The access token also sends the replies. API Setup's temporary one lasts 24 hours: after that, texts are still read,
 but photos and voice notes can't be downloaded and replies aren't sent. A system user's token lasts.

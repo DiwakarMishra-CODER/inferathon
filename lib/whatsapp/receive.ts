@@ -10,7 +10,7 @@ import { codeAttemptIn, linkCodeIn, otherNote, type Arrival } from "./webhook";
  *
  *   a link code          links the sender's phone to the copy that asked for it ("tmrw K7Q2MP", or however the
  *                        keyboard changed it), and says so
- *   a linked phone       saved, blue ticks and "typing…", read by the inbox agent as the contact the phone plays,
+ *   a linked phone       saved, blue ticks, read by the inbox agent as the contact the phone plays,
  *                        then a short reply with what it read; the change waits on /inbox for Keep or Discard
  *   any other phone      ignored: nothing saved, no model called, no reply, so a stranger can't spend SIE credit
  *
@@ -34,7 +34,7 @@ export interface ReceiveDeps {
   /** Whether the reading models are set up (an SIE key). */
   ready(): boolean;
   read(storeId: StoreId, input: InboxInput): Promise<InboxResult>;
-  /** Blue ticks and "typing…" on the message. Never throws. */
+  /** Blue ticks on the message. Never throws. */
   seen(a: Arrival): Promise<void>;
   /** A text reply to the message's sender. Never throws. */
   reply(a: Arrival, body: string): Promise<void>;

@@ -1,9 +1,13 @@
 import { GRAPH_VERSION, type Fetch } from "./media";
 
 /**
- * The only two things tmrw sends to WhatsApp, both to the linked phone only (receive.ts decides who): blue ticks with
- * "typing…" while the agent reads, and a short reply. Neither ever throws: a reply that can't be sent (an expired
- * token, Meta down) is logged, and the message is still read and saved.
+ * The only two things tmrw sends to WhatsApp, both to the linked phone only (receive.ts decides who): blue ticks once
+ * the message is saved, and a short reply. Neither ever throws: a reply that can't be sent (an expired token, Meta
+ * down) is logged, and the message is still read and saved.
+ *
+ * Meta delivers replies only for a verified business. Ours isn't (it's a hackathon project), so Meta accepts each
+ * reply and then reports it failed (error 131031, "Business Account locked"); blue ticks still work. No "typing…":
+ * it would promise a reply that never comes.
  */
 
 const MESSAGES = (phoneNumberId: string) => `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(phoneNumberId)}/messages`;
@@ -29,9 +33,9 @@ async function post(phoneNumberId: string, payload: object, accessToken: string,
   }
 }
 
-/** Blue ticks on the message, and "typing…" until the reply arrives (or 25 seconds pass). */
+/** Blue ticks on the message: tmrw has it. */
 export function markSeen(phoneNumberId: string, messageId: string, accessToken: string, fetchImpl: Fetch = fetch): Promise<boolean> {
-  return post(phoneNumberId, { messaging_product: "whatsapp", status: "read", message_id: messageId, typing_indicator: { type: "text" } }, accessToken, fetchImpl, "blue ticks");
+  return post(phoneNumberId, { messaging_product: "whatsapp", status: "read", message_id: messageId }, accessToken, fetchImpl, "blue ticks");
 }
 
 /** A text reply, shown in WhatsApp as an answer to the message it's about. */

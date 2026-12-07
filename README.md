@@ -56,12 +56,13 @@ history shows when):
   The shared item is staged for review; choose who sent it before asking the agent to read it. iPhone does not support
   this share target.
 - **Real WhatsApp** ([`lib/whatsapp`](lib/whatsapp/README.md)). Messages that reach the shop's WhatsApp number
-  (Meta's WhatsApp Cloud API) go straight to the inbox agent and wait on `/inbox` for Keep or Discard. The phone
-  that sent them gets blue ticks, "typing…", then a short reply built by code from what the agent read ("tmrw read
-  it. Doodhwala Dairy: ₹62,000 on Thu 10 Dec. Thu 10 Dec: ₹7,000 short now, ₹9,000 short with this."). Each webhook
-  is checked against Meta's signature; only a phone linked with a code from the owner's own `/inbox` is read or
-  answered, and its number is never stored. tmrw never messages a customer or a supplier: reminders stay
-  simulated.
+  (Meta's WhatsApp Cloud API) go straight to the inbox agent and wait on `/inbox` for Keep or Discard; the phone
+  sees blue ticks once tmrw has the message. Each webhook is checked against Meta's signature; only a phone linked
+  with a code from the owner's own `/inbox` is read, and its number is never stored. tmrw also builds a short reply
+  for that phone by code from what the agent read ("tmrw read it. Doodhwala Dairy: ₹62,000 on Thu 10 Dec. Thu 10
+  Dec: ₹7,000 short now, ₹9,000 short with this."), but WhatsApp delivers replies only for a verified business, and
+  a hackathon project isn't one, so in the demo the reply isn't delivered. tmrw never messages a customer or a
+  supplier: reminders stay simulated.
 - **A suggested day for vague words** ([`lib/inbox/dates.ts`](lib/inbox/dates.ts)). "Mahine ke end tak de dunga"
   is still not a day, so nothing is counted, but the question now carries a day worked out by code from the shop's
   clock: "When will Shubh Vivah Caterers pay? Thu 31 Dec?" ("agle hafte" suggests next Monday; "jaldi" suggests

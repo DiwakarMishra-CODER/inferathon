@@ -577,9 +577,11 @@ README's "New for Infer-a-thon" list and, if the inbox agent handles it, a few c
     Live run Mon 7 Dec 00:06 (Meta test number, hosted site): a phone linked with a code and a Hinglish milk-bill
     text read end to end (Checks passed, 19 SIE credits). Meta's test setup only subscribed its own app: tmrw's had to
     be subscribed with `POST /{WABA_ID}/subscribed_apps` (lib/whatsapp/README.md). Then, the same day: replies, only
-    to the linked phone (blue ticks and "typing…", then a code-built summary with the /inbox link; `replies.ts`,
-    `send.ts`), a waiting code kept when "plays" changes, and codes accepted after autocorrect. Not verified live
-    yet: the replies, and Whisper on a real WhatsApp `.opus` voice note.
+    to the linked phone (blue ticks, then a code-built summary with the /inbox link; `replies.ts`, `send.ts`), a
+    waiting code kept when "plays" changes, and codes accepted after autocorrect. Live, Meta accepts each reply and
+    then fails it (131031 "Business Account locked": WhatsApp Manager says "Account restricted: verify your
+    business"). A hackathon project can't verify, so replies stay built but undelivered; blue ticks work, and
+    "typing…" is off so the phone doesn't wait for a reply. Not verified live: Whisper on a real WhatsApp `.opus`.
 14. [x] **Small extras.** Vague dates: when the agent asks about "mahine ke end tak", suggest the date ("Thu 31
     Dec?"). Screenshots: catch a UTR that was already used for another order.
     Done: `askForDay` in `lib/inbox/dates.ts` adds code's suggestion (month end: the month's last day; next week:

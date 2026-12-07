@@ -37,9 +37,9 @@ describe("sendText", () => {
 });
 
 describe("markSeen", () => {
-  it("marks the message read and shows typing", async () => {
+  it("marks the message read, with no typing indicator (a reply may never come)", async () => {
     const { fetchImpl, calls } = meta(200, { success: true });
     expect(await markSeen("106540352242922", "wamid.T1", "token", fetchImpl)).toBe(true);
-    expect(calls[0]!.body).toEqual({ messaging_product: "whatsapp", status: "read", message_id: "wamid.T1", typing_indicator: { type: "text" } });
+    expect(calls[0]!.body).toEqual({ messaging_product: "whatsapp", status: "read", message_id: "wamid.T1" });
   });
 });
