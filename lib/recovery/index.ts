@@ -73,8 +73,10 @@ export async function proposeReminder(storeId: StoreId, orderId: string): Promis
     include: { customer: { select: { name: true } }, store: { select: { name: true } }, items: { include: { product: { select: { name: true } } } } },
   });
   if (!order) throw new Error(`Order ${orderId} isn't in store ${storeId}.`);
-  const amountCents = Math.max(0, order.totalCents - (order.netCents ?? 0));
-  if (amountCents <= 0) throw new Error(`Order ${order.number} has no outstanding balance.`);
+  // A reminder asks for what is still unpaid. A fully paid order still becomes a proposal, for its total: the Margin
+  // Guard is the one that says no (rule 1, Already paid) and prints a receipt saying why, rather than an error here.
+  const outstanding = Math.max(0, order.totalCents - (order.netCents ?? 0));
+  const amountCents = outstanding > 0 ? outstanding : order.totalCents;
   const { idempotencyKey, sequence } = await nextProposalKey(storeId, "SEND_REMINDER", order.id);
   const draft = await draftReminder({
     shopName: order.store.name,
