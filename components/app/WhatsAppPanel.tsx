@@ -217,7 +217,7 @@ export function WhatsAppPanel({ initial, senders, onOpen }: Props) {
       ) : null}
 
       <p className="text-[11px] text-slate-400 leading-relaxed">
-        {view.joinPhrase ? "tmrw writes back only to the phone you link, with what it read; the reading and its Keep or Discard are here." : "Your phone sees blue ticks once tmrw has a message. tmrw writes back only to the phone you link, and WhatsApp delivers that only for a verified business, so in this demo the reading shows here."} It never messages your customers or suppliers: reminders stay in the simulated outbox. Your phone number isn&apos;t stored, and messages from phones that aren&apos;t linked are ignored.
+        {view.joinPhrase ? "tmrw reads what the phone you link sends; the reading and its Keep or Discard are here. It doesn't write back on this Twilio trial number, which sends only Twilio's own template messages." : "Your phone sees blue ticks once tmrw has a message. tmrw writes back only to the phone you link, and WhatsApp delivers that only for a verified business, so in this demo the reading shows here."} It never messages your customers or suppliers: reminders stay in the simulated outbox. Your phone number isn&apos;t stored, and messages from phones that aren&apos;t linked are ignored.
       </p>
     </section>
   );

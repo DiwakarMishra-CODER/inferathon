@@ -8,7 +8,6 @@ const URL_ = "https://tmrw.example/api/whatsapp/twilio";
 const mocks = vi.hoisted(() => ({
   config: { provider: "twilio", authToken: "f".repeat(32) } as Record<string, string> | null,
   receiveAll: vi.fn(async () => undefined),
-  receiveForTwilio: vi.fn(() => ({ reply: Promise.resolve("You're connected to the Chashni Sweets demo as Doodhwala Dairy. Send a text, a voice note or a bill photo." as string | null), later: Promise.resolve() })),
   after: vi.fn((task: () => unknown) => void task()),
 }));
 vi.mock("next/server", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/server")>()), after: mocks.after }));
@@ -17,7 +16,6 @@ vi.mock("@/lib/whatsapp", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/whatsapp")>()),
   twilioConfig: () => mocks.config,
   receiveAll: mocks.receiveAll,
-  receiveForTwilio: mocks.receiveForTwilio,
 }));
 
 const { POST } = await import("./route");
@@ -34,26 +32,19 @@ describe("/api/whatsapp/twilio", () => {
   beforeEach(() => {
     mocks.config = { provider: "twilio", authToken: TOKEN };
     mocks.receiveAll.mockClear();
-    mocks.receiveForTwilio.mockClear();
   });
 
-  it("reads a signed message and replies in its own answer (TwiML), escaped", async () => {
+  it("answers a signed message at once, with no reply, and reads it after", async () => {
     const res = await POST(post(fields, sign(fields)));
     expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toContain("text/xml");
-    expect(await res.text()).toContain("<Response><Message>You're connected to the Chashni Sweets demo as Doodhwala Dairy.");
-    expect(mocks.receiveForTwilio).toHaveBeenCalledWith(expect.objectContaining({ id: "SM1", from: "919800000001", text: "doodh ka bill 62k" }));
-  });
-
-  it("answers with an empty TwiML when there's no reply (still reading, or held back)", async () => {
-    mocks.receiveForTwilio.mockReturnValueOnce({ reply: Promise.resolve(null), later: Promise.resolve() });
-    expect(await (await POST(post(fields, sign(fields)))).text()).toContain("<Response></Response>");
+    expect(await res.text()).toBe("");
+    expect(mocks.receiveAll).toHaveBeenCalledWith([expect.objectContaining({ id: "SM1", from: "919800000001", text: "doodh ka bill 62k" })]);
   });
 
   it("refuses an unsigned or wrongly signed call and reads nothing", async () => {
     expect((await POST(post(fields, null))).status).toBe(401);
     expect((await POST(post({ ...fields, Body: "paid" }, sign(fields)))).status).toBe(401);
-    expect(mocks.receiveForTwilio).not.toHaveBeenCalled();
+    expect(mocks.receiveAll).not.toHaveBeenCalled();
   });
 
   it("is off (404) when Twilio isn't the WhatsApp provider", async () => {

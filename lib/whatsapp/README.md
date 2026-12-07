@@ -82,3 +82,17 @@ The access token also sends the replies. API Setup's temporary one lasts 24 hour
 but photos and voice notes can't be downloaded and replies aren't sent. A system user's token lasts.
 
 Without the keys the panel doesn't show and the webhook answers 404; everything else works.
+
+## Twilio (used when its keys are set)
+
+Meta paused our unverified app on 7 Dec, so the live site now takes WhatsApp through Twilio's trial
+(`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM`, `TWILIO_SANDBOX_JOIN`):
+
+1. In Twilio's console, **Try it out → Send a WhatsApp message**: each phone sends the join phrase once.
+2. **Receive a message → Auto-reply: Custom**, webhook `https://<site>/api/whatsapp/twilio`, POST.
+3. `/api/whatsapp/twilio` checks `X-Twilio-Signature` (HMAC-SHA1 of the URL and the sorted form fields, keyed with the
+   auth token), answers at once and hands the message to the same `receive()`; media downloads with the account's keys
+   (`twilio.ts`).
+4. No reply goes back: Twilio's trial WhatsApp number sends only Twilio's own template messages (error 21654, and no
+   TwiML in the answer). `sendTwilioText` is there for an upgraded account.
+

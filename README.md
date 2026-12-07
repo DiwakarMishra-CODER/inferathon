@@ -84,8 +84,9 @@ Each visitor gets their own copy of the shop, so you can't break anyone else's. 
 7. **`/demo`**: the guided story, a **Next day** button that moves your copy's clock forward and runs the agent's
    daily check, and **Reset**.
 
-Real WhatsApp works too, for phones added to our WhatsApp test number (Meta allows five), and is shown in the demo
-video.
+Real WhatsApp works too, through Twilio's WhatsApp trial number, for phones added to our Twilio trial (the
+`/inbox` panel shows the number and the steps), and is shown in the demo video. tmrw reads what arrives; it doesn't
+write back on the trial number, which sends only Twilio's own templates.
 
 ## What tmrw does
 
@@ -98,9 +99,10 @@ Texts, voice notes, bill photos and payment screenshots, in Hindi, Hinglish or E
   every amount and day against the message itself and the shop's own records, and proposes one change to the month,
   with what it does to the short day. Nothing changes until the owner keeps it.
 - **Real WhatsApp** ([`lib/whatsapp`](lib/whatsapp/README.md)). Messages sent to the shop's WhatsApp number go
-  straight to the agent; the phone sees blue ticks once tmrw has the message. Only a phone linked with a code from
-  the owner's own screen is read, every call is checked against Meta's signature, and phone numbers are never stored.
-  (tmrw also builds a short reply for that phone, but WhatsApp delivers replies only for a verified business.)
+  straight to the agent, through Twilio (or Meta's Cloud API). Only a phone linked with a code from the owner's own
+  screen is read, every call is checked against the provider's signature, and phone numbers are never stored. tmrw
+  builds a short reply, read by the guard model first, but neither trial number lets a demo send free text: Meta
+  paused our unverified app on 7 Dec, and Twilio's trial sends only its own templates. So the reading shows on `/inbox`.
 - **Share from WhatsApp** (Android, with tmrw installed): share a message, photo or voice note straight to `/inbox`.
 - **Read a whole chat** (on `/inbox`, [`lib/chatimport`](lib/chatimport/index.ts)). Upload a WhatsApp "Export chat"
   file (Android or iPhone). Code splits it and skips small talk; the agent reads the messages about money, and each
