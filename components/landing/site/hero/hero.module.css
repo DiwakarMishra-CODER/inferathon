@@ -1,0 +1,729 @@
+/*
+ * Hero (Mockup 1). Mobile first; the desktop block (>=1180px) reproduces the mockup in mockup pixels:
+ * geometry calc(var(--u) * N), text calc(var(--ut) * N). The visual is the mockup rectangle of the shop scene
+ * (x 640, y 60, 1032 x 740); inside it --m is one mockup pixel at every size above 720px, so the cards, the arc and
+ * the layers keep the mockup's composition when the scene is scaled down on tablets.
+ */
+
+.hero {
+  position: relative;
+  margin-top: calc(var(--lp-nav-h) * -1);
+  overflow-x: clip;
+}
+
+.frame {
+  padding: calc(var(--lp-nav-h) + 28px) var(--lp-gutter) 40px;
+}
+
+/* --- Copy --------------------------------------------------------------------------------------------------------- */
+.copy {
+  position: relative;
+  z-index: 3;
+}
+
+.hero .badge {
+  font-size: 14px;
+}
+
+.title {
+  margin-top: 20px;
+  color: var(--lp-ink);
+  font-size: clamp(40px, 11.4vw, 56px);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+}
+
+.line {
+  display: block;
+}
+
+.em {
+  padding-right: 0.04em;
+}
+
+.hero .emLine {
+  left: 28.7%;
+  width: 58%;
+  bottom: -0.25em;
+  height: 0.25em;
+}
+
+.lede {
+  max-width: 34em;
+  margin-top: 22px;
+  color: var(--lp-ink-2);
+  font-size: 17px;
+  line-height: 1.5;
+}
+
+.ctas {
+  display: grid;
+  gap: 12px;
+  margin-top: 26px;
+}
+
+.hero .cta {
+  width: 100%;
+  min-height: 52px;
+  font-size: 17px;
+}
+
+.hero .ctaPrimary {
+  color: #fff;
+}
+
+.hero .ctaGhost {
+  background: rgb(255 255 255 / 0.4);
+  border-color: #6f877a;
+}
+
+.hero .ctaGhost:hover {
+  background: #fff;
+  border-color: var(--lp-forest);
+}
+
+/* --- Visual: glow, shop scene, robot, arc and cards ---------------------------------------------------------------- */
+.visual {
+  --m: calc(100cqw / 1032);
+  --mt: max(var(--m), 0.74px);
+  position: relative;
+  margin-top: 36px;
+  container-type: inline-size;
+}
+
+.glow {
+  position: absolute;
+  left: calc(var(--m) * -15);
+  top: calc(var(--m) * 45);
+  width: calc(var(--m) * 730);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, #f3e6da 0%, #f5e9df 78%, rgb(245 233 223 / 0.6) 92%, rgb(245 233 223 / 0) 100%);
+  pointer-events: none;
+}
+
+.art {
+  position: relative;
+  aspect-ratio: 1032 / 740;
+}
+
+.robot {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  transform-origin: 21.8% 80.4%;
+}
+
+.scene {
+  z-index: 2;
+}
+
+@media (max-width: 1179.98px) {
+  .layer {
+    position: absolute;
+    left: calc(var(--ax) * 100% / 1032);
+    top: calc(var(--ay) * 100% / 740);
+    width: calc(var(--aw) * 100% / 1032);
+    max-width: none;
+    height: auto;
+  }
+}
+
+.ticks {
+  position: absolute;
+  z-index: 3;
+  left: calc(295 * 100% / 1032);
+  top: calc(472 * 100% / 740);
+  width: calc(58 * 100% / 1032);
+  aspect-ratio: 1;
+}
+
+.ticksPulse,
+.ticksSvg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.arc {
+  display: none;
+}
+
+.dot {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.sample {
+  position: absolute;
+  z-index: 4;
+  left: 8px;
+  top: 8px;
+}
+
+/* Mobile: the cards are a compact stack under the scene. */
+.cards {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid #e4ded3;
+  border-radius: 16px;
+  background: rgb(255 252 247 / 0.92);
+  box-shadow: var(--lp-shadow-soft);
+  color: var(--lp-ink);
+}
+
+.cardText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cardTitle {
+  color: var(--lp-forest-2);
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.cardBody {
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+.keep {
+  white-space: nowrap;
+}
+
+@media (min-width: 720px) {
+  .keep {
+    display: block;
+  }
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+}
+
+.icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.iconCheck {
+  border-radius: 50%;
+  background: #2b6a2c;
+  color: #fff;
+}
+
+.iconCheck svg {
+  width: 58%;
+  height: 58%;
+  stroke-width: 2.8;
+}
+
+.iconCoins {
+  color: #2f7a36;
+}
+
+.iconCal {
+  color: #f07a12;
+}
+
+.nextItem {
+  display: block;
+}
+
+.next {
+  position: relative;
+  border-color: #f6cf9f;
+  background: linear-gradient(160deg, #fffaf1 0%, #fff3e2 55%, #feecd6 100%);
+  box-shadow:
+    0 0 0 1px rgb(251 138 0 / 0.08),
+    0 12px 28px -14px rgb(251 138 0 / 0.55);
+  text-decoration: none;
+  transition:
+    transform var(--lp-hover) var(--lp-ease),
+    box-shadow var(--lp-hover) ease,
+    border-color var(--lp-hover) ease;
+}
+
+.next .cardTitle {
+  color: var(--lp-maroon);
+}
+
+.next:hover {
+  transform: translateY(-2px);
+  border-color: #f3b56b;
+  box-shadow:
+    0 0 0 1px rgb(251 138 0 / 0.14),
+    0 16px 32px -14px rgb(251 138 0 / 0.7);
+}
+
+.chev {
+  width: 22px;
+  height: 22px;
+  margin-left: auto;
+  flex: none;
+  color: var(--lp-maroon);
+  stroke-width: 2.6;
+  transition: transform var(--lp-hover) var(--lp-ease);
+}
+
+.next:hover .chev {
+  transform: translateX(3px);
+}
+
+.next:focus-visible {
+  outline-offset: 4px;
+  border-radius: 16px;
+}
+
+/* --- Feature strip ------------------------------------------------------------------------------------------------ */
+.strip {
+  position: relative;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 14px;
+  margin-top: 28px;
+  padding: 20px 18px;
+  border-radius: 24px;
+  background: #fefaf6;
+  box-shadow:
+    0 1px 2px rgb(60 40 20 / 0.04),
+    0 14px 36px -18px rgb(80 55 25 / 0.28);
+}
+
+.feature {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.featureIcon {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  color: var(--lp-leaf);
+}
+
+.featureIcon svg {
+  width: 100%;
+  height: 100%;
+  stroke-width: 1.8;
+}
+
+.featureText {
+  color: var(--lp-ink);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.featureText > span {
+  display: block;
+}
+
+/* --- Tablet: copy centred on top, the scene below it at the mockup's composition ---------------------------------- */
+@media (min-width: 720px) {
+  .frame {
+    padding-top: calc(var(--lp-nav-h) + 48px);
+    padding-bottom: 48px;
+  }
+
+  .copy {
+    max-width: 720px;
+    margin-inline: auto;
+    text-align: center;
+  }
+
+  .hero .badge {
+    font-size: 16px;
+  }
+
+  .title {
+    margin-top: 24px;
+    font-size: clamp(56px, 7.4vw, 76px);
+  }
+
+  .lede {
+    margin: 24px auto 0;
+    font-size: 19px;
+  }
+
+  .ctas {
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+    margin-top: 30px;
+  }
+
+  .hero .cta {
+    width: auto;
+    min-height: 56px;
+    padding-inline: 28px;
+    font-size: 18px;
+  }
+
+  .visual {
+    width: min(100%, 960px);
+    margin: 28px auto 0;
+    aspect-ratio: 1032 / 740;
+  }
+
+  .art {
+    position: absolute;
+    inset: 0;
+  }
+
+  .arc {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .sample {
+    left: calc(var(--m) * 279);
+    top: calc(var(--m) * 60);
+    font-size: max(calc(var(--mt) * 14), 12px);
+  }
+
+  .cards {
+    display: block;
+    margin: 0;
+  }
+
+  .card {
+    position: absolute;
+    z-index: 4;
+    min-height: calc(var(--m) * 88);
+    padding: calc(var(--m) * 14) calc(var(--m) * 24) calc(var(--m) * 14) calc(var(--m) * 31);
+    border-radius: calc(var(--m) * 20);
+    gap: calc(var(--m) * 21);
+    background: rgb(250 247 241 / 0.94);
+    box-shadow:
+      0 1px 2px rgb(60 40 20 / 0.05),
+      0 10px 26px -14px rgb(80 55 25 / 0.26);
+  }
+
+  /* Mockup widths, growing (never wrapping) when the text unit is larger than the geometry unit. */
+  .promise {
+    left: calc(var(--m) * 279);
+    top: calc(var(--m) * 94);
+    width: max-content;
+    min-width: calc(var(--m) * 340);
+  }
+
+  .payment {
+    left: calc(var(--m) * 193);
+    top: calc(var(--m) * 211);
+    width: max-content;
+    min-width: calc(var(--m) * 319);
+    padding-left: calc(var(--m) * 30);
+    gap: calc(var(--m) * 26);
+  }
+
+  .next {
+    left: calc(var(--m) * 143);
+    top: calc(var(--m) * 326);
+    width: max-content;
+    min-width: calc(var(--m) * 402);
+    min-height: calc(var(--m) * 113);
+    padding-left: calc(var(--m) * 35);
+    padding-right: calc(var(--m) * 26);
+    gap: calc(var(--m) * 24);
+    border-radius: calc(var(--m) * 22);
+    background: linear-gradient(160deg, #fffaf2 0%, #fff4e4 55%, #fdedd8 100%);
+  }
+
+  .next:focus-visible {
+    border-radius: calc(var(--m) * 22);
+  }
+
+  .cardText {
+    gap: calc(var(--m) * 5);
+    white-space: nowrap;
+  }
+
+  .cardTitle {
+    font-size: max(calc(var(--mt) * 22), 14px);
+    letter-spacing: -0.012em;
+  }
+
+  .cardBody {
+    font-size: max(calc(var(--mt) * 17.4), 12px);
+    letter-spacing: -0.01em;
+  }
+
+  .next .cardTitle {
+    font-size: max(calc(var(--mt) * 24), 15px);
+  }
+
+  .next .cardBody {
+    font-size: max(calc(var(--mt) * 20), 13px);
+    line-height: 1.3;
+  }
+
+  .icon {
+    width: calc(var(--m) * 39);
+    height: calc(var(--m) * 39);
+  }
+
+  .iconCoins {
+    width: calc(var(--m) * 37);
+    height: calc(var(--m) * 37);
+  }
+
+  .iconCal {
+    width: calc(var(--m) * 48);
+    height: calc(var(--m) * 48);
+  }
+
+  .chev {
+    width: calc(var(--m) * 28);
+    height: calc(var(--m) * 28);
+  }
+
+  .strip {
+    margin-top: 32px;
+    padding: 22px 26px;
+    border-radius: 28px;
+  }
+
+  .feature {
+    flex-direction: row;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .featureIcon {
+    flex: none;
+    width: 34px;
+    height: 34px;
+  }
+
+  .featureText {
+    font-size: 16px;
+  }
+}
+
+@media (min-width: 900px) {
+  .strip {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0;
+    padding: 22px 8px;
+  }
+
+  .feature {
+    justify-content: center;
+    padding-inline: 12px;
+  }
+
+  .feature + .feature::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 50%;
+    height: 44px;
+    translate: 0 -50%;
+    border-left: 1px solid #d8d5cd;
+  }
+}
+
+/* --- Desktop: the mockup ------------------------------------------------------------------------------------------ */
+@media (min-width: 1180px) {
+  .frame {
+    padding: calc(var(--u) * 180) 0 calc(var(--u) * 46);
+  }
+
+  .copy {
+    max-width: none;
+    margin: 0 0 0 calc(var(--u) * 95);
+    text-align: left;
+  }
+
+  .hero .badge {
+    margin-left: calc(var(--u) * -7);
+    font-size: calc(var(--ut) * 23);
+  }
+
+  .title {
+    margin-top: calc(var(--u) * 37);
+    font-size: calc(var(--ut) * 82);
+    line-height: calc(var(--ut) * 89);
+    letter-spacing: -0.012em;
+  }
+
+  .em {
+    font-size: 1.06em;
+    letter-spacing: 0.004em;
+  }
+
+  .pl {
+    display: block;
+  }
+
+  .lede {
+    max-width: none;
+    margin: calc(var(--u) * 52) 0 0;
+    font-size: calc(var(--ut) * 22.9);
+    font-weight: 500;
+    line-height: calc(var(--ut) * 31);
+    letter-spacing: -0.003em;
+  }
+
+  .ctas {
+    justify-content: flex-start;
+    gap: calc(var(--u) * 36);
+    margin-top: calc(var(--u) * 47);
+  }
+
+  .hero .cta {
+    min-height: calc(var(--u) * 63);
+    padding-inline: calc(var(--u) * 37);
+    font-size: calc(var(--ut) * 22);
+    border-radius: calc(var(--u) * 12);
+  }
+
+  .hero .ctaGhost {
+    padding-inline: calc(var(--u) * 30) calc(var(--u) * 28);
+  }
+
+  .visual {
+    --m: var(--u);
+    --mt: var(--ut);
+    position: absolute;
+    left: calc(var(--u) * 640);
+    top: calc(var(--u) * 60);
+    width: calc(var(--u) * 1032);
+    height: calc(var(--u) * 740);
+    margin: 0;
+    aspect-ratio: auto;
+  }
+
+  .ticks {
+    left: calc(var(--u) * 295);
+    top: calc(var(--u) * 472);
+    width: calc(var(--u) * 58);
+  }
+
+  .strip {
+    margin: calc(var(--u) * 89) 0 0 calc(var(--u) * 88);
+    width: calc(var(--u) * 1496);
+    min-height: calc(var(--u) * 105);
+    padding: calc(var(--u) * 20) 0;
+    border-radius: calc(var(--u) * 50);
+    align-items: center;
+  }
+
+  .feature {
+    gap: calc(var(--u) * 18);
+    padding-inline: calc(var(--u) * 12);
+  }
+
+  .feature + .feature::before {
+    height: calc(var(--u) * 46);
+    border-left-color: #cfccc4;
+  }
+
+  .featureIcon {
+    width: calc(var(--u) * 58);
+    height: calc(var(--u) * 58);
+  }
+
+  .featureIcon svg {
+    stroke-width: 1.45;
+  }
+
+  .featureText {
+    font-size: calc(var(--ut) * 20.6);
+    line-height: calc(var(--ut) * 26);
+    letter-spacing: -0.008em;
+  }
+}
+
+/* --- Character life: the robot blinks and waves, the ticks breathe (never the whole scene) ------------------------ */
+@media (prefers-reduced-motion: no-preference) {
+  .eyes {
+    animation: heroBlink 5s linear 2.6s infinite;
+  }
+
+  .arm {
+    animation: heroWave 8s ease-in-out 2.2s infinite;
+  }
+
+  .ticksPulse {
+    animation: heroPulse 3.4s ease-in-out 2.4s infinite;
+  }
+}
+
+@keyframes heroBlink {
+  0%,
+  96%,
+  100% {
+    transform: scaleY(1);
+  }
+  97.4% {
+    transform: scaleY(0.1);
+  }
+}
+
+@keyframes heroWave {
+  0%,
+  24%,
+  100% {
+    transform: rotate(0deg);
+  }
+  5% {
+    transform: rotate(-9deg);
+  }
+  10% {
+    transform: rotate(3deg);
+  }
+  15% {
+    transform: rotate(-9deg);
+  }
+  20% {
+    transform: rotate(2deg);
+  }
+}
+
+@keyframes heroPulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.8;
+    transform: scale(1.05);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .next,
+  .chev {
+    transition: none;
+  }
+}

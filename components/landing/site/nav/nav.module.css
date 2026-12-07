@@ -1,0 +1,257 @@
+/* The sticky top bar (Mockup 1, y 0-92). Desktop geometry in mockup pixels: calc(var(--u) * N). */
+
+.nav {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  height: var(--lp-nav-h);
+  background: rgb(251 245 239 / 0);
+  box-shadow: 0 1px 0 rgb(18 20 18 / 0);
+  transition:
+    background-color 240ms ease,
+    box-shadow 240ms ease;
+}
+
+.nav[data-scrolled] {
+  background: rgb(251 245 239 / 0.92);
+  box-shadow: 0 1px 0 rgb(18 20 18 / 0.08);
+}
+
+.inner {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(100%, 1672px);
+  height: 100%;
+  margin-inline: auto;
+  padding-inline: var(--lp-gutter);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-right: auto;
+  color: var(--lp-forest);
+  text-decoration: none;
+  border-radius: 8px;
+}
+
+.logo {
+  font-size: 34px;
+}
+
+.links {
+  display: none;
+}
+
+.links ul {
+  display: flex;
+  align-items: center;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--lp-ink);
+  font-weight: 500;
+  text-decoration: none;
+  letter-spacing: -0.01em;
+  transition: color var(--lp-hover) ease;
+}
+
+.link:hover {
+  color: var(--lp-forest-2);
+  text-decoration: underline;
+  text-decoration-color: var(--lp-orange);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.nav .btn {
+  min-height: 44px;
+  padding-inline: 14px;
+  font-size: 15px;
+}
+
+.nav .try {
+  color: #fff;
+}
+
+.nav .watch {
+  display: none;
+  background: rgb(255 255 255 / 0.7);
+  border-color: #7d9386;
+}
+
+.nav .watch:hover {
+  background: #fff;
+  border-color: var(--lp-forest);
+}
+
+.menuBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1.5px solid #7d9386;
+  border-radius: 12px;
+  background: rgb(255 255 255 / 0.7);
+  color: var(--lp-forest);
+  cursor: pointer;
+  transition:
+    background-color var(--lp-hover) ease,
+    border-color var(--lp-hover) ease;
+}
+
+.menuBtn:hover {
+  background: #fff;
+  border-color: var(--lp-forest);
+}
+
+.menuIcon {
+  width: 22px;
+  height: 22px;
+}
+
+/* The mobile menu: a cream sheet under the bar. */
+.panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  padding: 8px var(--lp-gutter) 20px;
+  background: var(--lp-bg);
+  box-shadow:
+    0 1px 0 rgb(18 20 18 / 0.08),
+    0 18px 30px -20px rgb(60 40 20 / 0.35);
+}
+
+.panelList {
+  display: grid;
+  width: min(100%, 560px);
+  margin-inline: auto;
+}
+
+.panelList li + li {
+  border-top: 1px solid var(--lp-card-line);
+}
+
+.panelLink {
+  display: flex;
+  align-items: center;
+  min-height: 52px;
+  color: var(--lp-ink);
+  font-size: 18px;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.panelLink:hover {
+  color: var(--lp-forest-2);
+}
+
+@media (min-width: 720px) {
+  .nav .watch {
+    display: inline-flex;
+  }
+
+  .logo {
+    font-size: 40px;
+  }
+
+  .actions {
+    gap: 12px;
+  }
+
+  .nav .btn {
+    padding-inline: 18px;
+    font-size: 16px;
+  }
+}
+
+/* Desktop: the mockup's bar, mockup pixel for pixel at 1672px. */
+@media (min-width: 1180px) {
+  .inner {
+    display: block;
+    padding: 0;
+  }
+
+  .brand {
+    position: absolute;
+    left: calc(var(--u) * 84);
+    top: 50%;
+    translate: 0 -50%;
+    margin: 0;
+  }
+
+  .logo {
+    font-size: calc(var(--ut) * 53);
+  }
+
+  .logo svg {
+    translate: calc(var(--u) * 4) calc(var(--u) * 6);
+  }
+
+  .links {
+    display: block;
+    position: absolute;
+    left: calc(var(--u) * 413);
+    top: 50%;
+    translate: 0 -50%;
+  }
+
+  .links ul {
+    gap: calc(var(--u) * 56);
+  }
+
+  .link {
+    font-size: calc(var(--ut) * 19.4);
+    letter-spacing: -0.024em;
+  }
+
+  .actions {
+    position: absolute;
+    right: calc(var(--u) * 79);
+    top: 50%;
+    translate: 0 -50%;
+    gap: calc(var(--u) * 29);
+  }
+
+  .nav .btn {
+    min-height: calc(var(--u) * 54);
+    font-size: calc(var(--ut) * 19);
+    border-radius: calc(var(--u) * 12);
+  }
+
+  .nav .watch {
+    padding-inline: calc(var(--u) * 26) calc(var(--u) * 22);
+  }
+
+  .nav .try {
+    padding-inline: calc(var(--u) * 26);
+  }
+
+  .menuBtn,
+  .panel {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav,
+  .link,
+  .menuBtn {
+    transition: none;
+  }
+}

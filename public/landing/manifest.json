@@ -1,0 +1,270 @@
+{
+  "about": "Illustration layers cut from Mockups/<mockup>.png (1672x941). Each canvas is the rectangle x,y,w,h in mockup pixels, 1x resolution, WebP quality 90. Layers of one character share the base canvas: stack arm and eyes above the base. pivot is a transform origin in canvas pixels. meanAbsDiff = mean absolute difference (0-255) between the stacked layers over the local background and the mockup crop, inside the subject. Layers are in page order.",
+  "assets": {
+    "heroScene": {
+      "src": "/landing/illustrations/hero-scene.webp",
+      "mockup": 1,
+      "x": 640,
+      "y": 60,
+      "w": 1032,
+      "h": 881,
+      "bytes": 50036,
+      "meanAbsDiff": 1.57,
+      "notes": "Storefront (awning, frame, Chashni Sweets sign, display case), shopkeeper with hand on chin, laptop, desk (opaque, so the robot layer can sit behind it), steel tin and the blurred plant at the right edge. Rect extended down to y 941 so the plant is not cut off; below the desk only the plant is present (x >= 1578). Excluded: the three cards, the orange arc with dots, the robot, the orange ticks, the feature strip and the pale circle. Robot area above the desk is transparent."
+    },
+    "heroRobot": {
+      "src": "/landing/characters/robot-hero.webp",
+      "mockup": 1,
+      "x": 740,
+      "y": 540,
+      "w": 250,
+      "h": 230,
+      "bytes": 7638,
+      "meanAbsDiff": 1.66,
+      "layerGroup": "heroRobot",
+      "notes": "Waving robot. Waving arm removed (only background was behind it, so nothing to rebuild: the shoulder band edge is the original outline). Eye arcs painted out with a smooth visor fill; mouth kept. The bottom rows (hidden behind the opaque hero desk) are extended down from 2px above the desk top."
+    },
+    "heroRobotArm": {
+      "src": "/landing/characters/robot-hero-arm.webp",
+      "mockup": 1,
+      "x": 740,
+      "y": 540,
+      "w": 250,
+      "h": 230,
+      "pivot": {
+        "x": 168,
+        "y": 150
+      },
+      "bytes": 1844,
+      "meanAbsDiff": 1.66,
+      "layerGroup": "heroRobot",
+      "notes": "Only the raised waving arm and hand. Root edge meets the green shoulder band of the base exactly. Pivot = shoulder joint."
+    },
+    "heroRobotEyes": {
+      "src": "/landing/characters/robot-hero-eyes.webp",
+      "mockup": 1,
+      "x": 740,
+      "y": 540,
+      "w": 250,
+      "h": 230,
+      "pivot": {
+        "x": 118,
+        "y": 70
+      },
+      "bytes": 1228,
+      "meanAbsDiff": 1.66,
+      "layerGroup": "heroRobot",
+      "notes": "Only the two cream eye arcs (with their soft dark halo, feathered onto the visor). Pivot = visor centre; scaleY for a blink."
+    },
+    "worried": {
+      "src": "/landing/characters/shopkeeper-worried.webp",
+      "mockup": 2,
+      "x": 630,
+      "y": 350,
+      "w": 880,
+      "h": 455,
+      "bytes": 26754,
+      "meanAbsDiff": 1.6,
+      "layerGroup": "worried",
+      "notes": "Worried shopkeeper (hand on cheek), green chair, laptop, steel tin, wooden desk. White sticker rim around the outline removed. Excluded: bill, calendar, sticky note, chat/voice bubbles, thought bubble, dashed lines, orange ticks, beige blob and the bottom wave. His two eyes are painted over with skin tone (eyebrows stay in the base)."
+    },
+    "worriedEyes": {
+      "src": "/landing/characters/shopkeeper-worried-eyes.webp",
+      "mockup": 2,
+      "x": 630,
+      "y": 350,
+      "w": 880,
+      "h": 455,
+      "pivot": {
+        "x": 439,
+        "y": 110
+      },
+      "bytes": 1154,
+      "meanAbsDiff": 1.6,
+      "layerGroup": "worried",
+      "notes": "Only his two dark eyes (eyebrows stay on the base). Eye centres in canvas px: left (419,118), right (459,101); the eye line tilts -23 deg. Pivot = midpoint. For a blink without drift use transform: rotate(-23deg) scaleY(0.15) rotate(23deg) with transform-origin at the pivot (plain scaleY also works, eyes drift about 2px at 0.75)."
+    },
+    "thought": {
+      "src": "/landing/illustrations/thought-scribble.webp",
+      "mockup": 2,
+      "x": 1062,
+      "y": 270,
+      "w": 128,
+      "h": 130,
+      "bytes": 4506,
+      "meanAbsDiff": 2.89,
+      "notes": "Thought bubble outline with the brown scribble and its two small trailing circles. The bubble and circle interiors are opaque (their own off-white fill, as in the mockup); the white rim outside the outline is removed."
+    },
+    "leafRight": {
+      "src": "/landing/illustrations/leaves-right.webp",
+      "mockup": 2,
+      "x": 1515,
+      "y": 660,
+      "w": 157,
+      "h": 281,
+      "bytes": 7050,
+      "meanAbsDiff": 0.85,
+      "notes": "Soft out-of-focus green leaves at the bottom-right corner, matted against the cream page and the sage wave (both transparent now)."
+    },
+    "phoneShop": {
+      "src": "/landing/characters/shopkeeper-phone.webp",
+      "mockup": 3,
+      "x": 0,
+      "y": 185,
+      "w": 335,
+      "h": 575,
+      "bytes": 24016,
+      "meanAbsDiff": 1.83,
+      "notes": "Shop edge (roof, awning strip, shelves with sweets, post) and the smiling shopkeeper holding a phone, plus the soft counter edge. Rect extended 15px down (h 575) so the faded counter bottom is not clipped. Excluded: orange ticks, the three input cards and their shadows, the leaves above the roof. The counter fades softly into the page as in the mockup."
+    },
+    "workRobot": {
+      "src": "/landing/characters/robot-work.webp",
+      "mockup": 3,
+      "x": 595,
+      "y": 480,
+      "w": 535,
+      "h": 262,
+      "bytes": 16234,
+      "meanAbsDiff": 1.79,
+      "layerGroup": "workRobot",
+      "notes": "Robot (t chest logo) at its laptop, the two green bushes and the round wooden table top. Pointing arm removed: the space behind it was background (the head outline and torso shoulder are original pixels). Eye arcs painted out with a smooth visor fill; mouth kept. Excluded: the Superlinked panel (its border runs behind the head, the head edge is the robot outline), orange ticks, connecting lines and the right-hand bracket."
+    },
+    "workRobotArm": {
+      "src": "/landing/characters/robot-work-arm.webp",
+      "mockup": 3,
+      "x": 595,
+      "y": 480,
+      "w": 535,
+      "h": 262,
+      "pivot": {
+        "x": 253,
+        "y": 138
+      },
+      "bytes": 2728,
+      "meanAbsDiff": 1.79,
+      "layerGroup": "workRobot",
+      "notes": "Only the raised pointing arm and hand (including the thin line from the hand down to the laptop lid). Pivot = shoulder joint where the arm leaves the torso."
+    },
+    "workRobotEyes": {
+      "src": "/landing/characters/robot-work-eyes.webp",
+      "mockup": 3,
+      "x": 595,
+      "y": 480,
+      "w": 535,
+      "h": 262,
+      "pivot": {
+        "x": 213,
+        "y": 71
+      },
+      "bytes": 1472,
+      "meanAbsDiff": 1.79,
+      "layerGroup": "workRobot",
+      "notes": "Only the two eye arcs with their soft dark halo. Pivot = visor centre; scaleY for a blink."
+    },
+    "leafTopLeft": {
+      "src": "/landing/illustrations/leaves-top-left.webp",
+      "mockup": 3,
+      "x": 0,
+      "y": 0,
+      "w": 175,
+      "h": 195,
+      "bytes": 6716,
+      "meanAbsDiff": 1.18,
+      "notes": "Green leaves in the top-left corner, matted against the cream page. The shop roof below them is excluded."
+    },
+    "counter": {
+      "src": "/landing/illustrations/shop-counter.webp",
+      "mockup": 4,
+      "x": 548,
+      "y": 282,
+      "w": 562,
+      "h": 512,
+      "bytes": 46838,
+      "meanAbsDiff": 2.18,
+      "notes": "Shop counter scene: awning and roof bar, shelf unit with jars, hanging Chashni Sweets chalkboard sign, smiling shopkeeper with a phone, open ledger, pen, laddoo box with laddoos, plant, and the counter top. The faint cream wall behind the sign is dropped to transparent (it is nearly the page colour), so the sign hangs free. Excluded: the four feature cards, the orange tick strokes, the bottom strip. Limitation: the right-hand card hides the right edge of the plant and the laddoos in the mockup, so the scene is cut on a vertical line at x 1046 (canvas x 498) above y 722; the right card (x >= 1047) is meant to sit over that edge. The counter ends at its natural bottom edge (y 786). The peach cabinet block at the far left of the counter (x 581-636, y 731-760) is kept as a plain rectangle."
+    },
+    "leafLeft": {
+      "src": "/landing/illustrations/leaves-left.webp",
+      "mockup": 4,
+      "x": 0,
+      "y": 730,
+      "w": 135,
+      "h": 211,
+      "bytes": 6828,
+      "meanAbsDiff": 1.37,
+      "notes": "Green leaves at the bottom-left corner, matted against the cream page. The dark green band at the very bottom (y >= ~922) is excluded, so the leaves stop at its wavy top edge."
+    },
+    "proudShop": {
+      "src": "/landing/characters/shopkeeper-proud.webp",
+      "mockup": 7,
+      "x": 0,
+      "y": 150,
+      "w": 450,
+      "h": 598,
+      "bytes": 33114,
+      "meanAbsDiff": 2.93,
+      "layerGroup": "proudShop",
+      "notes": "Shopkeeper with crossed arms, smiling, next to the shelf unit at the far left (wooden roof beam, green and cream awning, post, shelves with jars of laddoos, a tray). Cut on the dark green #023222 background. Eyes painted over with skin tone so the eyes layer can blink. The canvas ends at y 748, the top edge of the light wooden counter bar, which is left to CSS; the arms are cut flat there (the lowest 1-3px of the arm outline overlap the bar in the mockup). The left edge is cut at x 0 (the shelf continues off-canvas in the mockup). Excluded: the orange tick strokes. A 1-2px pale rim in the source art along the awning edge was removed."
+    },
+    "proudShopEyes": {
+      "src": "/landing/characters/shopkeeper-proud-eyes.webp",
+      "mockup": 7,
+      "x": 0,
+      "y": 150,
+      "w": 450,
+      "h": 598,
+      "pivot": {
+        "x": 287,
+        "y": 329
+      },
+      "bytes": 966,
+      "meanAbsDiff": 2.93,
+      "layerGroup": "proudShop",
+      "notes": "Only the two eyes (dark ovals with the small highlight) and their soft edge. Pivot = midpoint between the eyes; scaleY for a blink."
+    },
+    "thumbsRobot": {
+      "src": "/landing/characters/robot-thumbs.webp",
+      "mockup": 7,
+      "x": 1205,
+      "y": 450,
+      "w": 400,
+      "h": 301,
+      "bytes": 16106,
+      "meanAbsDiff": 2.02,
+      "layerGroup": "thumbsRobot",
+      "notes": "Robot (t logo on the chest) with its grey laptop, cut on the dark green background. The raised thumbs-up arm is removed: behind it there was only background, plus the top of the left shoulder pad, which the arm layer carries partly (see arm). Eye arcs painted out with a smooth visor fill; the smile is kept. The canvas ends at y 750, the top of the wooden counter bar (left to CSS); the bar highlight, the bar shadow and the dark green glow at the very bottom were removed, so the bottom row is the robot and laptop outline. Kept: the small orange tick beside the t (part of the chest logo). Excluded: the three orange tick strokes above the thumb and the \"es.\" text from the neighbouring column."
+    },
+    "thumbsRobotArm": {
+      "src": "/landing/characters/robot-thumbs-arm.webp",
+      "mockup": 7,
+      "x": 1205,
+      "y": 450,
+      "w": 400,
+      "h": 301,
+      "pivot": {
+        "x": 203,
+        "y": 196
+      },
+      "bytes": 4258,
+      "meanAbsDiff": 2.02,
+      "layerGroup": "thumbsRobot",
+      "notes": "Only the raised thumbs-up arm: green glove, thumb and the forearm down to the shoulder. It stops at the shoulder pad (the arm layer includes the upper end of the pad, 4px wide) and the part behind the laptop is not included, so draw it above the base. Pivot = the shoulder joint where the forearm meets the torso. A 1px pale rim in the source art on the glove edge is left in."
+    },
+    "thumbsRobotEyes": {
+      "src": "/landing/characters/robot-thumbs-eyes.webp",
+      "mockup": 7,
+      "x": 1205,
+      "y": 450,
+      "w": 400,
+      "h": 301,
+      "pivot": {
+        "x": 250,
+        "y": 97
+      },
+      "bytes": 1722,
+      "meanAbsDiff": 2.02,
+      "layerGroup": "thumbsRobot",
+      "notes": "Only the two closed-eye arcs with their soft dark halo. Pivot = midpoint of the eyes; scaleY for a blink."
+    }
+  }
+}

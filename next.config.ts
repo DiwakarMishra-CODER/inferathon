@@ -5,6 +5,9 @@ const nextConfig: NextConfig = {
   turbopack: {
     rules: {
       "*.css": {
+        // CSS Modules (the landing page) must stay modules: the Tailwind loader would re-type them as global CSS and
+        // every class name would come out undefined.
+        condition: { not: { path: "*.module.css" } },
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",
       },
