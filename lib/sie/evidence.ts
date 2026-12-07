@@ -42,6 +42,7 @@ function rowToEmbedding(row: {
   text: string;
   embedding: number[];
   model: string;
+  occurredAt?: Date | string | null;
   createdAt: Date | string;
 }): MessageEmbedding {
   return {
@@ -55,8 +56,21 @@ function rowToEmbedding(row: {
     text: row.text,
     embedding: Array.isArray(row.embedding) ? row.embedding.map(Number) : [],
     model: row.model,
+    occurredAt:
+      row.occurredAt instanceof Date
+        ? row.occurredAt.toISOString()
+        : row.occurredAt
+          ? String(row.occurredAt)
+          : null,
     createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt),
   };
+}
+
+/** Normalize an occurredAt input (Date | ISO string | null) to an ISO string or null. Invalid input becomes null. */
+function toOccurredIso(value: Date | string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  const d = value instanceof Date ? value : new Date(value);
+  return Number.isFinite(d.getTime()) ? d.toISOString() : null;
 }
 
 function matchesScope(e: MessageEmbedding, storeId: string, demoRunId?: string | null, counterpartyId?: string | null): boolean {
@@ -125,31 +139,91 @@ export interface IndexMessageResult {
   reused: boolean;
 }
 
+/** Extra indexing facts for owner-facing message search: when the message itself was sent, and where it came from. */
+export interface IndexMessageOpts {
+  /** When the message itself was sent (as opposed to now, when it is indexed). */
+  occurredAt?: Date | string | null;
+  /** The source record's id (for example an ImportedMessage or Order id). Defaults to the embedding id. */
+  sourceId?: string;
+  /** What kind of source this is (for example "message" or a chat-import kind). Defaults to "message". */
+  sourceKind?: string;
+}
+
+type IndexMessageSie = {
+  embed: (model: string, texts: string[], isQuery?: boolean) => Promise<{ vectors: number[][]; info: unknown }>;
+};
+
+function isSieClient(value: IndexMessageSie | IndexMessageOpts | null | undefined): value is IndexMessageSie {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    typeof (value as { embed?: unknown }).embed === "function"
+  );
+}
+
 /**
  * Persistently index one message for a counterparty. Store-scoped, demo-run isolated and counterparty-scoped.
  * Idempotent: a message with the same store/demoRun/counterparty/text/model is reused, never re-embedded.
  * Returns the stored embedding record (or null when no vector could be produced).
+ *
+ * The optional fifth argument is the SIE client (tests pass a stand-in; existing callers pass nothing), and
+ * `opts` may be passed either as that fifth argument or as the sixth, after the client:
+ * `indexMessage(storeId, demoRunId, counterpartyId, text)` (existing callers, unchanged),
+ * `indexMessage(..., text, sie, { occurredAt, sourceId, sourceKind })`, or
+ * `indexMessage(..., text, { occurredAt, sourceId, sourceKind })` with the live SIE client.
+ *
+ * Reuse is keyed on the text: re-indexing the same text keeps the first stored record, including its
+ * occurredAt. The one exception: when no occurredAt is stored yet and `opts.occurredAt` is provided, the
+ * stored row's occurredAt is backfilled (updated in the database when one is configured).
  */
 export async function indexMessage(
   storeId: StoreId,
   demoRunId: string | null,
   counterpartyId: string | null,
   text: string,
-  sie?: { embed: (model: string, texts: string[], isQuery?: boolean) => Promise<{ vectors: number[][]; info: unknown }> },
+  sieOrOpts?: IndexMessageSie | IndexMessageOpts | null,
+  opts?: IndexMessageOpts,
 ): Promise<MessageEmbedding | null> {
   const model = EMBEDDING_MODEL;
   const trimmed = (text ?? "").trim();
   if (!trimmed) return null;
 
+  const suppliedSie: IndexMessageSie | null = isSieClient(sieOrOpts) ? sieOrOpts : null;
+  const effectiveOpts: IndexMessageOpts = {
+    ...(isSieClient(sieOrOpts) || sieOrOpts === null || sieOrOpts === undefined ? {} : sieOrOpts),
+    ...(opts ?? {}),
+  };
+  const occurredAtIso = toOccurredIso(effectiveOpts.occurredAt ?? null);
+
   // Reuse an existing embedding for the same scope + text + model (no regeneration).
   const existing = (await listStored(storeId, demoRunId, counterpartyId)).find(
     (e) => e.text === trimmed && e.model === model,
   );
-  if (existing) return existing;
+  if (existing) {
+    // Backfill occurredAt only when the stored row has none yet; never overwrite the first message's time.
+    if (occurredAtIso && !existing.occurredAt) {
+      const updated: MessageEmbedding = { ...existing, occurredAt: occurredAtIso };
+      if (!isDatabaseConfigured()) {
+        MEMORY.set(updated.id, updated);
+        return updated;
+      }
+      try {
+        await getDb().messageEmbedding.update({
+          where: { id: existing.id },
+          data: { occurredAt: new Date(occurredAtIso) },
+        });
+        MEMORY.set(updated.id, updated);
+        return updated;
+      } catch {
+        return existing;
+      }
+    }
+    return existing;
+  }
 
   // Embed via SIE (or a supplied stand-in for tests).
   let vector: number[] = [];
-  const client = sie ?? (isSieConfigured() ? liveSie() : null);
+  const client = suppliedSie ?? (isSieConfigured() ? liveSie() : null);
   if (client) {
     try {
       const { vectors } = await client.embed(model, [trimmed], false);
@@ -165,13 +239,14 @@ export async function indexMessage(
     id,
     storeId,
     demoRunId,
-    sourceKind: "message",
-    sourceId: id,
+    sourceKind: effectiveOpts.sourceKind?.trim() ? effectiveOpts.sourceKind : "message",
+    sourceId: effectiveOpts.sourceId?.trim() ? effectiveOpts.sourceId : id,
     counterpartyId,
     counterpartyKind: null,
     text: trimmed,
     embedding: vector,
     model,
+    occurredAt: occurredAtIso,
     createdAt: new Date().toISOString(),
   };
 
@@ -194,6 +269,7 @@ export async function indexMessage(
         text: record.text,
         embedding: record.embedding,
         model: record.model,
+        occurredAt: record.occurredAt ? new Date(record.occurredAt) : null,
       },
     });
     const saved = rowToEmbedding(row as never);
@@ -213,6 +289,8 @@ export interface EvidenceHit {
   model: string;
   counterpartyId: string | null;
   demoRunId: string | null;
+  /** When the message itself was sent (ISO string), or null when it was never recorded. */
+  occurredAt: string | null;
 }
 
 /**
@@ -276,6 +354,7 @@ export async function searchEvidence(
       model: x.e.model,
       counterpartyId: x.e.counterpartyId,
       demoRunId: x.e.demoRunId,
+      occurredAt: x.e.occurredAt ?? null,
     }))
     .sort((a, b) => b.score - a.score)
     .slice(0, limit);

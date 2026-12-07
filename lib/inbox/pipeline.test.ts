@@ -3,6 +3,7 @@ import type { InboxKind } from "@/types";
 import { buildDemoSeed } from "@/lib/demo";
 import { SieStopped, SieUnsure, type SieApi, type SieCallInfo } from "@/lib/sie";
 import { demoInboxContext } from "./context";
+import { normalizeUtr } from "./documents";
 import { readMessage } from "./pipeline";
 import { KINDS } from "./rules";
 import { OCR_DAIRY_PARCHI, OCR_GHEE_BILL, OCR_UPI_FAKE, OCR_UPI_GENUINE } from "./recorded-ocr";
@@ -128,6 +129,23 @@ describe("the hero: the dairy's bill went up", () => {
     expect(r.questions).toEqual(['I heard "बासत हजार". Is it ₹62,000?']);
     expect(r.trace[0]).toMatchObject({ step: "read", model: "openai/whisper-large-v3-turbo", title: "Listened to the voice note" });
   });
+
+  it("'do din aur' extends the milk payment's own due date by two days (B14)", async () => {
+    const { sie } = stand({
+      english: "Lakshmi ji, the milk bill has reached Rs 62,000, please give it two more days. - Doodhwala Dairy", // STAND-IN
+      kinds: spread(["supplier_bill", 0.8], ["customer_order", 0.1]),
+      fields: { amount: "Rs 62,000", when: "do din aur", what: "milk bill" },
+    });
+    const r = await readMessage({ sender: "Doodhwala Dairy", text: "Lakshmi ji doodh ka bill 62k ho gaya hai, do din aur de do" }, sie, ctx);
+    expect(r).toMatchObject({
+      status: "CHECKS_PASSED",
+      kind: "supplier_bill",
+      amountCents: 62_000_00,
+      date: "2026-12-12",
+      questions: [],
+      proposal: { kind: "UPDATE_PAYMENT", title: "Doodhwala Dairy: ₹62,000 on Sat 12 Dec", amountCents: 62_000_00, date: "2026-12-12", fromAmountCents: 60_000_00, fromDate: "2026-12-10" },
+    });
+  });
 });
 
 describe("customers", () => {
@@ -203,6 +221,33 @@ describe("customers", () => {
       orderId: "order-partial",
     });
     expect(r.proposal?.detail).toContain('The message gives the reason as “damage deducted”.');
+  });
+
+  it("the same UTR with different spacing or case is still the payment already recorded (B14)", async () => {
+    expect(normalizeUtr(" ab-cd 1234 ")).toBe("ABCD1234");
+    const seed = buildDemoSeed("st_preview", ctx.today, "run_preview");
+    const paid = seed.orders.find((o) => o.status === "PAID" && o.utr)!;
+    const customer = seed.customers.find((c) => c.id === paid.customerId)!;
+    const spaced = paid.utr!.replace(/(\d{4})(\d{4})(\d{4})/, "$1-$2 $3");
+    expect(await ctx.findPaidByUtr(spaced)).toMatchObject({ orderId: paid.id });
+    expect(await ctx.findPaidByUtr(paid.utr!.toLowerCase())).toMatchObject({ orderId: paid.id });
+    const rupees = paid.totalCents / 100;
+    const { sie } = stand({ kinds: spread(["payment_made", 0.84], ["supplier_bill", 0.05]), fields: { amount: `Rs ${rupees}`, reference: spaced } }); // STAND-IN
+    const r = await readMessage({ sender: customer.name, text: `Paid Rs ${rupees} by UPI, UTR ${spaced}.` }, sie, ctx);
+    expect(r).toMatchObject({ status: "MATCHES_EXISTING", proposal: { kind: "NOTE", title: `Paid: order #${paid.number}, ₹${rupees.toLocaleString("en-IN")}` } });
+  });
+
+  it("an amount that differs from what the UTR paid is a question, and no second payment is proposed (B14)", async () => {
+    const seed = buildDemoSeed("st_preview", ctx.today, "run_preview");
+    const paidOrder = seed.orders.find((o) => o.status === "PAID" && o.utr)!;
+    const customer = seed.customers.find((c) => c.id === paidOrder.customerId)!;
+    const recorded = paidOrder.totalCents / 100;
+    const said = recorded - 100;
+    const { sie } = stand({ kinds: spread(["payment_made", 0.84], ["supplier_bill", 0.05]), fields: { amount: `Rs ${said}`, reference: paidOrder.utr! } }); // STAND-IN
+    const r = await readMessage({ sender: customer.name, text: `Paid Rs ${said} by UPI, UTR ${paidOrder.utr}.` }, sie, ctx);
+    expect(r.status).toBe("QUESTION");
+    expect(r.proposal).toBeNull();
+    expect(r.questions).toEqual([`The amount differs from the recorded payment for that UTR: the message says ₹${said.toLocaleString("en-IN")}, but UTR ${paidOrder.utr} paid ₹${recorded.toLocaleString("en-IN")} for order #${paidOrder.number}.`]);
   });
 });
 
@@ -304,6 +349,15 @@ describe("which order a vague promise is about: SIE's reranker, then code decide
     const r = await readMessage({ sender: "Shubh Vivah Caterers", text: "12,000 mahine ke end tak de dunga" }, sie, ctx);
     expect(r).toMatchObject({ status: "QUESTION", proposal: null });
     expect(r.questions).toEqual(["When will Shubh Vivah Caterers pay? Thu 31 Dec?"]);
+  });
+
+  it("an imported November message suggests November's end, not December's (B14, input.at)", async () => {
+    const { sie } = stand({ english: "I will pay 12,000 by the end of the month.", kinds: spread(["payment_promise", 0.8], ["customer_order", 0.1]), fields: { amount: "12,000", when: "mahine ke end tak" }, ranks: { [giftBoxes!.id]: 0.93, [wedding!.id]: 0.05 } }); // STAND-IN
+    const r = await readMessage({ sender: "Shubh Vivah Caterers", text: "12,000 mahine ke end tak de dunga", at: "2026-11-05" }, sie, ctx);
+    expect(r).toMatchObject({ status: "QUESTION", proposal: null, date: null });
+    expect(r.questions).toEqual(["When will Shubh Vivah Caterers pay? Mon 30 Nov?"]);
+    expect(r.questions[0]).not.toContain("31 Dec");
+    expect(r.trace.find((t) => t.step === "check")!.detail).toContain("Mon 30 Nov");
   });
 });
 

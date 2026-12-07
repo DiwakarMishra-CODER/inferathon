@@ -13,6 +13,7 @@ import { readMessage, type InboxInput } from "./pipeline";
 
 export { readMessage, impactWords, type InboxInput } from "./pipeline";
 export { resolveDay } from "./dates";
+export { normalizeUtr } from "./documents";
 export { demoInboxContext, loadInboxContext, type InboxContext } from "./context";
 export { INBOX_SAMPLES, type InboxSample } from "./samples";
 export { KIND_WORDS, MODELS as INBOX_MODELS } from "./rules";
@@ -56,6 +57,16 @@ export function isInboxReady(): boolean {
  */
 export async function readForwardedMessage(storeId: StoreId, input: InboxInput): Promise<InboxResult> {
   takeTurn(storeId);
+  const result = await readMessage(input, liveSie(), await loadInboxContext(storeId));
+  return { ...result, changeId: await saveProposal(storeId, result) };
+}
+
+/**
+ * Reads one message from an imported historical chat for this visitor's shop and saves what it proposes, like
+ * `readForwardedMessage` but without the per-visitor `takeTurn` limit: a batch import has its own bounds, and
+ * each message carries its own day in `input.at`. Throws SieStopped if SIE refuses, exactly as above.
+ */
+export async function readImportedMessage(storeId: StoreId, input: InboxInput): Promise<InboxResult> {
   const result = await readMessage(input, liveSie(), await loadInboxContext(storeId));
   return { ...result, changeId: await saveProposal(storeId, result) };
 }

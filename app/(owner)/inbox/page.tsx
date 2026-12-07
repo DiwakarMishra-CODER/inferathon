@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { InboxChange, InboxContact, WhatsAppView } from "@/types";
 import { InboxAgent } from "@/components/app/InboxAgent";
+import { ChatImport } from "@/components/chatimport/ChatImport";
 import { ensureStore, getVisitorStoreId } from "@/lib/demo";
 import { INBOX_MODELS, INBOX_SAMPLES, KIND_WORDS, isInboxReady, listInboxChanges, listSenders } from "@/lib/inbox";
 import { isDatabaseConfigured } from "@/lib/shared/db";
@@ -48,6 +49,8 @@ export default async function InboxPage() {
         models={Object.values(INBOX_MODELS)}
         whatsapp={whatsapp}
       />
+      {/* Below the agent, so forwarding one message stays the first thing on the page. */}
+      <ChatImport senders={senders} />
     </div>
   );
 }

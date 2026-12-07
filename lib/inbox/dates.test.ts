@@ -71,3 +71,51 @@ describe("a suggested day for vague words (B14a)", () => {
     expect(askForDay("When will Shubh Vivah Caterers pay?", resolveDay("", TODAY))).toBe("When will Shubh Vivah Caterers pay?");
   });
 });
+
+describe("relative days and month ends from the message's own day (B14)", () => {
+  it("month end follows the reference day: December, short February and leap February", () => {
+    expect(resolveDay("mahine ke end tak", "2026-12-03")).toMatchObject({ date: null, vague: true, suggested: "2026-12-31" });
+    expect(resolveDay("is mahine ke end tak", "2026-12-03")).toMatchObject({ date: null, vague: true, suggested: "2026-12-31" });
+    expect(resolveDay("mahine ke aakhir mein", "2026-02-10").suggested).toBe("2026-02-28");
+    expect(resolveDay("month end", "2026-02-10").suggested).toBe("2026-02-28");
+    expect(resolveDay("month end", "2028-02-10").suggested).toBe("2028-02-29");
+  });
+
+  it("next month end is the month after the reference month, over the year turn", () => {
+    expect(resolveDay("agle mahine ke end tak", "2026-12-03")).toMatchObject({ date: null, vague: true, suggested: "2027-01-31" });
+    expect(resolveDay("next month end", "2026-12-03").suggested).toBe("2027-01-31");
+    expect(resolveDay("agle month ke end", "2026-12-03").suggested).toBe("2027-01-31");
+    expect(resolveDay("agle mahine ke end tak", "2026-11-05").suggested).toBe("2026-12-31");
+  });
+
+  it("counts N days from the reference day: digits and number words, Hinglish and English", () => {
+    expect(day("3 din baad")).toBe("2026-12-06");
+    expect(day("in 3 days")).toBe("2026-12-06");
+    expect(day("3 days later")).toBe("2026-12-06");
+    expect(day("do din baad")).toBe("2026-12-05");
+    expect(resolveDay("3 din baad de dena", TODAY).note).toBe('"3 din baad de dena" read as Sun 6 Dec');
+  });
+
+  it("N din aur counts only from a known deadline, and never guesses today", () => {
+    expect(resolveDay("do din aur de do", TODAY, "2026-12-10")).toMatchObject({ date: "2026-12-12", vague: false });
+    expect(resolveDay("2 more days", TODAY, "2026-12-10").date).toBe("2026-12-12");
+    const noBase = resolveDay("do din aur", TODAY);
+    expect(noBase).toMatchObject({ date: null, vague: true });
+    expect(noBase.suggested).toBeUndefined();
+    expect(noBase.note).toContain("needs the original deadline");
+  });
+
+  it("agle <weekday> is the next one; is <weekday> is this week's, today included", () => {
+    expect(day("agle Monday")).toBe("2026-12-07");
+    expect(day("is Monday")).toBe("2026-12-07");
+    expect(resolveDay("is Monday", "2026-12-07")).toMatchObject({ date: "2026-12-07", vague: false });
+    expect(resolveDay("is Monday", "2026-12-07").note).toBe('"is Monday" read as today, Mon 7 Dec');
+    expect(day("this Saturday")).toBe("2026-12-05");
+  });
+
+  it("is hafte ke end suggests the coming Saturday, and asks instead of deciding", () => {
+    expect(resolveDay("is hafte ke end tak", TODAY)).toMatchObject({ date: null, vague: true, suggested: "2026-12-05" });
+    expect(resolveDay("is hafte ke end tak", "2026-12-06").suggested).toBe("2026-12-12");
+    expect(resolveDay("is hafte ke end tak", TODAY).note).toBe(`"is hafte ke end tak" isn't a day; suggested Sat 5 Dec`);
+  });
+});

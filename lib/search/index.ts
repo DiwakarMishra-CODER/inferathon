@@ -27,6 +27,7 @@ function rowToEmbedding(row: {
   text: string;
   embedding: number[];
   model: string;
+  occurredAt?: Date | string | null;
   createdAt: Date;
 }): MessageEmbedding {
   return {
@@ -40,8 +41,21 @@ function rowToEmbedding(row: {
     text: row.text,
     embedding: Array.isArray(row.embedding) ? row.embedding.map(Number) : [],
     model: row.model,
+    occurredAt:
+      row.occurredAt instanceof Date
+        ? row.occurredAt.toISOString()
+        : row.occurredAt
+          ? String(row.occurredAt)
+          : null,
     createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt),
   };
+}
+
+/** Normalize an occurredAt input (Date | ISO string | null) to an ISO string or null. Invalid input becomes null. */
+function toOccurredIso(value: Date | string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  const d = value instanceof Date ? value : new Date(value);
+  return Number.isFinite(d.getTime()) ? d.toISOString() : null;
 }
 
 function matchesFilters(e: MessageEmbedding, filters: Record<string, unknown>): boolean {
@@ -177,6 +191,7 @@ export async function saveEmbedding(
     text: input.text,
     embedding: Array.isArray(input.embedding) ? input.embedding.map(Number) : [],
     model: input.model,
+    occurredAt: toOccurredIso(input.occurredAt ?? null),
     createdAt: input.createdAt ?? new Date().toISOString(),
   };
 
@@ -197,6 +212,7 @@ export async function saveEmbedding(
         text: record.text,
         embedding: record.embedding,
         model: record.model,
+        occurredAt: record.occurredAt ? new Date(record.occurredAt) : null,
       },
     });
     const saved = rowToEmbedding(row as never);
@@ -357,5 +373,5 @@ export async function search(
 }
 // Workstream C: evidence retrieval helpers (re-exported from lib/sie/evidence).
 export * from "./evidence";
-// B11: the search page's engine (kept messages, scoped to the visitor's copy).
-export { MAX_QUERY_LENGTH, SearchBusyError, SearchNotReadyError, cleanQuery, isSearchReady, resetSearchLimitsForTests, searchMessages, strengthOf, type MatchStrength, type MessageHit, type MessageSearch } from "./messages";
+// Owner-facing old-message search (same module; defined in ./messages, which imports cosine/embed/rerank above).
+export * from "./messages";
