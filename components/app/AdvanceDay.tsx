@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDay } from "@/lib/shared/dates";
 import { useActionState } from "react";
 import { Button } from "@/components/ui/Button";
 
@@ -17,7 +18,7 @@ export function AdvanceDay({ action, disabled }: { action: (previous: AdvanceRes
         {result.status === "done" ? (
           <p role="status" className="flex items-start gap-2 rounded-tile bg-surface p-3 text-[15px] leading-6 text-ink">
             <span aria-hidden className="mt-2 inline-block size-2 shrink-0 rounded-full bg-green" />
-            <span>Now at {result.day}.</span>
+            <span>Now at {formatDay(result.day)}.</span>
           </p>
         ) : result.status === "failed" ? (
           <p role="alert" className="flex items-start gap-2 rounded-tile bg-surface p-3 text-[15px] leading-6 text-ink">
