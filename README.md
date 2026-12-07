@@ -39,8 +39,13 @@ Each visitor gets their own copy of the shop, so you can't break anyone else's. 
    then text, speak or photograph a bill, and watch it arrive.
 2. **`/promises`**: everything owed, every promise about it and its history, and what was paid.
 3. **`/recovery`**: when a promise breaks, the ways out the agent found, which it recommends and why.
-4. **`/ask`**: ask about the money in your own words ("Can I buy the second bhatti on the 19th?").
-5. **`/demo`**: the guided story, a **Next day** button that moves your copy's clock forward and runs the agent's
+4. **`/ask`**: ask about the money in your own words ("Can I buy the second bhatti on the 19th?"), or hold the
+   **Bolo** button and speak in Hindi or Hinglish; the answer is read back aloud. Speaking never moves money.
+5. **Import a whole chat**: on `/inbox`, upload a WhatsApp "Export chat" `.txt` (Android or iPhone). Business
+   messages become reviewable proposals; re-importing the same file adds nothing.
+6. **`/search`**: ask in any language ("ghee wale ne rate ke baare mein kya bola tha?") and read the kept or
+   imported messages that answer it, with their sender and day.
+7. **`/demo`**: the guided story, a **Next day** button that moves your copy's clock forward and runs the agent's
    daily check, and **Reset**.
 
 ## New for Infer-a-thon
@@ -125,9 +130,9 @@ One agent, with plain code around it: no multi-agent framework, and AI never cal
 
 **Who decides what.** Thinking is automatic: reading and sorting messages, searching earlier ones, marking a
 promise kept when its payment is in the UPI records (or "not seen yet" when its day passes), redoing the forecast,
-ranking the ways out. Recording money the UPI records don't show (cash), accepting less than was owed, and
-contacting anyone are not: those wait for the owner, and anything that moves money or contacts someone goes through
-the Guard.
+ranking the ways out. Recording money the UPI records don't show (cash, on `/promises`), confirming a promise was
+not paid, accepting less than was owed, and contacting anyone are not: those wait for the owner, and anything
+that moves money or contacts someone goes through the Guard.
 
 ## How tmrw uses Superlinked SIE
 
@@ -265,9 +270,11 @@ Keys live only in `.env`, which is never committed. `.env.example` lists them al
 
 - **Stack:** Next.js 16 (App Router) and React 19, TypeScript (strict), Tailwind 4, Prisma 7 on PostgreSQL, the AI SDK
   with Google Gemini, Superlinked SIE, Vitest and Playwright.
-- **Tests:** 396 unit tests next to the code, including scenario tests ([`tests/scenarios`](tests/scenarios));
-  SIE is replaced by recorded replies, so tests never spend credit. End-to-end tests ([`tests/e2e`](tests/e2e)) check
-  every page, a customer paying by simulated UPI, and a new shop's setup.
+- **Tests:** 644 unit and scenario tests next to the code ([`tests/scenarios`](tests/scenarios)), plus 8 database
+  concurrency tests in [`tests/db`](tests/db) that run against a disposable Postgres when `TEST_DATABASE_URL`
+  and `DATABASE_URL` both point at it (they skip otherwise); SIE is replaced by recorded replies, so tests never
+  spend credit. End-to-end tests ([`tests/e2e`](tests/e2e)) check every page, a customer paying by simulated UPI,
+  the supplier-ask draft, Bolo, chat import and search, and a new shop's setup.
 - **CI** ([`.github/workflows/check.yml`](.github/workflows/check.yml)), on every push: lint, typecheck and unit tests
   against a real Postgres, the production build, the end-to-end tests, a Docker build, and a secret scan (gitleaks).
 - **Hosting** ([`vercel.json`](vercel.json)): Vercel, with the server in Paris next to the Supabase database. A
@@ -289,6 +296,9 @@ Keys live only in `.env`, which is never committed. `.env.example` lists them al
 | [`lib/ai`](lib/ai) | Gemini: Ask, drafted reminders, explanations, the privacy shield |
 | [`lib/upi`](lib/upi) | The simulated UPI gateway and signed callbacks |
 | [`lib/whatsapp`](lib/whatsapp/README.md) | Real WhatsApp, receive only: the signed webhook, phone links, media downloads |
+| [`lib/chatimport`](lib/chatimport) | WhatsApp export-chat import: parsing, durable dedupe, bounded reading |
+| [`lib/search`](lib/search) | Searching kept and imported messages: embeddings, reranking, keyword fallback |
+| [`lib/bolo`](lib/bolo) | The voice button's backend: transcription limits and read-only answers |
 | [`evals/inbox`](evals/inbox/README.md) | The accuracy test, its message sets and results |
 
 ## Licence
