@@ -590,6 +590,16 @@ function ResultView({ result, origin, kindWords, canKeep }: { result: InboxResul
           ))}
         </ol>
       </div>
+
+      <details className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm group">
+        <summary className="cursor-pointer text-sm font-semibold text-slate-900">
+          The reading as JSON
+          <span className="ml-2 text-xs font-normal text-slate-500">the structured record another system would get from /api/inbox</span>
+        </summary>
+        <pre className="mt-3 max-h-96 overflow-auto rounded-lg bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-800">
+          {JSON.stringify(result, null, 2)}
+        </pre>
+      </details>
     </>
   );
 }

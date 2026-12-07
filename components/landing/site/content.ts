@@ -1,7 +1,7 @@
 /**
  * Every link and story number the landing page shows, in one place, so nothing drifts between sections.
  * Numbers are the SIMULATED Chashni Sweets sample shop (DEMO.md). Accuracy numbers are the measured practice-set result
- * in evals/inbox/results/practice.md (40 messages the agent was tuned on; the hidden set is not scored yet).
+ * in evals/inbox/results/practice.md (41 messages the agent was tuned on; the hidden set is not scored yet).
  */
 export const LINKS = {
   /** The working demo: the guided walk through the sample shop (app/(owner)/demo). */
@@ -47,13 +47,13 @@ export const STORY = {
   loanBack: "₹7,140",
 } as const;
 
-/** Measured on the practice set (evals/inbox/results/practice.md, run 3 Dec 2026). */
+/** Measured on the practice set (evals/inbox/results/practice.md, run 7 Dec 2026). */
 export const ACCURACY = {
-  fullyRight: "38 of 40",
-  fullyRightPct: "95%",
-  geminiFullyRight: "32 of 40",
+  fullyRight: "37 of 41",
+  fullyRightPct: "90%",
+  geminiFullyRight: "28 of 41",
   wentAheadWrong: "0",
-  geminiWentAheadWrong: "6",
+  geminiWentAheadWrong: "5",
   guardRules: "9",
   sieModels: "10",
 } as const;

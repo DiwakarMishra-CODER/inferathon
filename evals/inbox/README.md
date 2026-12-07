@@ -45,15 +45,22 @@ reaching the month, an unpaid order treated as paid, a bill dropped as nothing t
   does on messages it has never seen. Kept out of the repo until it has been scored (`.gitignore`: `hidden.json` and
   `hidden-files/`), then committed as it was with `git add -f`.
 
-## Results so far (practice set, 3 Dec 2026)
+## Results so far (practice set, 41 messages, 7 Dec 2026, final code)
 
 | | Our agent (SIE + code checks) | Plain Gemini (`gemini-3.5-flash-lite`) |
 |---|---|---|
-| Fully right | **38 of 40 (95%)** | 32 of 40 (80%) |
-| Went ahead and was wrong | **0** | 6 |
-| Asked when it didn't need to | 1 | 1 |
-| Time per message (median) | 1.6 s | 1.2 s |
-| Cost of all 40 | 832 SIE credits ($0.008) | 1,66,957 tokens |
+| Fully right | **37 of 41 (90%)** | 28 of 41 (68%) |
+| Went ahead and was wrong | **0** | 5 |
+| Asked when it didn't need to | 2 | 1 |
+| No answer (an error) | 0 | 2 |
+| Time per message (median) | 1.6 s | 1.5 s |
+| Cost of all 41 | 869 SIE credits ($0.0087) | 1,73,336 tokens |
+
+The agent's four misses all asked rather than changing anything: the Hindi voice note's "बासठ हज़ार", a day off,
+"hisaab kal bhejta hoon" sorted as a price change, and a wrong suggested day on an order it stopped to ask about.
+
+On 3 Dec, on the first 40 messages: our agent 38 of 40 (95%), went ahead wrongly 0 times; plain Gemini 32 of 40
+(80%), 6 times.
 
 Every message, with both answers: `results/practice.md`.
 

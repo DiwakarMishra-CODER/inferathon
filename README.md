@@ -9,13 +9,23 @@
   order, a payment, money off the next bill) and shows what it does to the short day. It tracks every promise against
   what was paid, checks them every day and plans the way out. Changes wait for the owner's Keep; reminders and
   supplier requests go through the Margin Guard, are read by a guard model, and wait for her approval.
-- **Proof:** on 40 practice messages with known answers, SIE models plus code checks were fully right on 38 (plain
-  Gemini: 32) and went ahead wrongly 0 times (Gemini: 6). Every step shows which SIE model did what, every Guard
-  decision saves a receipt with all 9 rules, and 594 unit tests and the end-to-end tests run on every push.
+- **Proof:** on 41 practice messages with known answers (run 7 Dec), SIE models plus code checks were fully right on
+  37 (plain Gemini: 28) and went ahead wrongly 0 times (Gemini: 5). Every step shows which SIE model did what, every
+  Guard decision saves a receipt with all 9 rules, and 677 unit tests and the end-to-end tests run on every push.
 
 <p align="center"><img src=".github/readme/landing-hero.jpg" alt="The tmrw landing page: From promises to action. A shopkeeper at Chashni Sweets with tmrw's assistant, and cards for a ₹48,000 promise, a ₹25,000 payment received and the next action" width="860"></p>
 
 **The business promise agent. See the short day before it arrives.**
+
+**What's different:** a WhatsApp bot or a khata app stops at "entry saved". tmrw asks what each message does to the
+shop's month:
+
+- **Every message is weighed against the month.** "Doodh ka bill 62k ho gaya, guruvar tak bhej dena" isn't just a
+  bill: tmrw shows that Thu 10 Dec goes from ₹7,000 short to ₹9,000 short.
+- **Every promise is remembered and checked.** "48,000 kal pakka" is kept apart from what is owed and what was paid,
+  and checked against the UPI records every day. A promise that didn't arrive is flagged, not forgotten.
+- **When the month breaks, it plans the way out:** remind a customer, ask a supplier for a few days, move a bill,
+  ranked and explained. Nothing moves until the owner taps.
 
 ## In one minute
 
@@ -257,28 +267,35 @@ SIE or spend credit.
 ### How accurate it is: SIE versus plain Gemini
 
 `npm run accuracy` runs the inbox agent and plain Gemini (`gemini-3.5-flash-lite`, given the same shop records) on
-messages with known right answers, and scores both ([`evals/inbox`](evals/inbox/README.md)). Run on Thu 3 Dec 2026,
-on the 40-message practice set (26 Hinglish, 5 Hindi, 9 English; 35 texts, 4 photos, 1 voice note):
+messages with known right answers, and scores both ([`evals/inbox`](evals/inbox/README.md)). Run on Mon 7 Dec 2026,
+on the final code, on the 41-message practice set (27 Hinglish, 5 Hindi, 9 English; 36 texts, 4 photos, 1 voice note):
 
 | | tmrw (SIE models + code checks) | Plain Gemini |
 |---|---|---|
-| **Fully right** | **38 of 40 (95%)** | **32 of 40 (80%)** |
-| Right kind of message | 38 of 39 (97%) | 38 of 39 (97%) |
-| Right outcome (go ahead, ask, already there, nothing to do) | 39 of 40 (98%) | 32 of 40 (80%) |
-| Right amount | 29 of 29 (100%) | 30 of 30 (100%) |
-| Right day | 20 of 20 (100%) | 21 of 21 (100%) |
-| **Went ahead and was wrong** (lower is better) | **0** | **6** |
-| Asked when it didn't need to | 1 | 1 |
-| Time per message (median) | 1.6 s | 1.2 s |
-| Cost of the whole set | 832 SIE credits ($0.0083) | 1,66,957 tokens |
+| **Fully right** | **37 of 41 (90%)** | **28 of 41 (68%)** |
+| Right kind of message | 39 of 40 (98%) | 36 of 40 (90%) |
+| Right outcome (go ahead, ask, already there, nothing to do) | 39 of 41 (95%) | 29 of 41 (71%) |
+| Right amount | 30 of 30 (100%) | 28 of 31 (90%) |
+| Right day | 20 of 21 (95%) | 20 of 22 (91%) |
+| **Went ahead and was wrong** (lower is better) | **0** | **5** |
+| Asked when it didn't need to | 2 | 1 |
+| No answer (an error) | 0 | 2 |
+| Photos fully right | 4 of 4 | 0 of 4 |
+| Time per message (median) | 1.6 s | 1.5 s |
+| Cost of the whole set | 869 SIE credits ($0.0087) | 1,73,336 tokens |
 
 "Went ahead and was wrong" is the number that matters for a shop: an answer that didn't ask and got something
 wrong, such as a wrong amount reaching the month or an unpaid order treated as paid. Every message and both answers
 are in [`evals/inbox/results/practice.md`](evals/inbox/results/practice.md).
 
+tmrw's four misses all ended in a question, never in a wrong change: it asked about the Hindi voice note's
+"बासठ हज़ार" (₹62,000) when it needn't have, asked about a day off where there was nothing to do, called "the bill will
+be a bit more, details tomorrow" a price change (it still asked), and suggested the wrong day for an order it had
+rightly stopped to ask about. On Thu 3 Dec, on the first 40 messages, it was 38 of 40 (plain Gemini 32 of 40); before
+any fixes, 28 of 40 ([`evals/inbox`](evals/inbox/README.md) has that history).
+
 Read these numbers honestly: the agent was tuned on this practice set, so they show what it can do, not how it does
-on messages it has never seen. The set has grown to 41 messages since (money off a bill), and a hidden set written
-by someone who didn't build the agent is still to be scored.
+on messages it has never seen. A hidden set written by someone who didn't build the agent is still to be scored.
 
 ## Safety: nothing moves on its own
 
