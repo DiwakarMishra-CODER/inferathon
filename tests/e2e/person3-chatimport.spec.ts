@@ -114,7 +114,9 @@ test("iPhone import: ambiguous dates must be confirmed Day-first before processi
   await expect(page.getByText("Which date order is this file? Choose one to look again.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Process business messages" })).toBeDisabled();
 
-  await page.locator("#chatimport-dmy").check();
+  // click(), not check(): choosing re-reads the file at once, and the question (with this radio) goes away once
+  // the order is known, so there may be no radio left to confirm as checked. The lines below check the outcome.
+  await page.locator("#chatimport-dmy").click();
   // Re-preview with Day-first: ambiguity resolved, processing unlocked. DMY
   // range for 01/11/26 .. 11/11/26 headers.
   await expect.poll(async () => stat(page, "Dates in the file").innerText(), { timeout: 30000 }).toMatch(/Nov/);
