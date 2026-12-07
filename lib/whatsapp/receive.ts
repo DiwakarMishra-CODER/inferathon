@@ -115,7 +115,8 @@ export async function receive(a: Arrival, deps: ReceiveDeps): Promise<ReceiveOut
       if (!a.media && from?.kind === "SUPPLIER" && from.id && result.original && parseSupplierResponse(result.original).refused) {
         const handled = await handleSupplierResponse(link.storeId, from.id, result.original);
         if (handled?.status === "REFUSED" && handled.recoveryActionId) {
-          void replan(link.storeId, "supplier-refusal").catch(() => {});
+          // Awaited: this already runs after the webhook has answered Meta, and an un-awaited replan could be cut off.
+          await replan(link.storeId, "supplier-refusal").catch(() => {});
         }
       }
     } catch {

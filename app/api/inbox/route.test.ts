@@ -2,6 +2,16 @@ import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { InboxResult } from "@/types";
 
+// after() needs a live Next.js request; here it runs the callback on the next tick, like after the response.
+const afterCalls = vi.hoisted(() => ({ count: 0 }));
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: (task: () => unknown) => {
+    afterCalls.count += 1;
+    void Promise.resolve().then(task);
+  },
+}));
+
 const mocks = vi.hoisted(() => {
   class InboxBusyError extends Error {}
   class SieStopped extends Error {}
@@ -115,6 +125,8 @@ describe("POST /api/inbox supplier refusal", () => {
     expect(res.status).toBe(200);
     expect(mocks.handleSupplierResponse).toHaveBeenCalledWith("store_cookie", "payee_doodh", "Nahi, 10 tareekh ko hi payment chahiye");
     await vi.waitFor(() => expect(mocks.replan).toHaveBeenCalledWith("store_cookie", "supplier-refusal"));
+    // Through after(), so the replan isn't cut off when the response ends.
+    expect(afterCalls.count).toBeGreaterThan(0);
   });
 
   it("leaves an acceptance to the Keep path: nothing is marked or replanned here", async () => {

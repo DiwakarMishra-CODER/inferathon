@@ -9,15 +9,6 @@ RUN apt-get update \
 COPY package.json package-lock.json ./
 RUN npm ci
 
-# ---- prod-deps: production dependencies only ------------------------------
-FROM node:22-bookworm-slim AS prod-deps
-WORKDIR /app
-RUN apt-get update \
-  && apt-get install -y --no-install-recommends openssl ca-certificates \
-  && rm -rf /var/lib/apt/lists/*
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
-
 # ---- builder: generate Prisma client + build Next.js -----------------------
 FROM node:22-bookworm-slim AS builder
 WORKDIR /app
@@ -41,7 +32,9 @@ RUN apt-get update \
   && groupadd --system --gid 1001 nodejs \
   && useradd --system --uid 1001 --gid nodejs nextjs
 
-COPY --from=prod-deps /app/node_modules ./node_modules
+# All dependencies, not only production ones: the entrypoint runs the Prisma CLI (a dev dependency) to apply
+# migrations before the app starts.
+COPY --from=deps /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/public ./public

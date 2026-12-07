@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { ensureStore, getVisitorStoreId } from "@/lib/demo";
 import { INBOX_SAMPLES, InboxBusyError, isInboxReady, readForwardedMessage, type InboxInput } from "@/lib/inbox";
@@ -57,9 +57,14 @@ async function noteSupplierRefusal(storeId: StoreId, result: InboxResult): Promi
     if (!parseSupplierResponse(result.original).refused) return;
     const handled = await handleSupplierResponse(storeId, payeeId, result.original);
     if (handled.status !== "REFUSED" || !handled.recoveryActionId) return;
-    void replan(storeId, "supplier-refusal").catch((error) => {
-      console.error("[inbox] couldn't replan after the supplier refused:", error instanceof Error ? error.message : error);
-    });
+    // after(): the owner gets the reading at once, and the replan still runs to the end once it has gone. A bare
+    // un-awaited promise can be cut off when a serverless function returns.
+    after(() =>
+      replan(storeId, "supplier-refusal").then(
+        () => undefined,
+        (error: unknown) => console.error("[inbox] couldn't replan after the supplier refused:", error instanceof Error ? error.message : error),
+      ),
+    );
   } catch (error) {
     console.error("[inbox] couldn't record the supplier's refusal:", error instanceof Error ? error.message : error);
   }

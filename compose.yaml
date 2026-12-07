@@ -26,7 +26,8 @@ services:
       DIRECT_URL: postgresql://tmr:tmr@db:5432/tmr?sslmode=disable
       DEMO_TODAY: ${DEMO_TODAY:-2026-12-03}
       APP_URL: ${APP_URL:-http://localhost:3000}
-      UPI_CALLBACK_SECRET: ${UPI_CALLBACK_SECRET}
+      # Signs the simulated UPI callbacks on this machine only; set your own in .env to override.
+      UPI_CALLBACK_SECRET: ${UPI_CALLBACK_SECRET:-local-docker-simulated-upi-only}
     env_file:
       - path: .env
         required: false

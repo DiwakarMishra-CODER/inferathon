@@ -476,11 +476,13 @@ the same thing. When it's done, tick it here (`[x]`) in the same commit.
 
 ### A. Needed to submit
 
-- [ ] **Docker.** A `Dockerfile` and `compose.yaml` (plus `.dockerignore`, entrypoint runs migrate + seed-if-empty):
+- [x] **Docker.** A `Dockerfile` and `compose.yaml` (plus `.dockerignore`, entrypoint runs migrate + seed-if-empty):
   `docker compose up` starts the app and a Postgres database with the demo shop loaded. Keys come from `.env`,
   never baked into the image. Done when, on a clean machine, `docker compose up` and then http://localhost:3000
-  shows Chashni Sweets. Update 7 Dec: files present and coherent; CI builds the image; a clean-machine
-  `docker compose up` run is still unverified (the integration machine ran out of memory during local builds).
+  shows Chashni Sweets. Verified 7 Dec on a fresh clone with no `.env` (Colima on a Mac): all 20 migrations applied,
+  the app healthy, every page 200 and Chashni Sweets' short day on Thu 10 Dec. Two fixes made it start: the image
+  now carries the Prisma CLI the entrypoint needs (it was a dev dependency, left out), and `compose.yaml` gives
+  `UPI_CALLBACK_SECRET` a local-only default so simulated payments can be signed without a `.env`.
 - [x] **CI: the checks.** `.github/workflows/check.yml` runs `npm run check`, the production build, the
   end-to-end test (`npm run e2e`), a Docker build and a gitleaks secret scan on every push. Verified locally on
   the integrated tree (7 Dec): `npm run check` (77 test files passed, 644 tests passed, 8 DB-integration tests
@@ -666,8 +668,7 @@ answers net of settlements, chat import with durable dedupe, semantic/keyword se
 messages, judge-facing demo routes, CI workflow, landing page (real components, links and claims audited).
 
 ### Implemented but partially verified
-Docker (`Dockerfile` + `compose.yaml` + `.dockerignore` present, CI builds the image; clean-machine
-`docker compose up` not verified locally), README (complete except hosted link and hidden-set number), real
+README (complete except hosted link and hidden-set number), real
 samples (synthetic Mac TTS), monitoring crash/stale-worker behaviour (unit + DB tests; SCHEDULED claims can
 still race benignly), SIE/Gemini live calls (no keys in the integration environment; recorded replies in tests),
 partial-payment heal on duplicate delivery only (a crash between the ledger transaction and allocation heals on
