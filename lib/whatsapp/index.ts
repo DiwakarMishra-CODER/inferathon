@@ -1,8 +1,8 @@
 /**
- * lib/whatsapp: real WhatsApp, receive only. Meta's WhatsApp Cloud API sends every message that reaches the shop's
- * number to /api/whatsapp/webhook; messages from a linked phone are read by the inbox agent and wait on /inbox for
- * the owner, like a forwarded one. tmrw never sends anything on WhatsApp: reminders stay in the simulated outbox, so a
- * real customer can't be messaged by mistake. See README.md for setting it up.
+ * lib/whatsapp: real WhatsApp. Meta's WhatsApp Cloud API sends every message that reaches the shop's number to
+ * /api/whatsapp/webhook; messages from a phone linked with a code from the owner's /inbox are read by the inbox agent,
+ * wait on /inbox for the owner like a forwarded one, and get a short reply on that phone. tmrw never messages anyone
+ * else: reminders stay in the simulated outbox, so a real customer can't be messaged by mistake. README.md has the setup.
  */
 import type { StoreId, WhatsAppView } from "@/types";
 import { isInboxReady, listSenders, readForwardedMessage } from "@/lib/inbox";
@@ -11,6 +11,7 @@ import { getEnv } from "@/lib/shared/env";
 import { findLink, finish, phoneKeyWith, setPlaysAs, start, unlink, useCode, viewFor } from "./links";
 import { downloadMedia } from "./media";
 import { receive, type ReceiveDeps } from "./receive";
+import { markSeen, sendText } from "./send";
 import type { Arrival } from "./webhook";
 
 export { arrivalsIn, signatureOk, subscriptionReply, type Arrival } from "./webhook";
@@ -20,13 +21,21 @@ interface WhatsAppConfig {
   verifyToken: string;
   appSecret: string;
   accessToken: string;
+  /** The live site's inbox, linked in replies. */
+  inboxUrl: string;
 }
 
 /** All four keys and a database, or null: the feature is off and forwarding on /inbox still works. */
 export function whatsAppConfig(): WhatsAppConfig | null {
   const env = getEnv();
   if (!env.WHATSAPP_NUMBER || !env.WHATSAPP_VERIFY_TOKEN || !env.WHATSAPP_APP_SECRET || !env.WHATSAPP_ACCESS_TOKEN || !isDatabaseConfigured()) return null;
-  return { number: env.WHATSAPP_NUMBER, verifyToken: env.WHATSAPP_VERIFY_TOKEN, appSecret: env.WHATSAPP_APP_SECRET, accessToken: env.WHATSAPP_ACCESS_TOKEN };
+  return {
+    number: env.WHATSAPP_NUMBER,
+    verifyToken: env.WHATSAPP_VERIFY_TOKEN,
+    appSecret: env.WHATSAPP_APP_SECRET,
+    accessToken: env.WHATSAPP_ACCESS_TOKEN,
+    inboxUrl: `${env.APP_URL.replace(/\/$/, "")}/inbox`,
+  };
 }
 
 function liveDeps(config: WhatsAppConfig): ReceiveDeps {
@@ -39,6 +48,13 @@ function liveDeps(config: WhatsAppConfig): ReceiveDeps {
     download: (mediaId) => downloadMedia(mediaId, config.accessToken),
     ready: isInboxReady,
     read: readForwardedMessage,
+    seen: async (a) => {
+      if (a.phoneNumberId) await markSeen(a.phoneNumberId, a.id, config.accessToken);
+    },
+    reply: async (a, body) => {
+      if (a.phoneNumberId) await sendText(a.phoneNumberId, a.from, body, a.id, config.accessToken);
+    },
+    inboxUrl: config.inboxUrl,
   };
 }
 

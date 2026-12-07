@@ -2,7 +2,7 @@ import { after, type NextRequest } from "next/server";
 import { arrivalsIn, receiveAll, signatureOk, subscriptionReply, whatsAppConfig } from "@/lib/whatsapp";
 
 /**
- * Meta's WhatsApp Cloud API calls this when a message reaches the shop's number (receive only: tmrw never replies).
+ * Meta's WhatsApp Cloud API calls this when a message reaches the shop's number (replies go only to a linked phone).
  * GET is Meta's one-time check of the verify token. POST is refused unless Meta's signature matches the raw body;
  * it answers at once and reads the messages afterwards, because Meta retries a webhook that's slow to answer and
  * a voice note can take a model 30 seconds to wake for.

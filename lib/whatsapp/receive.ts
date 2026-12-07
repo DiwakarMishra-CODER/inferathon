@@ -2,17 +2,21 @@ import type { InboxResult, StoreId, WhatsAppMessageKind, WhatsAppMessageStatus }
 import { InboxBusyError, type InboxInput } from "@/lib/inbox";
 import { SieStopped } from "@/lib/sie";
 import { audioFormat, isReadableImage, MediaError } from "./media";
-import { linkCodeIn, otherNote, type Arrival } from "./webhook";
+import { codeFailedReply, linkedReply, notReadReply, replyFor } from "./replies";
+import { codeAttemptIn, linkCodeIn, otherNote, type Arrival } from "./webhook";
 
 /**
- * What happens to one message that reached the shop's WhatsApp number. Receive only: nothing here ever replies.
+ * What happens to one message that reached the shop's WhatsApp number.
  *
- *   "tmrw K7Q2MP"        links the sender's phone to the copy that asked for that code
- *   a linked phone       saved, then read by the inbox agent as the contact the phone plays; the reading waits on
- *                        /inbox for the owner to keep or discard, like a forwarded message
- *   any other phone      ignored: nothing saved, no model called, so a stranger can't spend SIE credit
+ *   a link code          links the sender's phone to the copy that asked for it ("tmrw K7Q2MP", or however the
+ *                        keyboard changed it), and says so
+ *   a linked phone       saved, blue ticks and "typing…", read by the inbox agent as the contact the phone plays,
+ *                        then a short reply with what it read; the change waits on /inbox for Keep or Discard
+ *   any other phone      ignored: nothing saved, no model called, no reply, so a stranger can't spend SIE credit
  *
- * The database, the download and the agent come in as `deps`, so this is tested without any of them.
+ * tmrw talks only to the phone linked with a code from the owner's own /inbox screen, which is the owner or whoever
+ * they chose. It never messages a customer or a supplier: reminders and supplier requests stay in the simulated outbox.
+ * The database, the network and the agent come in as `deps`, so this is tested without any of them.
  */
 
 export const MAX_TEXT = 1_500;
@@ -21,7 +25,7 @@ export interface ReceiveDeps {
   /** A keyed hash of the sender's WhatsApp id: the phone number is never stored. */
   phoneKey(from: string): string;
   /** Links the phone to the copy whose live code this is; null when no copy has it (wrong or expired). */
-  useCode(code: string, phoneKey: string): Promise<StoreId | null>;
+  useCode(code: string, phoneKey: string): Promise<{ storeId: StoreId; playsAs: string } | null>;
   findLink(phoneKey: string): Promise<{ storeId: StoreId; playsAs: string } | null>;
   /** Saves a new arrival; false when it was saved before (Meta sent it twice) or its copy is gone. */
   start(row: { id: string; storeId: StoreId; kind: WhatsAppMessageKind; playsAs: string; text: string | null }): Promise<boolean>;
@@ -30,6 +34,12 @@ export interface ReceiveDeps {
   /** Whether the reading models are set up (an SIE key). */
   ready(): boolean;
   read(storeId: StoreId, input: InboxInput): Promise<InboxResult>;
+  /** Blue ticks and "typing…" on the message. Never throws. */
+  seen(a: Arrival): Promise<void>;
+  /** A text reply to the message's sender. Never throws. */
+  reply(a: Arrival, body: string): Promise<void>;
+  /** The inbox on the live site, for replies: "https://…/inbox". */
+  inboxUrl: string;
 }
 
 export type ReceiveOutcome = "linked" | "unknown-code" | "not-linked" | "duplicate" | "skipped" | "read" | "failed";
@@ -43,22 +53,44 @@ export function failureNote(error: unknown): string {
 
 export async function receive(a: Arrival, deps: ReceiveDeps): Promise<ReceiveOutcome> {
   const key = deps.phoneKey(a.from);
-  const code = a.kind === "TEXT" ? linkCodeIn(a.text) : null;
-  if (code) return (await deps.useCode(code, key)) ? "linked" : "unknown-code";
-
   const link = await deps.findLink(key);
+
+  // A link code. A linked phone only with the plain "tmrw K7Q2MP" (so its "thanks" is read, not taken for a code);
+  // any other phone with a short message holding one, however the keyboard changed it.
+  if (a.kind === "TEXT") {
+    const strict = linkCodeIn(a.text);
+    const attempt = strict ? { codes: [strict], explicit: true } : link ? null : codeAttemptIn(a.text);
+    for (const code of attempt?.codes ?? []) {
+      const linked = await deps.useCode(code, key);
+      if (linked) {
+        await deps.reply(a, linkedReply(linked.playsAs));
+        return "linked";
+      }
+    }
+    if (attempt?.explicit) {
+      await deps.reply(a, codeFailedReply(deps.inboxUrl));
+      return "unknown-code";
+    }
+  }
+
   if (!link) return "not-linked";
   const text = a.text?.trim().slice(0, MAX_TEXT) || null;
   if (!(await deps.start({ id: a.id, storeId: link.storeId, kind: a.kind, playsAs: link.playsAs, text }))) return "duplicate";
+  await deps.seen(a);
 
   if (a.kind === "OTHER") {
-    await deps.finish(a.id, { status: "SKIPPED", note: otherNote(a.type) });
+    const note = otherNote(a.type);
+    await deps.finish(a.id, { status: "SKIPPED", note });
+    await deps.reply(a, note);
     return "skipped";
   }
   if (!deps.ready()) {
-    await deps.finish(a.id, { status: "FAILED", note: "The reading models aren't set up on this copy of tmrw (no SIE key)." });
+    const note = "The reading models aren't set up on this copy of tmrw (no SIE key).";
+    await deps.finish(a.id, { status: "FAILED", note });
+    await deps.reply(a, notReadReply(note));
     return "failed";
   }
+  let result: InboxResult;
   try {
     const input: InboxInput = { sender: link.playsAs, text: text ?? undefined };
     if (a.media) {
@@ -73,14 +105,17 @@ export async function receive(a: Arrival, deps: ReceiveDeps): Promise<ReceiveOut
         input.image = file.bytes;
       }
     }
-    const result = await deps.read(link.storeId, input);
-    await deps.finish(a.id, { status: "READ", result, changeId: result.changeId });
-    return "read";
+    result = await deps.read(link.storeId, input);
   } catch (error) {
     if (!(error instanceof MediaError || error instanceof InboxBusyError)) {
       console.error("[whatsapp] couldn't read a message:", error instanceof Error ? error.message : error);
     }
-    await deps.finish(a.id, { status: "FAILED", note: failureNote(error) });
+    const note = failureNote(error);
+    await deps.finish(a.id, { status: "FAILED", note });
+    await deps.reply(a, notReadReply(note));
     return "failed";
   }
+  await deps.finish(a.id, { status: "READ", result, changeId: result.changeId });
+  await deps.reply(a, replyFor(result, deps.inboxUrl));
+  return "read";
 }

@@ -954,7 +954,7 @@ enum SupplierCreditStatus {
   CANCELLED
 }
 
-/// A phone linked to one copy of the shop, for real WhatsApp (receive only, lib/whatsapp). Messages from that phone
+/// A phone linked to one copy of the shop, for real WhatsApp (lib/whatsapp). Messages from that phone
 /// are read as if `playsAs` sent them. Not tied to the Store row on purpose: Reset deletes and rewrites the copy, and
 /// the phone stays linked. The phone number itself is never stored, only a keyed hash of it (`phoneKey`).
 model WhatsAppLink {

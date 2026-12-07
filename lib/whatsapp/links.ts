@@ -29,7 +29,7 @@ export function newCode(): string {
   return code;
 }
 
-export async function useCode(code: string, phoneKey: string): Promise<StoreId | null> {
+export async function useCode(code: string, phoneKey: string): Promise<{ storeId: StoreId; playsAs: string } | null> {
   const now = realNow();
   return getDb().$transaction(async (tx) => {
     const link = await tx.whatsAppLink.findUnique({ where: { code } });
@@ -37,7 +37,7 @@ export async function useCode(code: string, phoneKey: string): Promise<StoreId |
     // One phone, one copy: linking here unlinks it anywhere else.
     await tx.whatsAppLink.updateMany({ where: { phoneKey, storeId: { not: link.storeId } }, data: { phoneKey: null, linkedAt: null } });
     await tx.whatsAppLink.update({ where: { storeId: link.storeId }, data: { phoneKey, linkedAt: now, code: null, codeAt: null } });
-    return link.storeId;
+    return { storeId: link.storeId, playsAs: link.playsAs };
   });
 }
 
@@ -69,11 +69,15 @@ export const finish: ReceiveDeps["finish"] = async (id, update) => {
   });
 };
 
-/** Asks for a new link code, or, once the phone is linked, changes who it plays. */
+/**
+ * Changes who the phone plays. A linked phone, or a code still waiting to be sent, keeps its link or its code (a code
+ * that changed under the visitor's feet made their first try fail); otherwise a new code is made.
+ */
 export async function setPlaysAs(storeId: StoreId, playsAs: string): Promise<void> {
   const db = getDb();
-  const linked = await db.whatsAppLink.findUnique({ where: { storeId }, select: { phoneKey: true } });
-  if (linked?.phoneKey) {
+  const row = await db.whatsAppLink.findUnique({ where: { storeId }, select: { phoneKey: true, code: true, codeAt: true } });
+  const codeWaiting = Boolean(row?.code && row.codeAt && realNow().getTime() - row.codeAt.getTime() <= CODE_TTL_MS);
+  if (row?.phoneKey || codeWaiting) {
     await db.whatsAppLink.update({ where: { storeId }, data: { playsAs } });
     return;
   }

@@ -27,7 +27,7 @@ interface Props {
   samples: Sample[];
   kindWords: Record<InboxKind, string>;
   models: string[];
-  /** Real WhatsApp (receive only), when it's set up on this copy. */
+  /** Real WhatsApp, when it's set up on this copy. */
   whatsapp: WhatsAppView | null;
 }
 

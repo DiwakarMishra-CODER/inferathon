@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import type { InboxContact, InboxResult, InboxStatus, WhatsAppArrival, WhatsAppView } from "@/types";
 
 /**
- * Real WhatsApp, receive only. The visitor picks which of the shop's contacts their phone plays, sends a link code
- * from it once, and from then on whatever they send to the shop's number arrives here, read by the agent. tmrw never
- * replies. Polls while a code is waiting or the phone is linked, and only while the page is on screen.
+ * Real WhatsApp. The visitor picks which of the shop's contacts their phone plays, sends a link code from it once,
+ * and from then on whatever they send to the shop's number arrives here, read by the agent, with a short reply on
+ * their phone. tmrw talks to no one else. Polls while a code is waiting or the phone is linked, and only while the
+ * page is on screen.
  */
 
 interface Props {
@@ -124,9 +125,9 @@ export function WhatsAppPanel({ initial, senders, onOpen }: Props) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 id="whatsapp-title" className="text-base font-semibold text-slate-900">Send it from your own WhatsApp</h2>
-          <p className="text-xs text-slate-500 mt-0.5">Messages to {view.number} arrive here and the agent reads them.</p>
+          <p className="text-xs text-slate-500 mt-0.5">Messages to {view.number} arrive here, the agent reads them, and tmrw replies on your phone.</p>
         </div>
-        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-800">Real WhatsApp - receive only</span>
+        <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-800">Real WhatsApp</span>
       </div>
 
       <div className="space-y-1.5">
@@ -149,7 +150,7 @@ export function WhatsAppPanel({ initial, senders, onOpen }: Props) {
       {view.linked ? (
         <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 flex flex-wrap items-center justify-between gap-2">
           <p>
-            Linked. What your phone sends to <span className="font-semibold">{view.number}</span> is read as {view.playsAs}.
+            Linked. What your phone sends to <span className="font-semibold">{view.number}</span> is read as {view.playsAs}, and tmrw replies there.
           </p>
           <button type="button" disabled={busy} onClick={() => send("DELETE")} className="px-3 py-1.5 rounded-lg border border-emerald-300 bg-white text-xs font-semibold text-emerald-900 disabled:opacity-50">
             Unlink my phone
@@ -210,7 +211,7 @@ export function WhatsAppPanel({ initial, senders, onOpen }: Props) {
       ) : null}
 
       <p className="text-[11px] text-slate-400 leading-relaxed">
-        tmrw never sends anything on WhatsApp: reminders stay in the simulated outbox. Your phone number isn&apos;t stored, and messages from phones that aren&apos;t linked are ignored.
+        tmrw replies only to the phone you link, to say what it read. It never messages your customers or suppliers: reminders stay in the simulated outbox. Your phone number isn&apos;t stored, and messages from phones that aren&apos;t linked are ignored.
       </p>
     </section>
   );

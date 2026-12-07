@@ -719,7 +719,7 @@ export interface InboxChange {
 }
 
 // ---------------------------------------------------------------------------
-// Real WhatsApp, receive only (lib/whatsapp)
+// Real WhatsApp (lib/whatsapp)
 // ---------------------------------------------------------------------------
 export type WhatsAppMessageKind = "TEXT" | "VOICE" | "PHOTO" | "OTHER";
 export type WhatsAppMessageStatus = "READING" | "READ" | "FAILED" | "SKIPPED";

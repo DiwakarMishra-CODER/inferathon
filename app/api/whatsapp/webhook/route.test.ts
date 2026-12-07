@@ -49,7 +49,7 @@ describe("/api/whatsapp/webhook", () => {
     const res = await POST(post(textMessage, sign(textMessage)));
     expect(res.status).toBe(200);
     expect(mocks.after).toHaveBeenCalledTimes(1);
-    expect(mocks.receiveAll).toHaveBeenCalledWith([{ id: "wamid.T1", from: "919800000001", type: "text", kind: "TEXT", text: "doodh ka bill 62k", media: null }]);
+    expect(mocks.receiveAll).toHaveBeenCalledWith([{ id: "wamid.T1", from: "919800000001", type: "text", kind: "TEXT", text: "doodh ka bill 62k", media: null, phoneNumberId: null }]);
   });
 
   it("acknowledges a signed call with no messages (a delivery receipt) without work", async () => {

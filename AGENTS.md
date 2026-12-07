@@ -408,10 +408,10 @@ OPENROUTER_API_KEY=             # only if we switch provider
 SIE_API_KEY=                    # Superlinked SIE key (US region), for the inbox agent
 SIE_BASE_URL=                   # only for your own SIE server; empty = SIE Serverless
 
-WHATSAPP_NUMBER=                # real WhatsApp, receive only (lib/whatsapp): the number visitors send to
+WHATSAPP_NUMBER=                # real WhatsApp (lib/whatsapp): the number visitors send to
 WHATSAPP_VERIFY_TOKEN=          # any long random string, also typed into Meta's webhook settings
 WHATSAPP_APP_SECRET=            # Meta app secret: checks each webhook's signature
-WHATSAPP_ACCESS_TOKEN=          # downloads photos and voice notes from the Graph API
+WHATSAPP_ACCESS_TOKEN=          # downloads photos and voice notes, sends replies to the linked phone
 ```
 
 ---
@@ -566,15 +566,20 @@ README's "New for Infer-a-thon" list and, if the inbox agent handles it, a few c
     inbox messages are indexed, so a fresh demo copy finds nothing until a message is kept. Not verified with live SIE.
 12. [x] **Share from WhatsApp.** A share target in `app/manifest.ts`, so on Android WhatsApp's Share menu sends a
     message, photo or voice note straight to `/inbox`. Needs the app installed; iPhone doesn't support it.
-13. [ ] **Real WhatsApp, receive only.** After hosting: Meta's WhatsApp Cloud API sends messages that reach the shop's
+13. [x] **Real WhatsApp.** After hosting: Meta's WhatsApp Cloud API sends messages that reach the shop's
     number to a webhook route, which runs the inbox agent. Reminders stay simulated, so a real customer is never
     messaged by mistake. Forward-and-paste stays as the backup. Keys only in `.env`.
     Built, not yet tried live (`lib/whatsapp`, README there): `/api/whatsapp/webhook` checks Meta's signature,
     answers at once and reads afterwards (`after()`); a visitor links their phone to their copy on `/inbox` with a
     code (`tmrw K7Q2MP`) and picks which contact it plays; only linked phones are read (no SIE credit for strangers);
     the phone number is stored only as an HMAC; photos and voice notes download from the Graph API (v26.0, 4 MB).
-    Two new tables (`WhatsAppLink`, `WhatsAppMessage`, migration `20261206180000_whatsapp`). Not done: a real Meta app
-    and the hosted link; Whisper on a real WhatsApp `.opus` voice note is untested. Tick after a live run.
+    Two new tables (`WhatsAppLink`, `WhatsAppMessage`, migration `20261206180000_whatsapp`).
+    Live run Mon 7 Dec 00:06 (Meta test number, hosted site): a phone linked with a code and a Hinglish milk-bill
+    text read end to end (Checks passed, 19 SIE credits). Meta's test setup only subscribed its own app: tmrw's had to
+    be subscribed with `POST /{WABA_ID}/subscribed_apps` (lib/whatsapp/README.md). Then, the same day: replies, only
+    to the linked phone (blue ticks and "typing…", then a code-built summary with the /inbox link; `replies.ts`,
+    `send.ts`), a waiting code kept when "plays" changes, and codes accepted after autocorrect. Not verified live
+    yet: the replies, and Whisper on a real WhatsApp `.opus` voice note.
 14. [x] **Small extras.** Vague dates: when the agent asks about "mahine ke end tak", suggest the date ("Thu 31
     Dec?"). Screenshots: catch a UTR that was already used for another order.
     Done: `askForDay` in `lib/inbox/dates.ts` adds code's suggestion (month end: the month's last day; next week:

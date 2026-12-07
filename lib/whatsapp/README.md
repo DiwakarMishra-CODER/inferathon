@@ -1,8 +1,9 @@
-# lib/whatsapp: real WhatsApp, receive only
+# lib/whatsapp: real WhatsApp
 
-Messages that reach the shop's WhatsApp number go straight to the inbox agent, without the owner forwarding them.
-tmrw never sends anything on WhatsApp: reminders and supplier messages stay in the simulated outbox, so a real
-customer can't be messaged by mistake. Forwarding on `/inbox` still works, with or without this.
+Messages that reach the shop's WhatsApp number go straight to the inbox agent, without the owner forwarding them, and
+the phone that sent them gets a short reply. tmrw talks only to a phone linked with a code from the owner's own
+`/inbox` screen: the owner, or whoever they chose. It never messages a customer or a supplier: reminders and supplier
+requests stay in the simulated outbox. Forwarding on `/inbox` still works, with or without this.
 
 ## How it works
 
@@ -16,14 +17,22 @@ customer can't be messaged by mistake. Forwarding on `/inbox` still works, with 
 4. A message from a linked phone is saved, photos and voice notes are downloaded from Meta (4 MB at most, and the
    access token only ever goes to Meta's own hosts), and the inbox agent reads it exactly like a forwarded one: the
    same SIE models, the same checks, the same Keep or Discard. `/inbox` shows it within a few seconds.
-5. Messages from a phone that isn't linked are ignored: nothing saved, no model called, so a stranger can't spend
-   SIE credit. A linked copy is still limited like `/inbox` (15 messages in 10 minutes).
+5. The linked phone sees blue ticks and "typing…" while the agent reads, then a reply built by code from the
+   agent's checked result (never written by AI, so it can't state an amount the agent didn't work out): what it
+   read, what it does to the short day, or the agent's question, with the `/inbox` link. Linking gets a "Linked"
+   reply; a wrong code gets one only when the message clearly said "tmrw".
+6. Messages from a phone that isn't linked are ignored: nothing saved, no model called, no reply, so a stranger
+   can't spend SIE credit. A linked copy is still limited like `/inbox` (15 messages in 10 minutes).
+7. Phone keyboards change "tmrw" to "Tomorrow": a short message from an unlinked phone links it if it holds a live
+   code, however it's written. Changing who the phone plays keeps a code that's still waiting.
 
 | File | What it does |
 |---|---|
 | `webhook.ts` | Meta's signature, the setup check, reading a webhook into messages, link codes (pure, no network) |
 | `media.ts` | Downloading a photo or voice note from the Graph API (`v26.0`) |
-| `receive.ts` | What happens to one message: link, ignore, skip or read (database and network passed in, so it's unit-tested) |
+| `receive.ts` | What happens to one message: link, ignore, skip or read, and what to reply (database and network passed in, so it's unit-tested) |
+| `replies.ts` | The reply texts, built by code from the agent's result |
+| `send.ts` | Blue ticks with "typing…", and sending a reply (never throws: a failed reply is logged, the message is still read) |
 | `links.ts` | The database side: link codes, linked phones, saved messages |
 
 **Privacy.** The phone number is never stored, only an HMAC of it keyed with the app secret. A phone links to one
@@ -50,6 +59,19 @@ It needs the hosted link: Meta has to reach the webhook over HTTPS.
 5. WhatsApp > Configuration > Webhook: callback URL `https://<your-host>/api/whatsapp/webhook` and the verify token
    from step 3. Press Verify and save (Meta checks the live site there and then), then subscribe to the **messages**
    field.
-6. Open `/inbox`: the "Send it from your own WhatsApp" panel is there. Link your phone and send something.
+6. **Subscribe your app to the WhatsApp account.** Meta's test setup subscribes only its own "WA DevX Webhook
+   Events" app (the one behind "Check test webhooks"), so nothing reaches tmrw until yours is subscribed too. The
+   WhatsApp Business Account ID is on the API Setup page:
+
+   ```sh
+   curl -X POST -H "Authorization: Bearer $WHATSAPP_ACCESS_TOKEN" \
+     "https://graph.facebook.com/v26.0/<WHATSAPP_BUSINESS_ACCOUNT_ID>/subscribed_apps"
+   ```
+
+   A `GET` on the same address lists the subscribed apps: yours must be there.
+7. Open `/inbox`: the "Send it from your own WhatsApp" panel is there. Link your phone and send something.
+
+The access token also sends the replies. API Setup's temporary one lasts 24 hours: after that, texts are still read,
+but photos and voice notes can't be downloaded and replies aren't sent. A system user's token lasts.
 
 Without the keys the panel doesn't show and the webhook answers 404; everything else works.

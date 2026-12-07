@@ -21,6 +21,8 @@ export interface Arrival {
   media: { id: string; mimeType: string | null } | null;
   /** "sticker", "document", "location": what an OTHER message was. */
   type: string;
+  /** The shop's number it reached (Meta's phone number id): replies go out from it. */
+  phoneNumberId: string | null;
 }
 
 /** True when the header is Meta's signature of exactly these bytes. Constant-time, and false for anything malformed. */
@@ -57,7 +59,12 @@ const payload = z.object({
   object: z.literal("whatsapp_business_account"),
   entry: z.array(
     z.object({
-      changes: z.array(z.object({ field: z.string(), value: z.object({ messages: z.array(z.unknown()).optional() }) })),
+      changes: z.array(
+        z.object({
+          field: z.string(),
+          value: z.object({ metadata: z.object({ phone_number_id: z.string().max(40) }).optional(), messages: z.array(z.unknown()).optional() }),
+        }),
+      ),
     }),
   ),
 });
@@ -76,15 +83,17 @@ export function arrivalsIn(body: unknown): Arrival[] {
   for (const entry of parsed.data.entry) {
     for (const change of entry.changes) {
       if (change.field !== "messages") continue;
+      const phoneNumberId = change.value.metadata?.phone_number_id ?? null;
       for (const raw of change.value.messages ?? []) {
         const m = message.safeParse(raw);
         if (!m.success || IGNORED.has(m.data.type)) continue;
         const { id, from, type } = m.data;
-        if (type === "text" && m.data.text) out.push({ id, from, type, kind: "TEXT", text: m.data.text.body, media: null });
+        const base = { id, from, type, phoneNumberId };
+        if (type === "text" && m.data.text) out.push({ ...base, kind: "TEXT", text: m.data.text.body, media: null });
         else if (type === "image" && m.data.image)
-          out.push({ id, from, type, kind: "PHOTO", text: m.data.image.caption?.trim() || null, media: { id: m.data.image.id, mimeType: m.data.image.mime_type ?? null } });
-        else if (type === "audio" && m.data.audio) out.push({ id, from, type, kind: "VOICE", text: null, media: { id: m.data.audio.id, mimeType: m.data.audio.mime_type ?? null } });
-        else out.push({ id, from, type, kind: "OTHER", text: null, media: null });
+          out.push({ ...base, kind: "PHOTO", text: m.data.image.caption?.trim() || null, media: { id: m.data.image.id, mimeType: m.data.image.mime_type ?? null } });
+        else if (type === "audio" && m.data.audio) out.push({ ...base, kind: "VOICE", text: null, media: { id: m.data.audio.id, mimeType: m.data.audio.mime_type ?? null } });
+        else out.push({ ...base, kind: "OTHER", text: null, media: null });
       }
     }
   }
@@ -100,6 +109,28 @@ const LINK = new RegExp(`^\\s*tmrw\\s+([${CODE_ALPHABET}]{${CODE_LENGTH}})\\s*[.
 export function linkCodeIn(text: string | null): string | null {
   const m = text ? LINK.exec(text) : null;
   return m ? m[1]!.toUpperCase() : null;
+}
+
+const CODE_WORD = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`, "i");
+/** What a phone's keyboard may turn "tmrw" into. */
+const TMRW_WORD = /^(?:tmrw|tmr|tmw|tmrow|tomorrow|tomorow|tommorow|tommorrow)$/i;
+
+export interface CodeAttempt {
+  /** Words that could be a code, upper-cased. */
+  codes: string[];
+  /** Whether the message clearly meant a code ("tmrw …"), so a wrong one deserves an answer. */
+  explicit: boolean;
+}
+
+/**
+ * A short message that may hold a link code, however the phone's keyboard changed it: "Tomorrow k7q2mp 🙏",
+ * "K7Q2MP". Only a code that's live links anything; a wrong one is answered only when the message said "tmrw".
+ */
+export function codeAttemptIn(text: string | null): CodeAttempt | null {
+  const words = (text ?? "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  if (words.length === 0 || words.length > 4) return null;
+  const codes = [...new Set(words.filter((w) => CODE_WORD.test(w)).map((w) => w.toUpperCase()))];
+  return codes.length ? { codes, explicit: words.some((w) => TMRW_WORD.test(w)) } : null;
 }
 
 /** What tmrw tells the owner about a message it doesn't read. */

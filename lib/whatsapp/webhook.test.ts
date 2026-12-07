@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { arrivalsIn, linkCodeIn, otherNote, signatureOk, subscriptionReply } from "./webhook";
+import { arrivalsIn, codeAttemptIn, linkCodeIn, otherNote, signatureOk, subscriptionReply } from "./webhook";
 
 const SECRET = "app-secret-for-tests-only";
 const sign = (body: string, secret = SECRET) => `sha256=${createHmac("sha256", secret).update(body, "utf8").digest("hex")}`;
@@ -68,10 +68,11 @@ describe("arrivalsIn", () => {
         { from: "919800000001", id: "wamid.V1", type: "audio", audio: { id: "media-voice", mime_type: "audio/ogg; codecs=opus", voice: true } },
       ]),
     );
+    const shop = { from: "919800000001", phoneNumberId: "106540352242922" };
     expect(arrivals).toEqual([
-      { id: "wamid.T1", from: "919800000001", type: "text", kind: "TEXT", text: "Lakshmi ji doodh ka bill 62k ho gaya hai", media: null },
-      { id: "wamid.P1", from: "919800000001", type: "image", kind: "PHOTO", text: "Dec ka bill", media: { id: "media-photo", mimeType: "image/jpeg" } },
-      { id: "wamid.V1", from: "919800000001", type: "audio", kind: "VOICE", text: null, media: { id: "media-voice", mimeType: "audio/ogg; codecs=opus" } },
+      { ...shop, id: "wamid.T1", type: "text", kind: "TEXT", text: "Lakshmi ji doodh ka bill 62k ho gaya hai", media: null },
+      { ...shop, id: "wamid.P1", type: "image", kind: "PHOTO", text: "Dec ka bill", media: { id: "media-photo", mimeType: "image/jpeg" } },
+      { ...shop, id: "wamid.V1", type: "audio", kind: "VOICE", text: null, media: { id: "media-voice", mimeType: "audio/ogg; codecs=opus" } },
     ]);
   });
 
@@ -119,6 +120,23 @@ describe("linkCodeIn", () => {
     expect(linkCodeIn("tmrw K7Q2M0")).toBeNull();
     expect(linkCodeIn("please tmrw K7Q2MP")).toBeNull();
     expect(linkCodeIn(null)).toBeNull();
+  });
+});
+
+describe("codeAttemptIn", () => {
+  it("finds the code however the keyboard changed the message", () => {
+    expect(codeAttemptIn("Tomorrow k7q2mp 🙏")).toEqual({ codes: ["K7Q2MP"], explicit: true });
+    expect(codeAttemptIn("Tmrw. K7Q2MP")).toEqual({ codes: ["K7Q2MP"], explicit: true });
+    expect(codeAttemptIn("K7Q2MP")).toEqual({ codes: ["K7Q2MP"], explicit: false });
+  });
+
+  it("leaves ordinary messages alone", () => {
+    expect(codeAttemptIn("Lakshmi ji doodh ka bill 62k ho gaya hai")).toBeNull();
+    expect(codeAttemptIn("hello")).toBeNull();
+    expect(codeAttemptIn("")).toBeNull();
+    expect(codeAttemptIn(null)).toBeNull();
+    // A six-letter word could be a code: it's tried, but only a live code links anything (receive.test.ts).
+    expect(codeAttemptIn("THANKS")).toEqual({ codes: ["THANKS"], explicit: false });
   });
 });
 

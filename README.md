@@ -55,11 +55,13 @@ history shows when):
 - **Share from WhatsApp** (Android, with tmrw installed). Share a message, photo or voice note straight to `/inbox`.
   The shared item is staged for review; choose who sent it before asking the agent to read it. iPhone does not support
   this share target.
-- **Real WhatsApp, receive only** ([`lib/whatsapp`](lib/whatsapp/README.md)). Messages that reach the shop's
-  WhatsApp number (Meta's WhatsApp Cloud API) go straight to the inbox agent and wait on `/inbox` for Keep or
-  Discard. Each webhook is checked against Meta's signature; only phones linked to a copy of the shop are read, and
-  the phone number itself is never stored. tmrw never replies: reminders stay simulated, so a real customer can't be
-  messaged by mistake.
+- **Real WhatsApp** ([`lib/whatsapp`](lib/whatsapp/README.md)). Messages that reach the shop's WhatsApp number
+  (Meta's WhatsApp Cloud API) go straight to the inbox agent and wait on `/inbox` for Keep or Discard. The phone
+  that sent them gets blue ticks, "typing…", then a short reply built by code from what the agent read ("tmrw read
+  it. Doodhwala Dairy: ₹62,000 on Thu 10 Dec. Thu 10 Dec: ₹7,000 short now, ₹9,000 short with this."). Each webhook
+  is checked against Meta's signature; only a phone linked with a code from the owner's own `/inbox` is read or
+  answered, and its number is never stored. tmrw never messages a customer or a supplier: reminders stay
+  simulated.
 - **A suggested day for vague words** ([`lib/inbox/dates.ts`](lib/inbox/dates.ts)). "Mahine ke end tak de dunga"
   is still not a day, so nothing is counted, but the question now carries a day worked out by code from the shop's
   clock: "When will Shubh Vivah Caterers pay? Thu 31 Dec?" ("agle hafte" suggests next Monday; "jaldi" suggests
@@ -253,7 +255,7 @@ npm run dev             # http://localhost:3000
 | `CRON_SECRET` | Protects the route the scheduler calls for the daily check |
 | `SIE_API_KEY` | Superlinked SIE, from console.superlinked.com (US region) |
 | `AI_MODEL`, `GOOGLE_GENERATIVE_AI_API_KEY` | Gemini, for drafted reminders, explanations and Ask (default `gemini-3.5-flash-lite`) |
-| `WHATSAPP_NUMBER`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_ACCESS_TOKEN` | Real WhatsApp, receive only (optional; [setup](lib/whatsapp/README.md)) |
+| `WHATSAPP_NUMBER`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_ACCESS_TOKEN` | Real WhatsApp (optional; [setup](lib/whatsapp/README.md)) |
 
 Keys live only in `.env`, which is never committed. `.env.example` lists them all with no values.
 
@@ -293,7 +295,7 @@ Keys live only in `.env`, which is never committed. `.env.example` lists them al
 | [`lib/guard`](lib/guard) | The Margin Guard: 9 rules, receipts, the executor |
 | [`lib/ai`](lib/ai) | Gemini: Ask, drafted reminders, explanations, the privacy shield |
 | [`lib/upi`](lib/upi) | The simulated UPI gateway and signed callbacks |
-| [`lib/whatsapp`](lib/whatsapp/README.md) | Real WhatsApp, receive only: the signed webhook, phone links, media downloads |
+| [`lib/whatsapp`](lib/whatsapp/README.md) | Real WhatsApp: the signed webhook, phone links, media downloads, replies to the linked phone |
 | [`evals/inbox`](evals/inbox/README.md) | The accuracy test, its message sets and results |
 
 ## Licence
