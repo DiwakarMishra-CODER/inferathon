@@ -68,6 +68,10 @@ history shows when):
   already paid another customer's order is a warning, not a payment: "UTR 400000001648 is already linked to order
   #1648, paid by Fatima Sheikh... don't hand over goods." If it's the same customer's old payment while they still
   owe on another order, the agent asks for that payment's own UTR.
+- **Search old messages** (`/search`, [`lib/search/messages.ts`](lib/search/messages.ts)). Ask "Ghee wale ne rate
+  ke baare mein kya bola tha?" in any language and see the kept messages that answer it, best first, each marked
+  Strong, Close or Weak. SIE's Qwen3-Embedding compares meaning and Qwen3-Reranker orders the closest; code keeps the
+  search to the visitor's own shop and demo run, and limits searches so a public link can't run up SIE credit.
 - **Owed, promised and paid, kept apart** ([`lib/promises`](lib/promises/index.ts)). Shubh Vivah owes ₹48,000;
   they promise ₹30,000 on Friday; ₹25,000 arrives: ₹23,000 is still owed. A promise never changes what is owed; each
   promise keeps its history ("kal" became "Monday"), and two promises for one order are counted once.

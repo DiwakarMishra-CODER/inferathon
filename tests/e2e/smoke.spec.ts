@@ -13,6 +13,32 @@ test("today renders a forecast", async ({ page }) => {
   await expect(page.getByText("Available Cash Today")).toBeVisible({ timeout: 60000 });
 });
 
+test("search messages renders, and shows results from the search route when SIE is set up (B11)", async ({ page }) => {
+  await page.route("**/api/search", (route) =>
+    route.fulfill({
+      json: {
+        query: "ghee rate",
+        ambiguous: false,
+        models: { embedding: "Qwen/Qwen3-Embedding-0.6B", reranker: "Qwen/Qwen3-Reranker-0.6B" },
+        hits: [{ id: "e1", text: "Ghee ka rate agle mahine se ₹20 kilo badhega", score: 0.91, strength: "Strong", from: "Ghee Shakkar Traders" }],
+      },
+    }),
+  );
+  const response = await page.goto("/search");
+  expect(response?.status()).toBe(200);
+  await expect(page.getByRole("heading", { name: "What did they say about it?" })).toBeVisible({ timeout: 60000 });
+  const box = page.getByLabel("Your question");
+  if (!(await box.isVisible())) {
+    await expect(page.getByText("Search isn't set up yet")).toBeVisible();
+    return;
+  }
+  await box.fill("ghee rate");
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await expect(page.getByText("Ghee ka rate agle mahine se ₹20 kilo badhega")).toBeVisible();
+  await expect(page.getByText("Strong match")).toBeVisible();
+  await expect(page.getByText("Ghee Shakkar Traders")).toBeVisible();
+});
+
 test("a WhatsApp share is staged in the inbox for the owner to review", async ({ page }) => {
   await page.goto("/inbox");
   await page.evaluate(() => {

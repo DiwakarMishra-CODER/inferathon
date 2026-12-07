@@ -553,9 +553,12 @@ README's "New for Infer-a-thon" list and, if the inbox agent handles it, a few c
 10. [ ] **Read a whole chat.** Upload a WhatsApp "Export chat" `.txt`. Code splits it into messages (Android and iPhone
     write different formats), skips small talk, runs the rest through the inbox agent, and lists what's still open:
     promises not kept, orders not paid, adjustments not made. Keep SIE calls few (credits).
-11. [ ] **Search old messages.** "Ghee wale ne rate ke baare mein kya bola tha?" finds the forwarded message, in any
+11. [x] **Search old messages.** "Ghee wale ne rate ke baare mein kya bola tha?" finds the forwarded message, in any
     language, with SIE's embeddings (`multilingual-e5`) and reranker (`Qwen3-Reranker`). Ask the team before adding a
     database extension or a library.
+    Done: `/search` page, `POST /api/search`, `searchMessages` in `lib/search/messages.ts` (uses the existing
+    `searchEvidence`: the deployed models are Qwen3-Embedding and Qwen3-Reranker, not multilingual-e5). Only kept
+    inbox messages are indexed, so a fresh demo copy finds nothing until a message is kept. Not verified with live SIE.
 12. [x] **Share from WhatsApp.** A share target in `app/manifest.ts`, so on Android WhatsApp's Share menu sends a
     message, photo or voice note straight to `/inbox`. Needs the app installed; iPhone doesn't support it.
 13. [ ] **Real WhatsApp, receive only.** After hosting: Meta's WhatsApp Cloud API sends messages that reach the shop's
