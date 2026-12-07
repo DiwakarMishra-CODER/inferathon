@@ -1,0 +1,469 @@
+/*
+ * 7. Closing call to action + the landing footer (Mockup 7), on the dark green. Mobile first; the >=1180px block
+ * reproduces the mockup in mockup pixels (var(--u)). Characters: Agent B's layers (assets.ts), each character
+ * wrapped in a box at its mockup rectangle so the layers stack and animate together.
+ */
+
+.section {
+  position: relative;
+  background: var(--lp-night);
+  color: #fff;
+  padding: 72px 0 0;
+  overflow: hidden;
+}
+
+.frame {
+  padding-inline: var(--lp-gutter);
+}
+
+/* --- Copy ------------------------------------------------------------------------------------------------------- */
+.copy {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.logoWrap {
+  display: inline-block;
+}
+
+.logo {
+  font-size: 52px;
+  color: #fff;
+}
+
+.title {
+  margin-top: 22px;
+  font-size: clamp(38px, 9.4vw, 72px);
+  font-weight: 700;
+  line-height: 1.06;
+  letter-spacing: -0.03em;
+  color: #fff;
+}
+
+.title .em {
+  color: var(--lp-orange);
+  padding-right: 0.06em;
+}
+
+.br {
+  display: none;
+}
+
+.text {
+  margin-top: 22px;
+  max-width: 30em;
+  font-size: clamp(17px, 2.5vw, 24px);
+  line-height: 1.45;
+  color: var(--lp-cream);
+  text-wrap: balance;
+}
+
+.ctaWrap {
+  display: inline-block;
+  margin-top: 30px;
+}
+
+.ctaWrap .cta {
+  min-height: 60px;
+  padding: 0 1.5em;
+  font-size: 20px;
+  box-shadow: 0 10px 30px -14px rgb(0 0 0 / 0.5);
+  transition:
+    background-color var(--lp-hover) ease,
+    box-shadow var(--lp-hover) ease,
+    transform var(--lp-hover) var(--lp-ease);
+}
+
+.ctaWrap .cta:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 34px -14px rgb(0 0 0 / 0.6);
+}
+
+.ctaWrap .cta:active {
+  transform: translateY(0);
+}
+
+/* --- Scene: the two characters on the counter -------------------------------------------------------------------- */
+.scene {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  margin-top: 44px;
+  padding-bottom: 22px;
+}
+
+.shop {
+  position: relative;
+  width: 44%;
+  max-width: 300px;
+  margin-left: calc(var(--lp-gutter) * -1);
+}
+
+.robot {
+  position: relative;
+  width: 46%;
+  max-width: 300px;
+  margin-bottom: -2px;
+}
+
+.layer {
+  width: 100%;
+}
+
+.over {
+  position: absolute;
+  inset: 0;
+}
+
+.shopTicks,
+.robotTicks {
+  position: absolute;
+  overflow: visible;
+}
+
+.shopTicks {
+  left: 72.9%;
+  top: 35.3%;
+  width: 13.8%;
+  height: auto;
+}
+
+.robotTicks {
+  left: 26.8%;
+  top: 2%;
+  width: 15%;
+  height: auto;
+  transform: scaleX(-1);
+}
+
+/* The light-wood counter, full width under both characters. */
+.counter {
+  position: absolute;
+  z-index: 1;
+  bottom: 0;
+  left: calc(50% - 50vw);
+  width: 100vw;
+  height: 24px;
+  background: linear-gradient(
+    180deg,
+    #b8a676 0,
+    #f8d595 6%,
+    #fdd792 28%,
+    #fff0c2 31%,
+    #fde6b4 34%,
+    #e5a05a 37%,
+    #e39d55 92%,
+    #f2a657 96%,
+    #7a5a2e 100%
+  );
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .section[data-inview] .arm {
+    animation: cThumb 1500ms ease-in-out 1300ms 1 both;
+  }
+
+  .shopEyes {
+    animation: cBlink 5600ms ease-in-out 2400ms infinite;
+  }
+
+  .robotEyes {
+    animation: cBlink 6800ms ease-in-out 3600ms infinite;
+  }
+}
+
+@keyframes cThumb {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  20%,
+  60% {
+    transform: rotate(-7deg) translateY(-1%);
+  }
+  40%,
+  80% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes cBlink {
+  0%,
+  93%,
+  100% {
+    transform: scaleY(1);
+  }
+  95.5% {
+    transform: scaleY(0.12);
+  }
+}
+
+/* --- Footer ----------------------------------------------------------------------------------------------------- */
+.footer {
+  background: var(--lp-night);
+  color: #fff;
+}
+
+.footFrame {
+  padding: 26px var(--lp-gutter) 28px;
+}
+
+.footRow {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding-top: 22px;
+  border-top: 1px solid #3c6453;
+}
+
+.footLogo {
+  font-size: 40px;
+  color: #fff;
+  margin-bottom: 8px;
+}
+
+.footLinks {
+  display: grid;
+  gap: 2px;
+}
+
+.footLink,
+.footSl {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 500;
+  text-decoration: none;
+  border-radius: 8px;
+  transition:
+    color var(--lp-hover) ease,
+    opacity var(--lp-hover) ease;
+}
+
+.footLink:hover {
+  color: var(--lp-cream);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.footSl:hover {
+  opacity: 0.85;
+}
+
+.footer :focus-visible {
+  outline-color: var(--lp-cream);
+}
+
+.footIcon {
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+
+.footPowered {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  font-size: 17px;
+  color: #e8efe9;
+}
+
+.footSlLogo {
+  display: block;
+  height: 32px;
+  width: auto;
+  color: #fff;
+}
+
+/* Muted on the dark green: 7.1:1. */
+.footNote {
+  margin-top: 20px;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #a7bcb0;
+}
+
+/* --- Tablet ----------------------------------------------------------------------------------------------------- */
+@media (min-width: 720px) {
+  .section {
+    padding-top: 96px;
+  }
+
+  .scene {
+    margin-top: -20px;
+    padding-bottom: 30px;
+  }
+
+  .shop {
+    width: 30%;
+    max-width: 320px;
+  }
+
+  .robot {
+    width: 30%;
+    max-width: 320px;
+  }
+
+  .counter {
+    height: 30px;
+  }
+
+  .footRow {
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 24px;
+  }
+
+  .footLinks {
+    display: flex;
+    gap: 28px;
+    padding-left: 28px;
+    border-left: 1px solid #3c6453;
+  }
+
+  .footLogo {
+    margin-bottom: 0;
+  }
+}
+
+/* --- Desktop: Mockup 7, in mockup pixels ------------------------------------------------------------------------ */
+@media (min-width: 1180px) {
+  .section {
+    padding: 0;
+  }
+
+  .frame {
+    padding: calc(var(--u) * 62) 0 0;
+    min-height: calc(var(--u) * 795);
+  }
+
+  .logo {
+    font-size: calc(var(--ut) * 100);
+  }
+
+  .title {
+    margin-top: calc(var(--u) * 30);
+    font-size: calc(var(--ut) * 89);
+    line-height: 1.02;
+    letter-spacing: -0.03em;
+  }
+
+  .br {
+    display: inline;
+  }
+
+  .text {
+    max-width: none;
+    margin-top: calc(var(--u) * 30);
+    font-size: calc(var(--ut) * 33);
+    line-height: 1.33;
+    text-wrap: initial;
+  }
+
+  .ctaWrap {
+    margin-top: calc(var(--u) * 46);
+  }
+
+  .ctaWrap .cta {
+    width: calc(var(--u) * 562);
+    min-height: calc(var(--u) * 104);
+    padding: 0 calc(var(--u) * 40);
+    gap: calc(var(--u) * 22);
+    font-size: calc(var(--ut) * 45);
+  }
+
+  /* Characters and the counter at their mockup coordinates, measured from the frame's top-left. */
+  .scene {
+    position: static;
+    display: block;
+    margin: 0;
+    padding: 0;
+  }
+
+  .shop,
+  .robot {
+    position: absolute;
+    max-width: none;
+    margin: 0;
+  }
+
+  .shop {
+    left: calc(var(--u) * 0);
+    top: calc(var(--u) * 150);
+    width: calc(var(--u) * 450);
+    height: calc(var(--u) * 600);
+  }
+
+  .robot {
+    left: calc(var(--u) * 1205);
+    top: calc(var(--u) * 450);
+    width: calc(var(--u) * 400);
+    height: calc(var(--u) * 305);
+  }
+
+  .counter {
+    top: calc(var(--u) * 745);
+    bottom: auto;
+    height: calc(var(--u) * 33);
+  }
+
+  .footFrame {
+    padding: calc(var(--u) * 16) calc(var(--u) * 82) calc(var(--u) * 24) calc(var(--u) * 100);
+  }
+
+  .footRow {
+    grid-template-columns: calc(var(--u) * 236) calc(var(--u) * 695) 1fr;
+    gap: 0;
+    min-height: calc(var(--u) * 100);
+    padding-top: calc(var(--u) * 14);
+    border-top-width: calc(var(--u) * 2);
+    margin-right: calc(var(--u) * -8);
+  }
+
+  .footLogo {
+    font-size: calc(var(--ut) * 64);
+  }
+
+  .footLinks {
+    gap: calc(var(--u) * 106);
+    min-height: calc(var(--u) * 46);
+    padding-left: calc(var(--u) * 92);
+    border-left-width: calc(var(--u) * 2);
+    border-right: calc(var(--u) * 2) solid #3c6453;
+  }
+
+  .footLink {
+    gap: calc(var(--u) * 29);
+    font-size: calc(var(--ut) * 25);
+  }
+
+  .footIcon {
+    width: calc(var(--u) * 38);
+    height: calc(var(--u) * 38);
+  }
+
+  .footPowered {
+    justify-content: flex-end;
+    gap: calc(var(--u) * 28);
+    font-size: calc(var(--ut) * 23);
+  }
+
+  .footSlLogo {
+    height: calc(var(--u) * 54);
+  }
+
+  .footNote {
+    margin-top: calc(var(--u) * 6);
+    font-size: max(13px, calc(var(--ut) * 16));
+  }
+}
