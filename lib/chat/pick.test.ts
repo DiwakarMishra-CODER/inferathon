@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseChat } from "./parse";
-import { joinRuns, namesMoney, pickMessages } from "./pick";
+import { guessSelf, joinRuns, namesMoney, pickMessages } from "./pick";
 
 const line = (day: number, time: string, sender: string, text: string) => `${String(day).padStart(2, "0")}/12/26, ${time} - ${sender}: ${text}`;
 
@@ -50,5 +50,14 @@ describe("which chat messages the agent reads (B10)", () => {
   it("a media message breaks a run, so two thoughts aren't glued together", () => {
     const chat = parseChat([line(1, "9:00 am", "A", "48k"), line(1, "9:01 am", "A", "<Media omitted>"), line(1, "9:02 am", "A", "aur 2k")].join("\n"));
     expect(joinRuns(chat.messages).map((b) => b.text)).toEqual(["48k", "aur 2k"]);
+  });
+});
+
+describe("which side of the chat is the shop (B10)", () => {
+  it("the participant named like the shop, else the only one who isn't a known contact, else unknown", () => {
+    expect(guessSelf(["Shubh Vivah Caterers", "Chashni Sweets"], "Chashni Sweets", ["Shubh Vivah Caterers"])).toBe("Chashni Sweets");
+    expect(guessSelf(["Shubh Vivah Caterers", "Lakshmi"], "Chashni Sweets", ["Shubh Vivah Caterers"])).toBe("Lakshmi");
+    expect(guessSelf(["Shubh Vivah Caterers", "Lakshmi", "Bunty"], "Chashni Sweets", ["Shubh Vivah Caterers"])).toBeNull();
+    expect(guessSelf(["Lakshmi"], "Chashni Sweets", [])).toBeNull();
   });
 });

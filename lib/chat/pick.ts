@@ -95,3 +95,16 @@ export function pickMessages(chat: ParsedChat, self: string | null, limit: numbe
   skipped.over_limit = money.slice(0, money.length - read.length).reduce((n, b) => n + b.count, 0);
   return { read, skipped, total: chat.messages.length };
 }
+
+/**
+ * Which participant is the shop: the one whose name holds the shop's name, else the only one who isn't a known
+ * supplier, customer or staff member. Null when code can't tell; the owner picks.
+ */
+export function guessSelf(participants: readonly string[], shopName: string, known: readonly string[]): string | null {
+  const shop = shopName.trim().toLowerCase();
+  const named = participants.find((p) => shop && p.toLowerCase().includes(shop));
+  if (named) return named;
+  const knownSet = new Set(known.map((k) => k.toLowerCase()));
+  const unknown = participants.filter((p) => !knownSet.has(p.toLowerCase()));
+  return participants.length >= 2 && unknown.length === 1 ? unknown[0]! : null;
+}

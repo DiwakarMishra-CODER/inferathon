@@ -33,6 +33,11 @@ export interface InboxInput {
   text?: string;
   audio?: { data: Uint8Array; format: string };
   image?: Uint8Array;
+  /**
+   * The day the message was sent, when it isn't today: a message from an exported chat (B10). "Kal" is read from this
+   * day. Everything else (records, forecast, what is still unpaid) is still as of today.
+   */
+  receivedOn?: IsoDate;
 }
 
 function capital(text: string): string {
@@ -304,13 +309,14 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
 
   // A bill's "due by" line comes before any other day on it (the bill's own date isn't when to pay).
   const billDue = kind === "supplier_bill" ? dueLine(original) : null;
-  let day = resolveDay(billDue ?? fields.when ?? "", ctx.today);
-  if (!day.date && !day.vague && billDue) day = resolveDay(fields.when ?? "", ctx.today);
-  if (!day.date && !day.vague) day = resolveDay(readable, ctx.today);
-  if (!day.date && !day.vague && english) day = resolveDay(original, ctx.today);
+  const sentOn = input.receivedOn ?? ctx.today;
+  let day = resolveDay(billDue ?? fields.when ?? "", sentOn);
+  if (!day.date && !day.vague && billDue) day = resolveDay(fields.when ?? "", sentOn);
+  if (!day.date && !day.vague) day = resolveDay(readable, sentOn);
+  if (!day.date && !day.vague && english) day = resolveDay(original, sentOn);
   // Like an amount, a day read from the English must be in the message itself.
-  if (english && day.date && !dayNamedIn(original, day.date, ctx.today)) {
-    const own = resolveDay(original, ctx.today);
+  if (english && day.date && !dayNamedIn(original, day.date, sentOn)) {
+    const own = resolveDay(original, sentOn);
     notes.push(`The English says ${formatDay(day.date)}, which isn't in the message${own.date ? `; the message says ${formatDay(own.date)}` : ", so there's no day"}.`);
     day = own;
   }
@@ -339,7 +345,7 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
     const upcoming = ctx.dues.filter((d) => d.payeeId === supplier.id && d.status !== "PAID").sort((a, b) => a.dueOn.localeCompare(b.dueOn));
     const due = pickDue(upcoming, date);
     // "18 ki jagah 22 tareek de dena": no amount, but the message names the planned day and a new one, so it moves.
-    const movedOnly = !amount && due && date && date !== due.dueOn && dayNamedIn(original, due.dueOn, ctx.today);
+    const movedOnly = !amount && due && date && date !== due.dueOn && dayNamedIn(original, due.dueOn, sentOn);
     if (!amount && !movedOnly) {
       questions.push(`How much is ${supplier.name}'s bill?`);
       say("No amount, so nothing changes yet.", false);

@@ -550,9 +550,14 @@ README's "New for Infer-a-thon" list and, if the inbox agent handles it, a few c
 9. [ ] **Privacy shield.** Before a message or question goes to Gemini, SIE's PII model (`superlinked/pii-redact`:
    test it on Hindi names first) hides phone numbers, UPI IDs and names; the answer puts them back. Show it in the
    work panel.
-10. [ ] **Read a whole chat.** Upload a WhatsApp "Export chat" `.txt`. Code splits it into messages (Android and iPhone
+10. [x] **Read a whole chat.** Upload a WhatsApp "Export chat" `.txt`. Code splits it into messages (Android and iPhone
     write different formats), skips small talk, runs the rest through the inbox agent, and lists what's still open:
     promises not kept, orders not paid, adjustments not made. Keep SIE calls few (credits).
+    Done: `/chat` page, `POST /api/chat-import` (`preview`: code only, no SIE; `read`: the agent). `lib/chat` parses
+    both formats, joins runs, skips small talk by code (`namesMoney`), reads at most 8 (newest), and `chatReport`
+    lists what's open as of today. `InboxInput.receivedOn` makes "kal" count from the sent day; `readChatMessages`
+    (lib/inbox) uses the inbox's per-visitor limit and saves nothing. Sample: `public/samples/chat-shubh-vivah.txt`.
+    Not verified with live SIE.
 11. [x] **Search old messages.** "Ghee wale ne rate ke baare mein kya bola tha?" finds the forwarded message, in any
     language, with SIE's embeddings (`multilingual-e5`) and reranker (`Qwen3-Reranker`). Ask the team before adding a
     database extension or a library.

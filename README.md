@@ -72,6 +72,11 @@ history shows when):
   ke baare mein kya bola tha?" in any language and see the kept messages that answer it, best first, each marked
   Strong, Close or Weak. SIE's Qwen3-Embedding compares meaning and Qwen3-Reranker orders the closest; code keeps the
   search to the visitor's own shop and demo run, and limits searches so a public link can't run up SIE credit.
+- **Read a whole chat** (`/chat`, [`lib/chat`](lib/chat/index.ts)). Upload a WhatsApp "Export chat" file (Android
+  or iPhone). Code splits it, joins each person's back-to-back lines and skips small talk, the shop's own side and
+  media, so the inbox agent reads only messages about money (at most 8). "Kal" is read from the day each message was
+  sent. Code then checks them against today's records and lists what's still open: promises not kept ("Promised 2
+  times"), payments not verified, short payments, orders not recorded, adjustments not made. Nothing is saved.
 - **Owed, promised and paid, kept apart** ([`lib/promises`](lib/promises/index.ts)). Shubh Vivah owes ₹48,000;
   they promise ₹30,000 on Friday; ₹25,000 arrives: ₹23,000 is still owed. A promise never changes what is owed; each
   promise keeps its history ("kal" became "Monday"), and two promises for one order are counted once.

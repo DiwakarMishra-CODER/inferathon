@@ -305,6 +305,13 @@ describe("which order a vague promise is about: SIE's reranker, then code decide
     expect(r).toMatchObject({ status: "QUESTION", proposal: null });
     expect(r.questions).toEqual(["When will Shubh Vivah Caterers pay? Thu 31 Dec?"]);
   });
+
+  it("a message from an exported chat reads \"kal\" from the day it was sent, not today (B10)", async () => {
+    const { sie } = stand({ english: "I will pay 12,000 tomorrow.", kinds: spread(["payment_promise", 0.8], ["customer_order", 0.1]), fields: { amount: "12,000", when: "kal" } }); // STAND-IN
+    const r = await readMessage({ sender: "Shubh Vivah Caterers", text: "12,000 kal pakka de dunga", receivedOn: "2026-11-30" }, sie, ctx);
+    expect(r.date).toBe("2026-12-01");
+    expect(r.proposal).toMatchObject({ kind: "EXPECT_MONEY", date: "2026-12-01", orderId: giftBoxes!.id });
+  });
 });
 
 describe("a WhatsApp order becomes a real order (B1)", () => {
