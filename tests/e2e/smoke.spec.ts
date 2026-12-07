@@ -14,67 +14,25 @@ test("today renders a forecast", async ({ page }) => {
 });
 
 test("search messages renders, and shows results from the search route when SIE is set up (B11)", async ({ page }) => {
-  await page.route("**/api/search", (route) =>
+  // Mock matches the canonical SearchClient shape (lib/search/messages.ts):
+  // scores never leave the server, hits carry sender/occurredOn/sourceKind.
+  await page.route("**/api/search?**", (route) =>
     route.fulfill({
       json: {
-        query: "ghee rate",
-        ambiguous: false,
-        models: { embedding: "Qwen/Qwen3-Embedding-0.6B", reranker: "Qwen/Qwen3-Reranker-0.6B" },
-        hits: [{ id: "e1", text: "Ghee ka rate agle mahine se ₹20 kilo badhega", score: 0.91, strength: "Strong", from: "Ghee Shakkar Traders" }],
+        mode: "semantic",
+        sieConfigured: true,
+        hits: [{ id: "e1", text: "Ghee ka rate agle mahine se ₹20 kilo badhega", sender: "Ghee Shakkar Traders", occurredOn: "2026-12-01", sourceKind: "message" }],
       },
     }),
   );
   const response = await page.goto("/search");
   expect(response?.status()).toBe(200);
-  await expect(page.getByRole("heading", { name: "What did they say about it?" })).toBeVisible({ timeout: 60000 });
-  const box = page.getByLabel("Your question");
-  if (!(await box.isVisible())) {
-    await expect(page.getByText("Search isn't set up yet")).toBeVisible();
-    return;
-  }
+  await expect(page.getByRole("heading", { name: "Search old messages" })).toBeVisible({ timeout: 60000 });
+  const box = page.getByLabel("Words to look for");
   await box.fill("ghee rate");
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(page.getByText("Ghee ka rate agle mahine se ₹20 kilo badhega")).toBeVisible();
-  await expect(page.getByText("Strong match")).toBeVisible();
-  await expect(page.getByText("Ghee Shakkar Traders")).toBeVisible();
-});
-
-test("read a whole chat: the sample is split by code, then the agent's report lists what's still open (B10)", async ({ page }) => {
-  const response = await page.goto("/chat");
-  expect(response?.status()).toBe(200);
-  await expect(page.getByRole("heading", { name: "What did this chat leave open?" })).toBeVisible({ timeout: 60000 });
-  await page.getByRole("button", { name: "Try the sample chat (Simulated)" }).click();
-  // The preview is real: code alone, no SIE.
-  await expect(page.getByText("12 messages (Android export).")).toBeVisible({ timeout: 30000 });
-  await expect(page.getByText("Tuesday ko pakka 48,000 bhej dunga")).toBeVisible();
-  await expect(page.getByLabel("Which one is your shop?")).toHaveValue("Chashni Sweets");
-  const read = page.getByRole("button", { name: "Read 2 messages with the agent" });
-  if (!(await read.isVisible())) {
-    await expect(page.getByText("Reading needs an SIE key")).toBeVisible();
-    return;
-  }
-  // Reading calls SIE: the route's reply is mocked here.
-  await page.route("**/api/chat-import", async (route) => {
-    const body = route.request().postDataJSON() as Record<string, unknown>;
-    if (body.mode !== "read") return route.continue();
-    const preview = await (await route.fetch({ postData: JSON.stringify({ ...body, mode: "preview" }) })).json();
-    await route.fulfill({
-      json: {
-        ...preview,
-        notRead: 0,
-        report: {
-          open: [{ kind: "promise_due", who: "Shubh Vivah Caterers", title: "Shubh Vivah Caterers promised ₹48,000 by Tue 8 Dec", detail: "Order #1650 has ₹48,000 unpaid. Counted as promised, not paid. Promised 2 times in this chat; this is the latest.", sentOn: "2026-12-02" }],
-          kept: 0,
-          nothingOpen: 0,
-          failed: 0,
-        },
-      },
-    });
-  });
-  await read.click();
-  await expect(page.getByRole("heading", { name: "1 still open" })).toBeVisible();
-  await expect(page.getByText("Shubh Vivah Caterers promised ₹48,000 by Tue 8 Dec")).toBeVisible();
-  await expect(page.getByText("Promised", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Search results").getByText(/Ghee Shakkar Traders/)).toBeVisible();
 });
 
 test("a WhatsApp share is staged in the inbox for the owner to review", async ({ page }) => {

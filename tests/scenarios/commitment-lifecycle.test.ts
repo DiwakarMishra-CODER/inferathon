@@ -51,6 +51,31 @@ describe("Commitment lifecycle", () => {
     expect(input.promises).toEqual([{ orderId: "ord_future", date: "2026-12-10", amountCents: 2500000 }]);
   });
 
+  it("a partially paid order with an eligible promise counts only the promise remaining, never the pending remainder today as well", () => {
+    // Canonical contract: obligation ₹48,000, verified receipt ₹25,000 allocated, latest promise
+    // commitment ₹30,000, so ₹5,000 remains under the promise. The ₹23,000 pending remainder must not
+    // arrive today on top of the ₹5,000 on the promised day, and the unpromised ₹18,000 is not cash.
+    const base: StoreRows = {
+      store: { id: "st_test", minimumBalanceCents: 5000000, tightMarginCents: 100000, openingBalanceCents: 10000000, openingBalanceOn: "2026-11-01" },
+      ledger: [],
+      payees: [],
+      dues: [],
+      setAsides: [],
+      gapLoans: [],
+      pendingOrders: [{
+        id: "ord_1", number: 1090, totalCents: 4800000, netCents: 2300000, riskHold: false, cleared: true,
+        failedAttempts: 0, placedOn: "2026-12-01", customerFirstSeenOn: "2026-11-01", customerPaidOrders: 4,
+      }],
+      typicalOrderCents: 4800000,
+    };
+    const withoutPromise = inputFromRows(base, "st_test", TODAY);
+    expect(withoutPromise.extraIn.get(TODAY)).toBe(2300000);
+
+    const input = inputFromRows({ ...base, promises: [{ orderId: "ord_1", date: "2026-12-10", amountCents: 500000 }] }, "st_test", TODAY);
+    expect(input.extraIn.get(TODAY) ?? 0).toBe(0);
+    expect(input.promises).toEqual([{ orderId: "ord_1", date: "2026-12-10", amountCents: 500000 }]);
+  });
+
   it("reserve violation (action makes a day worse) is BLOCK, while an already-short day that the action doesn't worsen is allowed", () => {
     const recovered = previewDemoForecast({ recovered: true });
     const short = previewDemoForecast();

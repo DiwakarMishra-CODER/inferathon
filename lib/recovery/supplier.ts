@@ -11,8 +11,10 @@ export interface ParsedSupplierResponse {
   note: string | null;
 }
 
-const ACCEPT = /\b(?:ok|okay|theek|thik|haan|han|yes|fine|done|kar denge|de denge|kar dunga|de dunga|ho jayega|ho jayegi)\b/i;
-const REFUSE = /\b(?:no|nahi|nahin|nako|can't|cannot|not possible|abhi nahi)\b/i;
+const ACCEPT = /\b(?:ok|okay|theek|thik|haan|han|yes|fine|done|kar denge|de denge|kar dunga|de dunga|ho jayega|ho jayegi)\b|ठीक|हाँ|हां|कर देंगे|दे देंगे|हो जाएगा/i;
+// A bare "no" mid-sentence ("Bill no 42") is not a refusal: the short refusal
+// words only count at the start of a line/sentence or after punctuation.
+const REFUSE = /(?:^|[,;:]\s*)(?:no|nahi|nahin|nako)(?![A-Za-z])|(?:^|[,;:]\s*)(?:नहीं|नही|मना)(?![\u0900-\u097F])|\b(?:can't|cannot|not possible|abhi nahi)\b|नहीं होगा|नही होगा/im;
 
 export function parseSupplierResponse(text: string, todayDate: IsoDate = today()): ParsedSupplierResponse {
   let day = resolveDay(text, todayDate);

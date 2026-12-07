@@ -326,10 +326,12 @@ never edited in. A receipt holds:
 
 ## 7. Design
 
-The new laptop flow lives at `/` (`components/tmrw/`): login → 9-step setup → station → train arrival → window seats
+The new laptop flow lives at `/app` (`components/tmrw/`): login → 9-step setup → station → train arrival → window seats
 (Calendar, Ventures, Insights) with a top dock (Settings, Daily brief, Requests, Pro). It follows the design handoff
 in `design/tmrw-handoff/` (in the repo; the artwork the app uses is cut from it into `public/tmrw/`). The windows are
-"Coming soon" placeholders until they're designed. The assistant is called Pip. Writing rules from the handoff: use a
+"Coming soon" placeholders until they're designed. As of the 7 Dec integration, `/` is the public landing page
+(`components/landing/site/`), the installed-app start URL is `/today`, and `/app` has no link from the landing
+page or owner navigation yet - grounding it is still open work, not a migration. The assistant is called Pip. Writing rules from the handoff: use a
 hyphen, never a middle dot; no lightning-bolt icons. The old "banknote / money desk" screens under `/today` are going
 away. These rules stay:
 
@@ -474,15 +476,25 @@ the same thing. When it's done, tick it here (`[x]`) in the same commit.
 
 ### A. Needed to submit
 
-- [ ] **Docker.** A `Dockerfile` and `compose.yaml`: `docker compose up` starts the app and a Postgres database with
-  the demo shop loaded (migrations and seed run on start). Keys come from `.env`, never baked into the image. Done
-  when, on a clean machine, `docker compose up` and then http://localhost:3000 shows Chashni Sweets.
+- [ ] **Docker.** A `Dockerfile` and `compose.yaml` (plus `.dockerignore`, entrypoint runs migrate + seed-if-empty):
+  `docker compose up` starts the app and a Postgres database with the demo shop loaded. Keys come from `.env`,
+  never baked into the image. Done when, on a clean machine, `docker compose up` and then http://localhost:3000
+  shows Chashni Sweets. Update 7 Dec: files present and coherent; CI builds the image; a clean-machine
+  `docker compose up` run is still unverified (the integration machine ran out of memory during local builds).
 - [x] **CI: the checks.** `.github/workflows/check.yml` runs `npm run check`, the production build, the
-  end-to-end test (`npm run e2e`), a Docker build and a gitleaks secret scan on every push. Verified locally:
-  `npm run check` (51 files, 361 tests) and `npm run e2e` (24 passed) pass; `npm run build` passes.
+  end-to-end test (`npm run e2e`), a Docker build and a gitleaks secret scan on every push. Verified locally on
+  the integrated tree (7 Dec): `npm run check` (77 test files passed, 644 tests passed, 8 DB-integration tests
+  skipped without `TEST_DATABASE_URL`), `npm run build` passes, and e2e passes on the laptop project (all
+  specs) plus the phone project for landing/smoke/bolo/supplier-ask/search. The 8 DB tests in
+  `tests/db/financial-concurrency.integration.test.ts` pass against a disposable Postgres when both URLs point
+  at it; CI does not set `TEST_DATABASE_URL`, so they skip there.
 - [ ] **Hosting.** A Supabase project (Paris) and a Vercel project, section 8. Keys go into Vercel's Environment
   Variables, never the repo; a production deploy runs the migrations. Load the demo shop, set `APP_URL`. Done when anyone
-  can open the link and try their own message or bill photo on `/inbox`.
+  can open the link and try their own message or bill photo on `/inbox`. Update 7 Dec: Vercel is connected to
+  this repo (Vercel status checks on `main` commits; production deploys run `prisma migrate deploy`), and
+  `render.yaml` keeps automatic deploys off. The public URL is not recorded in the repo yet, and the integrated
+  branch was deliberately not merged to `main` until the team confirms the Vercel environment (pushing `main`
+  deploys production and migrates the production database).
 - [ ] **README.** Setup steps; how SIE is used (each model and its job, from `lib/inbox/README.md`); the "New for
   Infer-a-thon" list; the accuracy numbers from `evals/inbox/results/practice.md`, including the before-the-fixes
   numbers, and the hidden-set number once it exists.
@@ -506,13 +518,11 @@ until the owner taps Keep; anything that moves money or contacts a customer goes
 simulated says "Simulated". Each feature gets unit tests (recorded SIE replies, no live calls in tests), a line in the
 README's "What tmrw does" list and, if the inbox agent handles it, a few cases in `evals/inbox/practice.json`.
 
-1. [ ] **WhatsApp order becomes a real order.** Today a customer order from the inbox is only a note (`customer_order`
-   in `lib/inbox/pipeline.ts`). On Keep (`lib/inbox/changes.ts`), create a real unpaid `Order` with `OrderItem`s:
-   the customer (or a new one), each item priced by code from `Product.priceCents`, and `dueOn` from the message. An
-   unknown item, no price or no day: ask. Ask the owner whether the customer agreed to reminders (Guard rule 2). The
-   risk check still applies (a new buyer's big first order is held, not counted). Then the Recovery agent
-   (`lib/recovery`) reminds them when it's due and unpaid, and the payment marks it paid. Demo: order, not paid,
-   reminder, paid.
+1. [x] **WhatsApp order becomes a real order.** Done on `main`: Keep creates a real unpaid `Order` with `OrderItem`s
+   priced by code from `Product.priceCents` (`lib/inbox/changes.ts` `createOrderFrom`); unknown item, no price or
+   no day asks the owner. Caveats: consent is a note in the proposal (new customers default to reminders off),
+   not a separate owner question; a first order is created unpaid (not forecast-counted) rather than put on a
+   Guard risk hold. Recovery reminds only with consent.
 2. [x] **Udhaar check.** When an order comes from a customer who still owes money or has paid late before, say so
    with numbers from code: "Shubh Vivah still owes ₹48,000, due Tue 1 Dec. Ask for half in advance before you
    start." What a customer owes is already in the inbox agent's context (`owes` in `pipeline.ts`); add how late
@@ -542,11 +552,11 @@ README's "What tmrw does" list and, if the inbox agent handles it, a few cases i
    `20261206120000_supplier_outbox_order_optional` (supplier messages have no order) - deploy it wherever the app
    already runs. Not done: the draft does not mention how reliably the shop has paid the supplier, and live Gemini
    drafting is unverified (no key in this environment; tests use mock model replies).
-6. [ ] **Supplier owes you: damaged goods and adjustments.** "10 litre doodh kharab tha", "next bill mein adjust kar
-   denge": record what the supplier owes (₹4,000). When that supplier's next bill (photo or text) arrives, code checks
-   the adjustment is on it (a minus line, or a total ₹4,000 lower than expected). If not: warn the owner and draft a
-   reminder to the supplier. Needs a new table (a `prisma/` change: say so, section 10) and probably a new kind in
-   the sorting step (`lib/inbox/rules.ts`).
+6. [x] **Supplier owes you: damaged goods and adjustments.** Done on `main`: a supplier-credit message records
+   what the supplier owes (`SupplierCredit` table, migration `20261206150000_supplier_credit`); when the next bill
+   arrives, code distinguishes a shown adjustment line (marks it shown and records a non-cash
+   `FinancialAdjustment`) from a lower total with no line (asks, never counts it as fulfilled) and from missing
+   (asks). Not done: no drafted reminder to the supplier when the credit is absent - the owner gets the question.
 7. [ ] **Supplier owes you: cashback and schemes.** "December scheme: 100 kg ghee before 15 Dec, 5% cashback": save
    the scheme's terms; code adds up that supplier's bills; once the shop qualifies, work out what's owed (₹2,100 on a
    ₹42,000 bill) and check it arrives (a credit note, or a lower bill). Same table as item 6.
@@ -566,23 +576,27 @@ README's "What tmrw does" list and, if the inbox agent handles it, a few cases i
    Not done: there is no sorting-model routing to the inbox agent or to Guard proposals - every voice question goes
    to Ask, and commands are refused with a pointer to the app screens. Live Whisper, a real microphone and a real
    Hindi voice are unverified (no `SIE_API_KEY` here; tests mock the browser APIs and the two routes).
-9. [ ] **Privacy shield.** Before a message or question goes to Gemini, SIE's PII model (`superlinked/pii-redact`:
-   test it on Hindi names first) hides phone numbers, UPI IDs and names; the answer puts them back. Show it in the
-   work panel.
-10. [x] **Read a whole chat.** Upload a WhatsApp "Export chat" `.txt`. Code splits it into messages (Android and iPhone
-    write different formats), skips small talk, runs the rest through the inbox agent, and lists what's still open:
-    promises not kept, orders not paid, adjustments not made. Keep SIE calls few (credits).
-    Done: `/chat` page, `POST /api/chat-import` (`preview`: code only, no SIE; `read`: the agent). `lib/chat` parses
-    both formats, joins runs, skips small talk by code (`namesMoney`), reads at most 8 (newest), and `chatReport`
-    lists what's open as of today. `InboxInput.receivedOn` makes "kal" count from the sent day; `readChatMessages`
-    (lib/inbox) uses the inbox's per-visitor limit and saves nothing. Sample: `public/samples/chat-shubh-vivah.txt`.
-    Not verified with live SIE.
+9. [x] **Privacy shield.** Done on `main`: `lib/ai/shield.ts` runs SIE `superlinked/pii-redact` plus code
+   regexes before Gemini drafts and Ask, hides values in tool outputs, and restores them in answers
+   (`lib/ai/run.ts`, `lib/ai/ask.ts`). Bounds, honestly: the SIE scan sees the first 1,500 characters (the code
+   pass covers the full text, so unknown Hindi names past the cap can reach the model), system prompts are not
+   shielded (shop name and date only), and live Hindi PII behaviour is unverified (no `SIE_API_KEY` here).
+10. [x] **Read a whole chat.** Done in the integration (`lib/chatimport/`, mounted on `/inbox`): Android and
+    iPhone exports parse deterministically (full multiline headers only, DMY/MDY auto-detect with an ambiguity
+    prompt, timestamps kept at +05:30, caps 3 MB / 5,000 messages); small talk is skipped by code; business
+    messages run through the inbox agent in bounded batches (60 reads per run, resumable across runs via a
+    stored `processedAt` marker, so re-imports never duplicate proposals or records). Imported messages are
+    stored (`ImportedMessage`, fingerprint-unique per store) and become keyword-searchable immediately and
+    semantically searchable once indexed. Not done: there is no separate "still open" summary list - the
+    proposals themselves are the review queue.
 11. [x] **Search old messages.** "Ghee wale ne rate ke baare mein kya bola tha?" finds the forwarded message, in any
     language, with SIE's embeddings (`multilingual-e5`) and reranker (`Qwen3-Reranker`). Ask the team before adding a
     database extension or a library.
-    Done: `/search` page, `POST /api/search`, `searchMessages` in `lib/search/messages.ts` (uses the existing
-    `searchEvidence`: the deployed models are Qwen3-Embedding and Qwen3-Reranker, not multilingual-e5). Only kept
-    inbox messages are indexed, so a fresh demo copy finds nothing until a message is kept. Not verified with live SIE.
+    Done: `/search` page (secondary nav), `GET /api/search`, `searchMessages` in `lib/search/messages.ts` (the
+    deployed models are Qwen3-Embedding and Qwen3-Reranker, not multilingual-e5; raw scores never leave the
+    server). Kept inbox messages are indexed on Keep; imported chat messages are keyword-searchable at once and
+    semantic-searchable once indexed. A fresh demo copy finds nothing until a message is kept or a chat is
+    imported. Not verified with live SIE.
 12. [x] **Share from WhatsApp.** A share target in `app/manifest.ts`, so on Android WhatsApp's Share menu sends a
     message, photo or voice note straight to `/inbox`. Needs the app installed; iPhone doesn't support it.
 13. [x] **Real WhatsApp.** After hosting: Meta's WhatsApp Cloud API sends messages that reach the shop's
@@ -623,23 +637,57 @@ Concise status for future agents. Full detail lives in the Task 1-3 reports and 
 - **Task 2 (autonomous intelligence):** per-visitor clocks and demo copies, monitoring leases (`MonitorRun`), event triggers, SIE evidence indexing/retrieval (`MessageEmbedding`), recovery planner scaffolding, Promise Impact Chain math (`lib/forecast/impact.ts`), ASK_SUPPLIER action.
 - **Task 3 (integrated agent):** authoritative Promise accounting in the forecast (no legacy `EXPECT_MONEY` income), settlement allocation on real payment routes (partial payments), SIE evidence wired into inbox resolution, multi-option recovery planner + supplier negotiation lifecycle + bounded auto-replanning, Promise Memory and Recovery UI, per-store clock wiring, security hardening (callback amount check, cross-tenant filters, demo-only cleanup, crypto store IDs, timing-safe cron, sanitized health). Verification: `npm run check` (51 files, 361 tests), `npm run build`, `npm run e2e` (24 passed). 16 local commits ahead of `origin/main`.
 
+- **Integration (7 Dec, branch `integration/final-release`):** all team branches consolidated onto `origin/main`
+  (`5d413fd`): Person 3 search/chat-import (remote `b0af3e4` plus the expanded local worktree version, which
+  supersedes the remote parser-only B10), the landing redesign (`e69ba70`), then cross-feature fixes - forecast
+  pending-vs-promise dedupe, Bolo `PARTIALLY_PAID` and commitment amounts, allocation caps re-checked under row
+  locks inside the transaction with duplicate-callback healing and UTR-conflict skips, Impact Chain
+  before/after correction, recovery planner base-forecast memoisation with the page rendering the top 15 of
+  its options (2,141 computed on the demo copy; page responds in ~1.3s warm locally, ranking unchanged),
+  guarded monitor writes, supplier-ask lifecycle (WAITING row on execution, acceptance on kept moved payment,
+  refusal at read time including the WhatsApp path, expiry/refusal replanning from cron), durable chat-import
+  idempotency, fail-closed tenant gate, demo-login and search rate limits, security headers, owner-confirmed
+  cash/BROKEN outcomes on `/promises`, and per-store planner dates. New migrations are additive:
+  `20261207120000_chat_import_search`, `20261207130000_chat_import_processed`, `20261207140000_monitor_lease_unique`
+  (dedupes ephemeral monitor rows, then a partial unique index). Verified on the integrated tree: clean-database
+  migrations (19) and an upgrade from the previous main schema, idempotent seeding, `tests/db` concurrency tests
+  (8 passed on disposable Postgres), and e2e as listed under CI above. Independent financial/security and
+  product reviews found no safety blockers; their should-fix suggestions were applied or are listed below.
+
 ### Completed and verified
-Promise Memory accounting, revision history, settlement allocation, forecast double-counting prevention, per-store clock, monitoring leases, event triggers, SIE evidence indexing/retrieval, Promise Impact Chain UI, recovery planner, recovery lifecycle, automatic replanning, Margin Guard (9 rules), Promise Memory UI, Recovery UI, Ask what-if previews, judge-facing demo
-routes, CI workflow.
+Promise Memory accounting, revision history, settlement allocation (caps include priors, re-checked under locks),
+forecast double-counting prevention (pending orders deduped against promises at both load and engine layers),
+per-store clock, monitoring leases (EVENT claims unique-backed; guarded status/version writes), event triggers,
+SIE evidence indexing/retrieval (recorded replies in tests), Promise Impact Chain UI, recovery planner (ranked,
+30-day validated), recovery lifecycle wired (create on supplier-ask execution, accept/refuse/expire transitions,
+bounded replanning from cron expiry and read-time refusals), Margin Guard (9 rules), Promise Memory UI with
+owner-confirmed cash/BROKEN outcomes, Recovery UI (top-15 rendering), Ask what-if previews, Bolo read-only
+answers net of settlements, chat import with durable dedupe, semantic/keyword search over kept and imported
+messages, judge-facing demo routes, CI workflow, landing page (real components, links and claims audited).
 
 ### Implemented but partially verified
-Docker (`Dockerfile` + `compose.yaml` present; clean-machine run not verified; no `.dockerignore`), README (stub), real samples (synthetic Mac TTS), monitoring crash/stale-worker behaviour (unit-level only), SIE live calls (no `SIE_API_KEY`), DB integration/concurrency tests (not run), partial-payment amount validation (newly added, unit-tested only), independent code review (security review done; full code review payload did not arrive).
+Docker (`Dockerfile` + `compose.yaml` + `.dockerignore` present, CI builds the image; clean-machine
+`docker compose up` not verified locally), README (complete except hosted link and hidden-set number), real
+samples (synthetic Mac TTS), monitoring crash/stale-worker behaviour (unit + DB tests; SCHEDULED claims can
+still race benignly), SIE/Gemini live calls (no keys in the integration environment; recorded replies in tests),
+partial-payment heal on duplicate delivery only (a crash between the ledger transaction and allocation heals on
+provider redelivery; there is no sweeper), supplier-ask e2e still mocks its POST route (the chain itself is
+unit/DB tested link by link), Bolo sorting-model routing (every voice question goes to read-only Ask).
 
 ### Not implemented
-Hosting, hidden inbox test set, demo video/slides, WhatsApp order -> real `Order` creation, short-payment accept flow, supplier-language AI drafts, damaged-goods/cashback schemes,
-Bolo voice button, privacy shield, whole-chat import, old-message search UI, WhatsApp share target, real WhatsApp
-webhook, vague-date/UTR-reuse extras, pitch-fact verification, SIE model wake-up.
+Hidden inbox test set and its scored run, demo video/slides, cashback/scheme tracking (item B7), supplier-language
+reliability mention in extension drafts, a drafted supplier reminder when a credit is missing from a bill,
+`affectedGoals` in the Impact Chain (hardcoded empty), pitch-fact verification, SIE model wake-up, hosted public
+URL recorded in the repo.
 
 ### Blocked
-Live SIE and Gemini verification (missing `SIE_API_KEY` / `GOOGLE_GENERATIVE_AI_API_KEY`); hosted deployment (no Supabase/Render project yet); official brief/scoring update (Sat 5 Dec briefs not yet read).
+Live SIE and Gemini verification (missing `SIE_API_KEY` / `GOOGLE_GENERATIVE_AI_API_KEY` in the integration
+environment); merging `integration/final-release` into `main` (a push to `main` triggers a Vercel production
+deploy that applies migrations to the production database - merge only after the team confirms the Vercel
+environment); official brief/scoring update (Sat 5 Dec briefs not yet read into section 0).
 
 ### Deployment safety
-Hosting moved to Vercel on Sun 6 Dec (section 8): every push to `main` deploys, and a production deploy applies the database migrations first. Migrations must only add things (new tables, new columns with defaults), so a rollback to an earlier deploy keeps working. `render.yaml` (automatic deploys off) is the earlier Render setup.
+Hosting moved to Vercel on Sun 6 Dec (section 8): every push to `main` deploys, and a production deploy applies the database migrations first. Migrations must only add things (new tables, new columns with defaults), so a rollback to an earlier deploy keeps working. `render.yaml` (automatic deploys off) is the earlier Render setup. The 7 Dec integration branch is merge-ready but was not pushed to `main` during the integration session: confirm the Vercel project environment first (production branch, `CRON_SECRET`, `SIE_API_KEY`, `DIRECT_URL` production-only), then merge - the deploy will apply `20261207120000`, `20261207130000` and `20261207140000` additively before serving.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

@@ -326,7 +326,38 @@ export async function keepChange(storeId: StoreId, changeId: string): Promise<De
     }
   }
 
+  // A kept moved payment is the supplier agreeing to the new day (their reply was forwarded and the owner kept
+  // the move), so the ask that was waiting on them is accepted. Best-effort: Keep has already happened.
+  if (change.kind === "UPDATE_PAYMENT" && change.payeeId && change.date && change.fromDate && change.date !== change.fromDate) {
+    await markSupplierAskAccepted(storeId, change.payeeId, change.date);
+  }
+
   return { ok: true, message: check.summary };
+}
+
+/**
+ * Marks the latest WAITING recovery action for this supplier ACCEPTED, with the new day as the response.
+ * Refusals are marked at read time instead (app/api/inbox/route.ts noteSupplierRefusal, and the
+ * WhatsApp receive path): an explicit refusal parse closes the ask and replans, no Keep needed.
+ * Acceptance is signalled only by a kept moved payment, so it is marked here.
+ * Never fails Keep.
+ */
+async function markSupplierAskAccepted(storeId: StoreId, payeeId: string, movedTo: IsoDate): Promise<void> {
+  try {
+    const db = getDb();
+    if (typeof db.recoveryAction?.findMany !== "function") return;
+    const waiting = await db.recoveryAction.findMany({
+      where: { storeId, payeeId, status: "WAITING" },
+      orderBy: { createdAt: "desc" },
+      take: 1,
+    });
+    const latest = waiting[0];
+    if (!latest) return;
+    const { setRecoveryActionStatus } = await import("@/lib/recovery/lifecycle");
+    await setRecoveryActionStatus(storeId, latest.id, "ACCEPTED", `Supplier agreed: payment moves to ${movedTo}.`);
+  } catch (error) {
+    console.error("[inbox] couldn't mark the supplier ask accepted:", error instanceof Error ? error.message : error);
+  }
 }
 
 /**

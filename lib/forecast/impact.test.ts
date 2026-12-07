@@ -64,6 +64,39 @@ describe("promiseImpact", () => {
     expect(a).toEqual(b);
   });
 
+  it("excludes an eligible promise already counted in the rows from before, attributing only its remaining amount", () => {
+    // The rows already carry the promise's REMAINING amount (₹30,000 committed minus ₹25,000 allocated,
+    // scaled here to 15,000 cents remaining of a 99,000 commitment) on the rent day. Without the promise
+    // Thu 12 Nov closes at 0, which is ₹100 short; with the remaining 15,000 it closes covered.
+    const r = rowsWithPayee() as unknown as Record<string, unknown>;
+    r.dues = [{ id: "rent_1112", payeeId: "rent", dueOn: "2026-11-12", amountCents: 200_000, status: "SCHEDULED" }];
+    r.promises = [{ orderId: "ord_1", date: "2026-11-12", amountCents: 15_000 }];
+    const input = inputFromRows(r as unknown as StoreRows, STORE, TODAY);
+    const beforeCall = [...(input.promises ?? [])];
+
+    const result = promiseImpact(input, {
+      orderId: "ord_1",
+      promisedDate: "2026-11-12",
+      promisedAmountCents: 99_000,
+      remainingCents: 15_000,
+    });
+
+    expect(result.firstAffectedDate).toBe("2026-11-12");
+    expect(result.differenceAttributable).toBe(15_000);
+    expect(result.closingBalanceBefore).toBe(0);
+    expect(result.closingBalanceAfter).toBe(15_000);
+    expect(result.stateBefore).toBe("short");
+    expect(result.shortByBefore).toBe(10_000);
+    expect(result.stateAfter).toBe("covered");
+    expect(result.shortByAfter).toBe(0);
+    expect(result.reserveViolation).toBe(true);
+    // The input itself is untouched: after is the input as-is, counted exactly once.
+    expect(input.promises).toEqual(beforeCall);
+    expect(result.after.days.find((d) => d.date === "2026-11-12")!.expectedInCents).toBe(
+      result.before.days.find((d) => d.date === "2026-11-12")!.expectedInCents + 15_000,
+    );
+  });
+
   it("affectedObligations lists dues on affected day", () => {
     const input = inputFromRows(rowsWithPayee(), STORE, TODAY);
     const promise = { date: "2026-11-12", amountCents: 10_000 };

@@ -67,7 +67,9 @@ test.describe("landing page", () => {
   test("the demo button opens the guided demo", async ({ page }) => {
     await settle(page);
     await page.getByRole("link", { name: /try tmrw now/i }).click();
-    await expect(page).toHaveURL(/\/demo$/);
+    // First hit on /demo in `next dev` includes route compilation, which can
+    // take well over the default 5s on a slow machine; production is instant.
+    await expect(page).toHaveURL(/\/demo$/, { timeout: 30_000 });
   });
 
   test("anchor navigation lands on the section below the sticky bar", async ({ page, viewport }) => {

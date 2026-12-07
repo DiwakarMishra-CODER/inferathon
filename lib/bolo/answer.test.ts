@@ -75,6 +75,11 @@ describe("outstandingCentsForOrder", () => {
     expect(outstandingCentsForOrder({ totalCents: 48_000_00, receivedCents: 25_000_00, status: "ABANDONED" })).toBe(23_000_00);
   });
 
+  it("treats a PARTIALLY_PAID order as still owing its remainder, not its whole total", () => {
+    expect(outstandingCentsForOrder({ totalCents: 48_000_00, receivedCents: 25_000_00, status: "PARTIALLY_PAID" })).toBe(23_000_00);
+    expect(outstandingCentsForOrder({ totalCents: 48_000_00, receivedCents: 0, status: "PARTIALLY_PAID" })).toBe(48_000_00);
+  });
+
   it("never goes below zero and ignores negative receipts", () => {
     expect(outstandingCentsForOrder({ totalCents: 1_000_00, receivedCents: 2_500_00, status: "FAILED" })).toBe(0);
     expect(outstandingCentsForOrder({ totalCents: 1_000_00, receivedCents: -500_00, status: "FAILED" })).toBe(1_000_00);
@@ -247,6 +252,28 @@ describe("answerBoloQuestionText", () => {
       toolsUsed: ["boloOwed"],
       source: "fallback",
     });
+    expect(delegate).not.toHaveBeenCalled();
+  });
+
+  it("answers a promised question with the 30,000 commitment, the 5,000 still to come under it, and the 23,000 still pending in total", async () => {
+    const delegate = delegateSpy();
+    const facts: BoloFacts = {
+      ...PARTIAL_FACTS,
+      owed: [{ ...PARTIAL_FACTS.owed[0]!, promisedAmountCents: 30_000_00, promisedDate: "2026-12-10" }],
+    };
+    const question = "Shubh Vivah ne kitna payment promise kiya tha?";
+    const answer = await answerBoloQuestionText(question, facts, delegate);
+    expect(answer).toEqual({
+      question,
+      answer:
+        "Shubh Vivah Caterers promised ₹30,000, due Thu 10 Dec. ₹25,000 is paid and ₹5,000 is still to come under that promise. ₹23,000 is still pending in total.",
+      facts: [{ label: "Shubh Vivah Caterers promised", cents: 30_000_00, date: "2026-12-10" }],
+      toolsUsed: ["boloOwed"],
+      source: "fallback",
+    });
+    // The unpromised ₹18,000 is not presented as forgiven, and the commitment is not the whole total.
+    expect(answer.answer).not.toContain("promised ₹48,000");
+    expect(answer.answer).not.toContain("forgiven");
     expect(delegate).not.toHaveBeenCalled();
   });
 

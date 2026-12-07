@@ -72,7 +72,10 @@ export async function getVisitorStoreId(): Promise<StoreId> {
       }
     } catch (err) {
       if (err instanceof TenantAccessDeniedError) throw err;
-      // Allow database connectivity retries to proceed to ensureStore
+      // Fail closed: if the isDemo lookup itself failed we cannot prove this storeId is a demo copy,
+      // so never fall through to ensureStore and hand back a possibly-real storeId. Callers surface
+      // this as an error (routes answer 500) instead of leaking another merchant's shop.
+      throw err;
     }
   }
 

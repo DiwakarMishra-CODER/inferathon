@@ -31,7 +31,7 @@ import { monthPlanFrom, type MonthGoal, type MonthOwed, type MonthPlan } from ".
 
 import { buildDemoSeed } from "@/lib/demo";
 import { isDatabaseConfigured } from "@/lib/shared/db";
-import { getForecastEligiblePromises, getPromises } from "@/lib/promises";
+import { getForecastEligiblePromises, getOutstanding, getPromises } from "@/lib/promises";
 import { promiseImpact } from "./impact";
 
 export { buildHeadline } from "./headline";
@@ -91,17 +91,36 @@ export async function getForecast(storeId: StoreId): Promise<Forecast> {
   return forecastFrom(await inputFor(storeId));
 }
 
-/** Promise impact chain: for each recorded promise, the forecast with and without that money. */
+/**
+ * Promise impact chain: for each recorded promise, the forecast with and without that money. The
+ * attributable amount is the promise's remaining amount (promised minus verified allocated, via
+ * getOutstanding), which is also the amount the forecast input already counts for an eligible promise -
+ * never the full commitment. promiseImpact excludes that counted entry for its before scenario.
+ */
 export async function getPromiseImpacts(storeId: StoreId): Promise<Array<{ promiseId: string; promise: Awaited<ReturnType<typeof getPromises>>[number]; impact: import("./impact").PromiseImpact }>> {
   const day = await todayForStore(storeId);
   const rows = await loadStoreRows(storeId, day);
   const input = inputFromRows(rows, storeId, day);
   const promises = await getPromises(storeId);
-  return promises.map((p) => ({
-    promiseId: p.id,
-    promise: p,
-    impact: promiseImpact(input, { promisedDate: p.promisedDate, promisedAmountCents: p.promisedAmountCents }),
-  }));
+  return Promise.all(
+    promises.map(async (p) => {
+      const remainingCents = Math.max(0, await getOutstanding(p.id, storeId));
+      return {
+        promiseId: p.id,
+        promise: p,
+        impact: promiseImpact(input, {
+          id: p.id,
+          orderId: p.obligationId ?? p.id,
+          obligationId: p.obligationId,
+          date: p.promisedDate,
+          promisedDate: p.promisedDate,
+          promisedAmountCents: p.promisedAmountCents,
+          amountCents: remainingCents,
+          remainingCents,
+        }),
+      };
+    }),
+  );
 }
 
 /** Known money out from today onward (35 days), each with how much will be ready on its day. */

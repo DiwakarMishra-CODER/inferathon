@@ -65,10 +65,13 @@ Each visitor gets their own copy of the shop, so you can't break anyone else's. 
    each step, then Keep or Discard.
 2. **`/promises`**: everything owed, every promise about it and its history, and what was paid.
 3. **`/recovery`**: when a promise breaks, the ways out the agent found, which it recommends and why.
-4. **`/ask`**: ask about the money in your own words ("Can I buy the second bhatti on the 19th?").
-5. **`/chat`** and **`/search`**: upload an exported WhatsApp chat and see what it leaves open, or find an old
-   message by its meaning ("ghee wale ne rate ke baare mein kya bola tha?").
-6. **`/demo`**: the guided story, a **Next day** button that moves your copy's clock forward and runs the agent's
+4. **`/ask`**: ask about the money in your own words ("Can I buy the second bhatti on the 19th?"), or hold the
+   **Bolo** button and speak in Hindi or Hinglish; the answer is read back aloud. Speaking never moves money.
+5. **Import a whole chat**: on `/inbox`, upload a WhatsApp "Export chat" `.txt` (Android or iPhone). Business
+   messages become reviewable proposals; re-importing the same file adds nothing.
+6. **`/search`**: ask in any language ("ghee wale ne rate ke baare mein kya bola tha?") and read the kept or
+   imported messages that answer it, with their sender and day.
+7. **`/demo`**: the guided story, a **Next day** button that moves your copy's clock forward and runs the agent's
    daily check, and **Reset**.
 
 Real WhatsApp works too, for phones added to our WhatsApp test number (Meta allows five), and is shown in the demo
@@ -89,11 +92,12 @@ Texts, voice notes, bill photos and payment screenshots, in Hindi, Hinglish or E
   the owner's own screen is read, every call is checked against Meta's signature, and phone numbers are never stored.
   (tmrw also builds a short reply for that phone, but WhatsApp delivers replies only for a verified business.)
 - **Share from WhatsApp** (Android, with tmrw installed): share a message, photo or voice note straight to `/inbox`.
-- **Read a whole chat** (`/chat`, [`lib/chat`](lib/chat/index.ts)). Upload a WhatsApp "Export chat" file. Code skips
-  small talk and media, the agent reads only the messages about money (at most 8), and tmrw lists what's still open:
-  promises not kept, payments not verified, orders not recorded, adjustments not made. Nothing is saved.
+- **Read a whole chat** (on `/inbox`, [`lib/chatimport`](lib/chatimport/index.ts)). Upload a WhatsApp "Export chat"
+  file (Android or iPhone). Code splits it and skips small talk; the agent reads the messages about money, and each
+  becomes a proposal to Keep or Discard, with "kal" read from the day it was sent. Importing the same file again adds
+  nothing, and imported messages can be searched.
 - **Search old messages** (`/search`, [`lib/search/messages.ts`](lib/search/messages.ts)). Ask in any language and
-  see the kept messages that answer it, best first, marked Strong, Close or Weak.
+  see the kept or imported messages that answer it, best first, marked Strong, Close or Weak.
 - **WhatsApp orders become real orders.** "Saturday ko 2 kg kaju katli aur 3 kg motichoor ladoo chahiye" is priced by
   code from the shop's price list (2 kg of a 500 g box is 4 boxes: ₹2,600, plus ₹1,680 of ladoo) and, once kept,
   saved as an unpaid order. An item not on the list, or 2.3 kg of a 500 g box, becomes a question.
@@ -206,9 +210,9 @@ afford the second bhatti?"), Ask uses tools that return numbers worked out by co
 
 **Who decides what.** Thinking is automatic: reading and sorting messages, searching earlier ones, marking a
 promise kept when its payment is in the UPI records (or "not seen yet" when its day passes), redoing the forecast,
-ranking the ways out. Recording money the UPI records don't show (cash), accepting less than was owed, and
-contacting anyone are not: those wait for the owner, and anything that moves money or contacts someone goes through
-the Guard.
+ranking the ways out. Recording money the UPI records don't show (cash, on `/promises`), confirming a promise was
+not paid, accepting less than was owed, and contacting anyone are not: those wait for the owner, and anything
+that moves money or contacts someone goes through the Guard.
 
 ## How tmrw uses Superlinked SIE
 
@@ -370,9 +374,11 @@ Keys live only in `.env`, which is never committed. `.env.example` lists them al
 
 - **Stack:** Next.js 16 (App Router) and React 19, TypeScript (strict), Tailwind 4, Prisma 7 on PostgreSQL, the AI SDK
   (SIE's DeepSeek first, Google Gemini as backup), Superlinked SIE, Vitest and Playwright.
-- **Tests:** 594 unit tests next to the code, including scenario tests ([`tests/scenarios`](tests/scenarios));
-  SIE is replaced by recorded replies, so tests never spend credit. End-to-end tests ([`tests/e2e`](tests/e2e)) check
-  every page, a customer paying by simulated UPI, and a new shop's setup.
+- **Tests:** 677 unit and scenario tests next to the code ([`tests/scenarios`](tests/scenarios)), plus 8 database
+  concurrency tests in [`tests/db`](tests/db) that run against a disposable Postgres when `TEST_DATABASE_URL`
+  and `DATABASE_URL` both point at it (they skip otherwise); SIE is replaced by recorded replies, so tests never
+  spend credit. End-to-end tests ([`tests/e2e`](tests/e2e)) check every page, a customer paying by simulated UPI,
+  the supplier-ask draft, Bolo, chat import and search, and a new shop's setup.
 - **CI** ([`.github/workflows/check.yml`](.github/workflows/check.yml)), on every push: lint, typecheck and unit tests
   against a real Postgres, the production build, the end-to-end tests, a Docker build, and a secret scan (gitleaks).
 - **Hosting** ([`vercel.json`](vercel.json)): Vercel, with the server in Paris next to the Supabase database. A
@@ -394,7 +400,9 @@ Keys live only in `.env`, which is never committed. `.env.example` lists them al
 | [`lib/ai`](lib/ai) | The writing model: Ask, drafted reminders, explanations, the privacy shield |
 | [`lib/upi`](lib/upi) | The simulated UPI gateway and signed callbacks |
 | [`lib/whatsapp`](lib/whatsapp/README.md) | Real WhatsApp: the signed webhook, phone links, media downloads, replies to the linked phone |
-| [`lib/chat`](lib/chat/index.ts), [`lib/search`](lib/search) | Reading an exported chat; searching old messages |
+| [`lib/chatimport`](lib/chatimport) | WhatsApp export-chat import: parsing, durable dedupe, bounded reading |
+| [`lib/search`](lib/search) | Searching kept and imported messages: embeddings, reranking, keyword fallback |
+| [`lib/bolo`](lib/bolo) | The voice button's backend: transcription limits and read-only answers |
 | [`evals/inbox`](evals/inbox/README.md) | The accuracy test, its message sets and results |
 
 ## Licence

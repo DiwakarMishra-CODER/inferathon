@@ -5,6 +5,7 @@ import { todayForStore } from "@/lib/shared/clock";
 import { getDb, isDatabaseConfigured } from "@/lib/shared/db";
 import { shopUpiIdFor } from "@/lib/shared/upi-id";
 import type { OpenCredit } from "./credits";
+import { normalizeUtr } from "./documents";
 import type { PriceListItem } from "./order";
 import type { Contact } from "./people";
 
@@ -138,7 +139,8 @@ export function demoInboxContext(): InboxContext {
     remindersAllowed: new Set(seed.customers.filter((c) => c.contactConsent).map((c) => c.id)),
     supplierCredits: [],
     async findPaidByUtr(utr) {
-      const o = paid.find((x) => x.utr === utr);
+      const target = normalizeUtr(utr);
+      const o = paid.find((x) => x.utr !== undefined && x.utr !== null && normalizeUtr(x.utr) === target);
       return o ? { orderId: o.id, orderNumber: o.number, orderTotalCents: o.totalCents, totalReceivedCents: o.netCents ?? o.totalCents, paymentAmountCents: o.netCents ?? o.totalCents, amountCents: o.netCents ?? o.totalCents, customerId: o.customerId, customerName: customers.get(o.customerId)?.name ?? "A customer", paidOn: o.placedOn } : null;
     },
     forecast: store.forecast,
@@ -204,23 +206,47 @@ export async function loadInboxContext(storeId: StoreId): Promise<InboxContext> 
     remindersAllowed: new Set(customers.filter((c) => c.contactConsent).map((c) => c.id)),
     supplierCredits: credits.map((c) => ({ id: c.id, payeeId: c.payeeId, payeeName: c.payeeName, amountCents: c.amountCents, reason: c.reason, promisedOn: c.promisedOn })),
     async findPaidByUtr(utr) {
-      const attempt = await db.paymentAttempt.findFirst({ where: { storeId, utr, status: "PAID" }, include: { order: { include: { customer: { select: { name: true } } } } } });
+      // References are compared normalised (case, spaces, hyphens): an exact hit first, then the same
+      // normalised comparison in code over this store's paid attempts, bounded to the most recent ones.
+      const target = normalizeUtr(utr);
+      let attempt = await db.paymentAttempt.findFirst({ where: { storeId, utr, status: "PAID" }, include: { order: { include: { customer: { select: { name: true } } } } } });
+      if (!attempt || !attempt.utr || normalizeUtr(attempt.utr) !== target) {
+        const rows = await db.paymentAttempt.findMany({
+          where: { storeId, status: "PAID", utr: { not: null } },
+          include: { order: { include: { customer: { select: { name: true } } } } },
+          orderBy: { createdAt: "desc" },
+          take: 500,
+        });
+        attempt = rows.find((r) => r.utr !== null && normalizeUtr(r.utr) === target) ?? null;
+      }
       if (!attempt || attempt.netCents === null) {
-        // A sale paid before tmrw collected it (the shop's own history) carries its UTR on the order, with no
-        // payment attempt: found the same way the demo seed's offline copy finds it.
-        const sale = await db.order.findFirst({ where: { storeId, utr, status: "PAID" }, include: { customer: { select: { name: true } } } });
-        if (!sale) return null;
-        const received = sale.netCents ?? sale.totalCents;
+        // Seeded/demo paid orders carry their UTR on the Order itself, with no PaymentAttempt row.
+        const paidOrder = await (async () => {
+          const exact = await db.order.findFirst({
+            where: { storeId, utr, netCents: { not: null } },
+            include: { customer: { select: { name: true } } },
+          });
+          if (exact && exact.utr && normalizeUtr(exact.utr) === target) return exact;
+          const rows = await db.order.findMany({
+            where: { storeId, utr: { not: null }, netCents: { not: null } },
+            include: { customer: { select: { name: true } } },
+            orderBy: { placedAt: "desc" },
+            take: 500,
+          });
+          return rows.find((r) => r.utr !== null && normalizeUtr(r.utr) === target) ?? null;
+        })().catch(() => null);
+        if (!paidOrder) return null;
+        const paidCents = paidOrder.netCents ?? paidOrder.totalCents;
         return {
-          orderId: sale.id,
-          orderNumber: sale.number,
-          orderTotalCents: sale.totalCents,
-          totalReceivedCents: received,
-          paymentAmountCents: received,
-          amountCents: received,
-          customerId: sale.customerId,
-          customerName: sale.customer.name,
-          paidOn: sale.placedOn,
+          orderId: paidOrder.id,
+          orderNumber: paidOrder.number,
+          orderTotalCents: paidOrder.totalCents,
+          totalReceivedCents: paidCents,
+          paymentAmountCents: paidCents,
+          amountCents: paidCents,
+          customerId: paidOrder.customerId,
+          customerName: paidOrder.customer.name,
+          paidOn: paidOrder.placedOn,
         };
       }
       const order = attempt.order;

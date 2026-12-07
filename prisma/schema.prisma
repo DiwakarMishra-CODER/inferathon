@@ -66,6 +66,7 @@ model Store {
   recoveryActions         RecoveryAction[]
   supplierCredits         SupplierCredit[]
   whatsappMessages        WhatsAppMessage[]
+  importedMessages        ImportedMessage[]
   @@index([lastSeenAt])
 }
 
@@ -854,6 +855,7 @@ model MonitorRun {
 
   @@index([storeId, eventId])
   @@index([storeId, demoRunId])
+  @@unique([storeId, eventId], map: "MonitorRun_storeId_eventId_unique")
 }
 
 model RecoveryAction {
@@ -915,12 +917,36 @@ model MessageEmbedding {
   text             String
   embedding        Float[]
   model            String
+  /// When the message itself was sent (for imported chats), as opposed to when it was indexed.
+  occurredAt       DateTime?
   createdAt        DateTime @default(now())
   store            Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
 
   @@index([storeId])
   @@index([storeId, sourceKind])
   @@index([storeId, sourceId])
+}
+
+/// One message from an imported WhatsApp exported chat ("._chat.txt"). Immutable evidence: the import writes it
+/// once (unique fingerprint per store), the inbox agent only proposes from it, and search reads it. The fingerprint
+/// is sha256(storeId|atISO|sender|body), so re-importing the same or an overlapping export never duplicates a row,
+/// while two genuine messages with the same text at different times stay distinct.
+model ImportedMessage {
+  id             String   @id
+  storeId        String
+  fingerprint    String
+  sender         String
+  body           String
+  at             DateTime
+  counterpartyId String?
+  demoRunId      String?
+  processedAt    DateTime?
+  source         String   @default("whatsapp-export")
+  createdAt      DateTime @default(now())
+  store          Store    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+
+  @@unique([storeId, fingerprint])
+  @@index([storeId, at])
 }
 
 /// A supplier's promise to take money off their next bill ("10 litre doodh kharab tha, next bill mein adjust kar

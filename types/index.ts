@@ -767,5 +767,7 @@ export interface MessageEmbedding {
   text: string;
   embedding: number[];
   model: string;
+  /** When the message itself was sent (ISO string), as opposed to when it was indexed; null when unknown. */
+  occurredAt: string | null;
   createdAt: string;
 }

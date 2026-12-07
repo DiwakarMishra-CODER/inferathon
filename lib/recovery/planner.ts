@@ -48,8 +48,12 @@ function minClosing(days: { closingCents: number }[]): Cents {
   return days.reduce((m, d) => Math.min(m, d.closingCents), Number.POSITIVE_INFINITY) as Cents;
 }
 
-function runMetrics(input: ForecastInput, adjustments: Adjustment[]) {
-  const before = runForecast(input, 30);
+type ForecastRun = ReturnType<typeof runForecast>;
+
+function runMetrics(input: ForecastInput, adjustments: Adjustment[], base?: ForecastRun) {
+  // The base forecast is computed once per plan (in planRecoveryFromInput) and threaded in here: runForecast is
+  // pure, so reusing it gives identical outputs to recomputing it for every subset.
+  const before = base ?? runForecast(input, 30);
   const afterInput = withAdjustments(input, adjustments);
   const after = runForecast(afterInput, 30);
   const beforeByDate = new Map(before.days.map((d) => [d.date, d.closingCents]));
@@ -57,8 +61,8 @@ function runMetrics(input: ForecastInput, adjustments: Adjustment[]) {
   return { before, after, unsafeDay: unsafeDay ?? null };
 }
 
-function findMoveTarget(input: ForecastInput, dueId: string): IsoDate | null {
-  const base = runForecast(input, 30);
+function findMoveTarget(input: ForecastInput, dueId: string, baseRun?: ForecastRun): IsoDate | null {
+  const base = baseRun ?? runForecast(input, 30);
   const due = input.outs.find((d) => d.id === dueId && d.status !== "PAID");
   if (!due) return null;
   const movableDays = base.days.filter((d) => d.date > due.dueOn).map((d) => d.date);
@@ -77,7 +81,7 @@ function findMoveTarget(input: ForecastInput, dueId: string): IsoDate | null {
   return null;
 }
 
-function atomicStrategies(plannerInput: RecoveryPlannerInput): { strategies: AtomicStrategy[]; rejected: RecoveryPlanRejection[] } {
+function atomicStrategies(plannerInput: RecoveryPlannerInput, baseRun?: ForecastRun): { strategies: AtomicStrategy[]; rejected: RecoveryPlanRejection[] } {
   const { input } = plannerInput;
   const rejected: RecoveryPlanRejection[] = [];
   const strategies: AtomicStrategy[] = [];
@@ -162,7 +166,7 @@ function atomicStrategies(plannerInput: RecoveryPlannerInput): { strategies: Ato
   // aren't asked to wait, and an auto-debit leaves on its day whatever anyone agrees.
   const movable = input.outs.filter((d) => d.status !== "PAID" && d.kind === "SUPPLIER" && !d.autoDebit);
   for (const due of movable) {
-    const toOn = findMoveTarget(input, due.id);
+    const toOn = findMoveTarget(input, due.id, baseRun);
     if (!toOn) {
       rejected.push({ id: `ask_${due.id}`, title: `Ask ${due.payeeName} for more time`, reason: `No later day in the 30-day forecast covers ${due.payeeName}'s ${formatRupees(due.amountCents)}.` });
       continue;
@@ -206,7 +210,7 @@ export function planRecoveryFromInput(plannerInput: RecoveryPlannerInput): Recov
   const baseShortDays = countShortDays(base.days);
   const baseMin = minClosing(base.days);
 
-  const { strategies: atomics, rejected: baseRejected } = atomicStrategies(plannerInput);
+  const { strategies: atomics, rejected: baseRejected } = atomicStrategies(plannerInput, base);
   const rejected: RecoveryPlanRejection[] = [...baseRejected];
 
   // Enumerate subsets of atomic strategies (size 1..maxCombine).
@@ -233,7 +237,7 @@ export function planRecoveryFromInput(plannerInput: RecoveryPlannerInput): Recov
 
     let metrics;
     try {
-      metrics = runMetrics(input, adjustments);
+      metrics = runMetrics(input, adjustments, base);
     } catch (error) {
       rejected.push({ id: subset.map((s) => s.id).join("+"), title: subset.map((s) => s.title).join(" + "), reason: error instanceof Error ? error.message : "Couldn't evaluate this combination." });
       return;
@@ -327,21 +331,30 @@ export function planRecoveryFromInput(plannerInput: RecoveryPlannerInput): Recov
   };
 }
 
+export interface PlanRecoveryOptions {
+  /** Real sent-reminder counts per order for the last 48 hours, when the caller already counted them. */
+  remindersSentLast48hByOrderId?: Readonly<Record<string, number>>;
+}
+
 // Alias helpers for async callers
-export async function planRecovery(storeId: StoreId): Promise<RecoveryPlan> {
+export async function planRecovery(storeId: StoreId, options: PlanRecoveryOptions = {}): Promise<RecoveryPlan> {
   // Lazy import to avoid circulars
   const { inputFromRows } = await import("@/lib/forecast");
   const { loadStoreRows } = await import("@/lib/forecast/load");
-  const { today } = await import("@/lib/shared/clock");
-  const day = today();
+  const { todayForStore, realNow } = await import("@/lib/shared/clock");
+  const day = await todayForStore(storeId);
   const rows = await loadStoreRows(storeId, day);
   const input = inputFromRows(rows, storeId, day);
   // unpaid orders
   let unpaidOrders: RecoveryPlannerInput["unpaidOrders"] = [];
   try {
     const db = (await import("@/lib/shared/db")).getDb();
-    const orders = await db.order.findMany({ where: { storeId, status: { in: ["ABANDONED", "FAILED", "PARTIALLY_PAID"] } }, include: { customer: { select: { name: true, contactConsent: true } } } });
-    unpaidOrders = orders.map((o) => ({ orderId: o.id, customerName: o.customer.name, amountCents: Math.max(0, o.totalCents - (o.netCents ?? 0)), dueOn: o.dueOn ?? day, contactConsent: o.customer.contactConsent, remindersSentLast48h: 0 }));
+    // Count sent reminders in the last 48 hours the same way findRecoveryCandidates does (lib/recovery/index.ts):
+    // the _count of outbox messages for the order since then. The order/status filter stays exactly as it was, so
+    // the same orders are considered; only the count stops being a hardcoded 0 (Guard rule 3 uses the real one).
+    const since = new Date(realNow().getTime() - 48 * 60 * 60 * 1000);
+    const orders = await db.order.findMany({ where: { storeId, status: { in: ["ABANDONED", "FAILED", "PARTIALLY_PAID"] } }, include: { customer: { select: { name: true, contactConsent: true } }, _count: { select: { outbox: { where: { sentAt: { gte: since } } } } } } });
+    unpaidOrders = orders.map((o) => ({ orderId: o.id, customerName: o.customer.name, amountCents: Math.max(0, o.totalCents - (o.netCents ?? 0)), dueOn: o.dueOn ?? day, contactConsent: o.customer.contactConsent, remindersSentLast48h: options.remindersSentLast48hByOrderId?.[o.id] ?? o._count?.outbox ?? 0 }));
   } catch {
     unpaidOrders = [];
   }

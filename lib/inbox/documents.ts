@@ -106,3 +106,11 @@ export function upiIdsIn(text: string): string[] {
 export function utrIn(text: string): string | null {
   return /(?<!\d)(\d{12})(?!\d)/.exec(joinDigitGroups(text))?.[1] ?? null;
 }
+
+/**
+ * A UTR reference made comparable: upper-case, with spaces and hyphens gone ("4000-0000 1648" and "400000001648"
+ * are one payment). Used only for looking a payment up; messages to the owner keep the reference as written.
+ */
+export function normalizeUtr(ref: string): string {
+  return ref.replace(/[\s-]/g, "").toUpperCase();
+}

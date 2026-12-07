@@ -17,13 +17,12 @@ export const PRIMARY_NAV: NavItem[] = [
 export const SECONDARY_NAV: NavItem[] = [
   { href: "/ask", label: "Ask Co-pilot", icon: "ask", description: "AI cash queries with tools" },
   { href: "/receipts", label: "Receipts", icon: "receipts", description: "Audit trail & guard logs" },
-  { href: "/chat", label: "Read a whole chat", icon: "inbox", description: "Upload an exported chat; see what's still open" },
-  { href: "/search", label: "Search messages", icon: "search", description: "Find what someone said, in any language" },
   { href: "/promises", label: "Promises", icon: "promises", description: "Promise memory & commitments" },
   { href: "/recovery", label: "Recovery", icon: "recovery", description: "Recovery plan & money owed" },
   { href: "/data", label: "Financial Data", icon: "receipts", description: "Enter, import and correct records" },
   { href: "/onboarding", label: "Merchant Setup", icon: "setup", description: "Real store onboarding" },
   { href: "/settings", label: "Settings", icon: "settings", description: "Store rules & limits" },
+  { href: "/search", label: "Search messages", icon: "search", description: "Find old chats by meaning" },
 ];
 
 export const UTILITY_NAV: NavItem[] = [

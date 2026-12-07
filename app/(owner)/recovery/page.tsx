@@ -61,8 +61,11 @@ export default async function RecoveryPage() {
             {plan.options.length === 0 ? (
               <p className="text-sm text-slate-500">No safe combination found.</p>
             ) : (
+              <>
+              {/* Only the first 15 options are rendered (and only their SupplierAsk forms mounted): the plan
+                  itself is unchanged, this just stops the page mounting a form per combination. */}
               <ol className="space-y-3">
-                {plan.options.map((o) => (
+                {plan.options.slice(0, 15).map((o) => (
                   <li key={o.id} className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
@@ -126,6 +129,10 @@ export default async function RecoveryPage() {
                   </li>
                 ))}
               </ol>
+              {plan.options.length > 15 ? (
+                <p className="text-sm text-slate-500">Showing 15 of {plan.options.length} options.</p>
+              ) : null}
+              </>
             )}
           </div>
 
@@ -133,12 +140,15 @@ export default async function RecoveryPage() {
             <div className="space-y-3">
               <h2 className="text-base font-semibold text-slate-900">Alternatives considered and rejected</h2>
               <ul className="space-y-2">
-                {plan.rejected.map((r) => (
+                {plan.rejected.slice(0, 20).map((r) => (
                   <li key={r.id} className="bg-white rounded-xl border border-slate-200/60 p-3 text-sm text-slate-700">
                     <span className="font-semibold">{r.title}</span> - {r.reason}
                   </li>
                 ))}
               </ul>
+              {plan.rejected.length > 20 ? (
+                <p className="text-sm text-slate-500">+{plan.rejected.length - 20} more not shown</p>
+              ) : null}
             </div>
           ) : null}
 

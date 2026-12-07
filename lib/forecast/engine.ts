@@ -69,7 +69,8 @@ export interface StoreRows {
   gapLoans: readonly { id: string; amountCents: number; feeCents: number; receivedOn: string; repayOn: string }[];
   /**
    * Orders whose payment has started but isn't confirmed yet, with what would arrive (UPI: the full amount). They count as money in today,
-   * unless they're on risk hold or the risk score flags them and the owner hasn't cleared them (feature 7).
+   * unless they're on risk hold or the risk score flags them and the owner hasn't cleared them (feature 7), or a future promise for the
+   * same order already carries its remaining amount on the promised day (see inputFromRows).
    */
   pendingOrders: readonly PendingOrder[];
   /** The usual order size (median of paid orders), for the risk score. */
@@ -295,17 +296,26 @@ export function inputFromRows(rows: StoreRows, storeId: StoreId, today: IsoDate)
     else outs.push(loanRepayment(storeId, loan.id, loan.repayOn, loan.amountCents + loan.feeCents));
   }
 
-  let heldToday = 0;
-  for (const o of rows.pendingOrders) {
-    const risky = o.riskHold || (!o.cleared && isRisky(scoreOrder(o, rows.typicalOrderCents)));
-    if (risky) heldToday += o.netCents;
-    else addIn(today, o.netCents);
-  }
   /**
    * Two kept promises for the same order must not both be counted. Keep only the latest one per order
    * (by date, then by creation order: the one appearing later in the array wins on a tie).
    */
-  const promises = deduplicatePromises(rows.promises ?? [])
+  const allPromises = deduplicatePromises(rows.promises ?? []);
+  // A future promise for an order is the single source of that order's remaining cash-in: its remaining
+  // amount is counted on the promised day below, so the same remainder must not also land in today as a
+  // pending order. Canonical case: a ₹48,000 order with ₹25,000 received (₹23,000 remainder) and a
+  // ₹30,000 promise with ₹5,000 still to come counts ₹5,000 on the promised day only - never the
+  // ₹23,000 today as well, and the ₹18,000 nobody promised is not forecast as cash at all. Orders with
+  // no future promise keep the pending-remainder behaviour.
+  const promisedOrderIds = new Set(allPromises.filter((p) => p.date >= today).map((p) => p.orderId));
+  let heldToday = 0;
+  for (const o of rows.pendingOrders) {
+    if (promisedOrderIds.has(o.id)) continue;
+    const risky = o.riskHold || (!o.cleared && isRisky(scoreOrder(o, rows.typicalOrderCents)));
+    if (risky) heldToday += o.netCents;
+    else addIn(today, o.netCents);
+  }
+  const promises = allPromises
     .filter((p) => p.date >= today && p.date <= lastDay)
     .map((p) => ({ ...p, date: p.date as IsoDate, amountCents: p.amountCents as Cents }));
   const historyStart = rows.store.openingBalanceOn;

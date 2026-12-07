@@ -1,11 +1,11 @@
 import type { Due, Forecast, InboxContact, InboxImpact, InboxKind, InboxProposal, InboxResult, InboxStatus, InboxTraceStep, IsoDate } from "@/types";
 import { buildHeadline, type Adjustment } from "@/lib/forecast";
 import { SieUnsure, type SieApi, type SieCallInfo, searchEvidence } from "@/lib/sie";
-import { addDays, daysBetween, formatDay } from "@/lib/shared/dates";
+import { addDays, daysBetween, formatDay, isIsoDate } from "@/lib/shared/dates";
 import { formatRupees, formatShortfall } from "@/lib/shared/money";
 import type { InboxContext, OpenOrder } from "./context";
 import { askForDay, dayNamedIn, resolveDay } from "./dates";
-import { billAddsUp, billTotal, dueLine, plainLines, upiIdsIn, utrIn, withoutItemRows } from "./documents";
+import { billAddsUp, billTotal, dueLine, normalizeUtr, plainLines, upiIdsIn, utrIn, withoutItemRows } from "./documents";
 import { amountOf, amountsIn, normalizeDigits, replacedAmount, type FoundAmount } from "./numbers";
 import { orderTotal, pricedLines, quantitiesInMessage, readOrder } from "./order";
 import { describeSender, findNamedContact, matchContact } from "./people";
@@ -33,11 +33,8 @@ export interface InboxInput {
   text?: string;
   audio?: { data: Uint8Array; format: string };
   image?: Uint8Array;
-  /**
-   * The day the message was sent, when it isn't today: a message from an exported chat (B10). "Kal" is read from this
-   * day. Everything else (records, forecast, what is still unpaid) is still as of today.
-   */
-  receivedOn?: IsoDate;
+  /** The day the message was sent (owner-forwarded today: omit; imported historical chat: the message's own day). Relative days in the text (kal, mahine ke end...) resolve against this day, never against upload day. */
+  at?: IsoDate;
 }
 
 function capital(text: string): string {
@@ -99,6 +96,9 @@ function customerCreditNote(ctx: InboxContext, customerId: string, customerName:
 }
 
 export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxContext): Promise<InboxResult> {
+  // Every relative day in the message counts from the day it was sent, not the day it is read: a forwarded
+  // message was sent today (`ctx.today`), an imported one carries its own day in `input.at`.
+  const refDay: IsoDate = input.at && isIsoDate(input.at) ? input.at : ctx.today;
   const trace: InboxTraceStep[] = [];
   const questions: string[] = [];
   const source: InboxResult["source"] = input.audio ? "VOICE" : input.image ? "PHOTO" : "TEXT";
@@ -309,14 +309,13 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
 
   // A bill's "due by" line comes before any other day on it (the bill's own date isn't when to pay).
   const billDue = kind === "supplier_bill" ? dueLine(original) : null;
-  const sentOn = input.receivedOn ?? ctx.today;
-  let day = resolveDay(billDue ?? fields.when ?? "", sentOn);
-  if (!day.date && !day.vague && billDue) day = resolveDay(fields.when ?? "", sentOn);
-  if (!day.date && !day.vague) day = resolveDay(readable, sentOn);
-  if (!day.date && !day.vague && english) day = resolveDay(original, sentOn);
+  let day = resolveDay(billDue ?? fields.when ?? "", refDay);
+  if (!day.date && !day.vague && billDue) day = resolveDay(fields.when ?? "", refDay);
+  if (!day.date && !day.vague) day = resolveDay(readable, refDay);
+  if (!day.date && !day.vague && english) day = resolveDay(original, refDay);
   // Like an amount, a day read from the English must be in the message itself.
-  if (english && day.date && !dayNamedIn(original, day.date, sentOn)) {
-    const own = resolveDay(original, sentOn);
+  if (english && day.date && !dayNamedIn(original, day.date, refDay)) {
+    const own = resolveDay(original, refDay);
     notes.push(`The English says ${formatDay(day.date)}, which isn't in the message${own.date ? `; the message says ${formatDay(own.date)}` : ", so there's no day"}.`);
     day = own;
   }
@@ -343,9 +342,25 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
   /** A supplier's bill, or new price, against the payment it's for: a new amount or day, a new payment, or nothing new. */
   const billChange = async (supplier: InboxContact) => {
     const upcoming = ctx.dues.filter((d) => d.payeeId === supplier.id && d.status !== "PAID").sort((a, b) => a.dueOn.localeCompare(b.dueOn));
-    const due = pickDue(upcoming, date);
+    let due = pickDue(upcoming, date);
+    // "do din aur de do": days more count from this payment's own due date, never from today. Only now that the
+    // due is known can the same words be read again with it as the base; a vague day stays a question until then.
+    let extendedFromDue = false;
+    if (!date && due) {
+      for (const span of [billDue ?? "", fields.when ?? "", readable, original]) {
+        if (!span) continue;
+        const retry = resolveDay(span, refDay, due.dueOn);
+        if (retry.date && retry.note?.includes("days after")) {
+          day = retry;
+          date = retry.date;
+          extendedFromDue = true;
+          break;
+        }
+      }
+      if (date) due = pickDue(upcoming, date) ?? due;
+    }
     // "18 ki jagah 22 tareek de dena": no amount, but the message names the planned day and a new one, so it moves.
-    const movedOnly = !amount && due && date && date !== due.dueOn && dayNamedIn(original, due.dueOn, sentOn);
+    const movedOnly = !amount && due && date && date !== due.dueOn && (extendedFromDue || dayNamedIn(original, due.dueOn, refDay));
     if (!amount && !movedOnly) {
       questions.push(`How much is ${supplier.name}'s bill?`);
       say("No amount, so nothing changes yet.", false);
@@ -480,6 +495,18 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
         say(`${from.name} has no unpaid order on record.`, false);
         break;
       }
+      // "do din aur de dun?": days more count from this order's own due date when it has one.
+      if (!date && order.dueOn) {
+        for (const span of [fields.when ?? "", readable, original]) {
+          if (!span) continue;
+          const retry = resolveDay(span, refDay, order.dueOn);
+          if (retry.date && retry.note?.includes("days after")) {
+            day = retry;
+            date = retry.date;
+            break;
+          }
+        }
+      }
       const outstanding = Math.max(0, order.totalCents - order.receivedCents);
       const promised = amount?.cents ?? outstanding;
       if (!date) {
@@ -510,7 +537,7 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
       const fromId = ids.find((id) => id !== ctx.shopUpiId);
       if (ids.length > 0 && !ids.includes(ctx.shopUpiId)) {
         questions.unshift(`This payment went to ${fromId}, not your UPI ID (${ctx.shopUpiId}). Don't treat it as paid.`);
-        proposal = { kind: "NOTE", title: "Paid to someone else", detail: `The screenshot shows ${fromId}; the shop's UPI ID is ${ctx.shopUpiId}.`, amountCents: amount?.cents ?? null, date: ctx.today, payeeId: null, dueId: null, orderId: null };
+        proposal = { kind: "NOTE", title: "Paid to someone else", detail: `The screenshot shows ${fromId}; the shop's UPI ID is ${ctx.shopUpiId}.`, amountCents: amount?.cents ?? null, date: refDay, payeeId: null, dueId: null, orderId: null };
         say(`Paid to ${fromId}, not ${ctx.shopUpiId}.`, false);
         break;
       }
@@ -519,7 +546,7 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
         say("No UTR to check against your UPI records.", false);
         break;
       }
-      const paid = await ctx.findPaidByUtr(utr);
+      const paid = await ctx.findPaidByUtr(normalizeUtr(utr));
       if (!paid) {
         questions.push(`UTR ${utr} isn't in your UPI records. Don't treat it as paid, or hand over goods, until it shows up.`);
         proposal = {
@@ -527,7 +554,7 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
           title: "Not in your UPI records",
           detail: `No payment with UTR ${utr} has reached the shop's account${source === "PHOTO" ? ". A screenshot can be edited; your UPI records can't" : ""}.`,
           amountCents: amount?.cents ?? null,
-          date: ctx.today,
+          date: refDay,
           payeeId: null,
           dueId: null,
           orderId: null,
@@ -536,8 +563,29 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
         break;
       }
       const reportedPayment = amount ?? distinct.find((candidate) => candidate.cents === paid.paymentAmountCents) ?? null;
+      // B14b: a real UTR can still be an old one. Paid by another customer: the money is already counted for their order.
+      if (from.kind === "CUSTOMER" && paid.customerId !== from.id) {
+        questions.unshift(`UTR ${utr} is already linked to order #${paid.orderNumber}, paid by ${paid.customerName} on ${formatDay(paid.paidOn)}. It can't pay for an order from ${from.name}: don't hand over goods.`);
+        proposal = {
+          kind: "NOTE",
+          title: "UTR already used for another order",
+          detail: `UTR ${utr} paid ${formatRupees(paid.paymentAmountCents)} for order #${paid.orderNumber} (${paid.customerName}). One payment pays one order${source === "PHOTO" ? "; an old screenshot can be sent again" : ""}.`,
+          amountCents: paid.paymentAmountCents,
+          date: refDay,
+          payeeId: null,
+          dueId: null,
+          orderId: null,
+        };
+        say(`UTR ${utr} is in your UPI records, but for order #${paid.orderNumber} by ${paid.customerName}, not ${from.name}.`, false);
+        break;
+      }
+      // Conflicting amount: another customer's UTR is handled above, so this is the paid order's own customer
+      // (or a sender code couldn't place). The amount in the message differs from what that UTR actually paid:
+      // ask, and record no second payment for the same UTR.
+      // Legitimate part payments still match `paymentAmountCents` here and fall through to the short-payment
+      // proposal below, whose still-open balance the owner decides on.
       if (reportedPayment && reportedPayment.cents !== paid.paymentAmountCents) {
-        questions.push(`The message says ${formatRupees(reportedPayment.cents)}, but UTR ${utr} paid ${formatRupees(paid.paymentAmountCents)} for order #${paid.orderNumber}.`);
+        questions.push(`The amount differs from the recorded payment for that UTR: the message says ${formatRupees(reportedPayment.cents)}, but UTR ${utr} paid ${formatRupees(paid.paymentAmountCents)} for order #${paid.orderNumber}.`);
         say("The UTR is real, but the amount doesn't match.", false);
         break;
       }
@@ -547,22 +595,6 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
         break;
       }
       if (!amount && reportedPayment) amount = reportedPayment;
-      // B14b: a real UTR can still be an old one. Paid by another customer: the money is already counted for their order.
-      if (from.kind === "CUSTOMER" && paid.customerId !== from.id) {
-        questions.unshift(`UTR ${utr} is already linked to order #${paid.orderNumber}, paid by ${paid.customerName} on ${formatDay(paid.paidOn)}. It can't pay for an order from ${from.name}: don't hand over goods.`);
-        proposal = {
-          kind: "NOTE",
-          title: "UTR already used for another order",
-          detail: `UTR ${utr} paid ${formatRupees(paid.paymentAmountCents)} for order #${paid.orderNumber} (${paid.customerName}). One payment pays one order${source === "PHOTO" ? "; an old screenshot can be sent again" : ""}.`,
-          amountCents: paid.paymentAmountCents,
-          date: ctx.today,
-          payeeId: null,
-          dueId: null,
-          orderId: null,
-        };
-        say(`UTR ${utr} is in your UPI records, but for order #${paid.orderNumber} by ${paid.customerName}, not ${from.name}.`, false);
-        break;
-      }
       // Same customer, but they still have an unpaid order: the screenshot may be an old payment sent for the new order.
       const stillOpen = ctx.openOrders.filter((o) => o.customerId === paid.customerId && o.id !== paid.orderId && o.totalCents > o.receivedCents);
       if (stillOpen.length > 0) {

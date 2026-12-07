@@ -14,4 +14,21 @@ describe("supplier response parsing", () => {
     expect(r.refused).toBe(true);
     expect(r.accepted).toBe(false);
   });
+
+  it("reads a Devanagari refusal", () => {
+    const r = parseSupplierResponse("नहीं, 12 को ही payment chahiye");
+    expect(r.refused).toBe(true);
+    expect(r.accepted).toBe(false);
+  });
+
+  it("reads a Devanagari acceptance", () => {
+    const r = parseSupplierResponse("ठीक है, 12 को दे देंगे");
+    expect(r.accepted).toBe(true);
+    expect(r.refused).toBe(false);
+  });
+
+  it("does not treat a bill number as a refusal", () => {
+    const r = parseSupplierResponse("Bill no 42, total 60000");
+    expect(r.refused).toBe(false);
+  });
 });

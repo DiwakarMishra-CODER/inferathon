@@ -4,6 +4,7 @@ import { SieStopped } from "@/lib/sie";
 import { audioFormat, isReadableImage, MediaError } from "./media";
 import { codeFailedReply, linkedReply, notReadReply, replyFor } from "./replies";
 import { codeAttemptIn, linkCodeIn, otherNote, type Arrival } from "./webhook";
+import { handleSupplierResponse, parseSupplierResponse, replan } from "@/lib/recovery";
 
 /**
  * What happens to one message that reached the shop's WhatsApp number.
@@ -106,6 +107,20 @@ export async function receive(a: Arrival, deps: ReceiveDeps): Promise<ReceiveOut
       }
     }
     result = await deps.read(link.storeId, input);
+    // Same evidence-only refusal marking as the forwarded-message path
+    // (app/api/inbox/route.ts): an explicit supplier refusal closes the
+    // waiting ask and replans. Photos are bills, never replies.
+    try {
+      const from = result.from;
+      if (!a.media && from?.kind === "SUPPLIER" && from.id && result.original && parseSupplierResponse(result.original).refused) {
+        const handled = await handleSupplierResponse(link.storeId, from.id, result.original);
+        if (handled?.status === "REFUSED" && handled.recoveryActionId) {
+          void replan(link.storeId, "supplier-refusal").catch(() => {});
+        }
+      }
+    } catch {
+      // Evidence marking only; the read result above already stands.
+    }
   } catch (error) {
     if (!(error instanceof MediaError || error instanceof InboxBusyError)) {
       console.error("[whatsapp] couldn't read a message:", error instanceof Error ? error.message : error);

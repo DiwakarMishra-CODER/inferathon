@@ -70,7 +70,15 @@ export async function submitMerchantOnboarding(
           timezone,
           openingBalanceSource: "USER",
           openingBalanceUpdatedAt: new Date(),
+          isDemo: false,
         },
+      });
+      // The submitter owns this store now: without a membership row the
+      // visitor-cookie path would keep serving it as a forgeable demo copy.
+      await db.userStore.upsert({
+        where: { userId_storeId: { userId: user.id, storeId } },
+        create: { userId: user.id, storeId, role: "OWNER" },
+        update: { role: "OWNER" },
       });
     } else {
       await createRealMerchantStore(storeId, {

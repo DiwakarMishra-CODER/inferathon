@@ -11,7 +11,7 @@ import type {
   StoreId,
 } from "@/types";
 import { getDb, isDatabaseConfigured } from "@/lib/shared/db";
-import { realNow } from "@/lib/shared/clock";
+import { realNow, todayForStore } from "@/lib/shared/clock";
 
 /**
  * lib/promises: the Promise Memory domain.
@@ -116,6 +116,9 @@ export async function revisePromise(input: RevisePromiseInput): Promise<number |
 
   const newVersion = promise.version + 1;
   const revisionType: PromiseRevisionType = input.revisionType;
+  // A NOT_SEEN_YET promise revised back to a future day is open again (the
+  // forecast only counts OPEN/PARTIALLY_FULFILLED promises).
+  const storeToday = promise.status === "NOT_SEEN_YET" ? await todayForStore(input.storeId) : null;
 
   await db.$transaction(async (tx) => {
     // Update the promise
@@ -123,6 +126,9 @@ export async function revisePromise(input: RevisePromiseInput): Promise<number |
     if (input.newAmountCents !== undefined) updateData.promisedAmountCents = input.newAmountCents;
     if (input.newDate !== undefined) updateData.promisedDate = input.newDate;
     if (input.revisionType === "CANCELLATION") updateData.status = "CANCELLED";
+    else if (promise.status === "NOT_SEEN_YET" && storeToday !== null && (input.newDate ?? promise.promisedDate) >= storeToday) {
+      updateData.status = "OPEN";
+    }
 
     await tx.promise.updateMany({
       where: { id: input.promiseId, storeId: input.storeId, version: input.expectedVersion },
@@ -258,9 +264,76 @@ export interface AllocateSettlementInput {
   allocations: { promiseId?: string | null; obligationId?: string | null; obligationType?: "ORDER" | "DUE" | null; amountCents: Cents }[];
 }
 
+export type SettlementAllocationRequest = AllocateSettlementInput["allocations"][number];
+
+/**
+ * Works out which of the requested allocations are new, and checks both caps against what already exists:
+ * the total allocated for the settlement (prior allocations plus the new ones) must not exceed the
+ * settlement amount, and the total allocated for each promise (prior plus new) must not exceed that
+ * promise's promised amount. A requested allocation for a (settlement, promise) pair that already has an
+ * allocation - or that appears twice in the same request - is skipped, so allocating the same settlement
+ * to the same promise twice never double-allocates. Pure: allocateSettlement runs this before its
+ * transaction and then re-checks the same caps inside the transaction against freshly read sums.
+ */
+export function planSettlementAllocations(input: {
+  settlementAmountCents: Cents;
+  existingForSettlement: readonly { promiseId: string | null; amountCents: Cents }[];
+  priorByPromise: ReadonlyMap<string, Cents>;
+  promisedByPromise: ReadonlyMap<string, Cents>;
+  requested: readonly SettlementAllocationRequest[];
+}): SettlementAllocationRequest[] {
+  for (const alloc of input.requested) {
+    if (!Number.isSafeInteger(alloc.amountCents) || alloc.amountCents <= 0) {
+      throw new Error("Allocation amounts must be positive whole cents.");
+    }
+  }
+  const existingPromiseIds = new Set(input.existingForSettlement.flatMap((a) => (a.promiseId ? [a.promiseId] : [])));
+  const priorSettlementTotal = input.existingForSettlement.reduce((sum, a) => sum + a.amountCents, 0);
+  const seenInRequest = new Set<string>();
+  const effective: SettlementAllocationRequest[] = [];
+  for (const alloc of input.requested) {
+    if (alloc.promiseId) {
+      if (existingPromiseIds.has(alloc.promiseId) || seenInRequest.has(alloc.promiseId)) {
+        // A top-up to an already-allocated pair is skipped by design (heal
+        // safety), but never silently: surface it so the gap is visible.
+        const existingAmount = input.existingForSettlement.find((a) => a.promiseId === alloc.promiseId)?.amountCents;
+        if (existingAmount !== undefined && alloc.amountCents > existingAmount) {
+          console.warn(`[promises] allocation top-up skipped (pair already allocated): requested ${alloc.amountCents}, existing ${existingAmount}`);
+        }
+        continue;
+      }
+      seenInRequest.add(alloc.promiseId);
+    }
+    effective.push(alloc);
+  }
+  const newTotal = effective.reduce((sum, a) => sum + a.amountCents, 0);
+  if (priorSettlementTotal + newTotal > input.settlementAmountCents) {
+    throw new Error(`Allocations (${priorSettlementTotal + newTotal}) exceed settlement amount (${input.settlementAmountCents}).`);
+  }
+  const byPromise = new Map<string, Cents>();
+  for (const alloc of effective) {
+    if (alloc.promiseId) byPromise.set(alloc.promiseId, (byPromise.get(alloc.promiseId) ?? 0) + alloc.amountCents);
+  }
+  for (const [promiseId, amount] of byPromise) {
+    const promised = input.promisedByPromise.get(promiseId);
+    if (promised === undefined) throw new Error(`Promise ${promiseId} not found.`);
+    const prior = input.priorByPromise.get(promiseId) ?? 0;
+    if (prior + amount > promised) {
+      throw new Error(`Allocation would exceed promise amount for ${promiseId}.`);
+    }
+  }
+  return effective;
+}
+
 /**
  * Allocate a settlement across promises/obligations.
- * Enforces: allocations cannot exceed settlement amount; no cross-store; ambiguous allocations require owner confirmation.
+ * Enforces, counting prior allocations as well as this request: total allocated for the settlement must
+ * not exceed the settlement amount, and the total allocated for each promise must not exceed that
+ * promise's promised amount. Allocating the same settlement to the same promise twice is a no-op for
+ * that pair (the existing allocation stands), so a retried payment callback can heal a missing
+ * allocation without ever double-allocating. No cross-store allocation is allowed. The caps are checked
+ * before the transaction (planSettlementAllocations) and again inside it, re-reading the sums before
+ * each insert, so a concurrent allocation cannot slip past the pre-checks.
  */
 export async function allocateSettlement(input: AllocateSettlementInput): Promise<void> {
   if (!isDatabaseConfigured()) throw new Error("Database not configured.");
@@ -268,30 +341,81 @@ export async function allocateSettlement(input: AllocateSettlementInput): Promis
   const settlement = await db.settlement.findFirst({ where: { id: input.settlementId, storeId: input.storeId } });
   if (!settlement) throw new Error("Settlement not found.");
 
-  const totalAllocated = input.allocations.reduce((sum, a) => sum + a.amountCents, 0);
-  if (totalAllocated > settlement.amountCents) {
-    throw new Error(`Allocations (${totalAllocated}) exceed settlement amount (${settlement.amountCents}).`);
+  // Pre-checks against prior allocations (advisory; the transaction below re-checks authoritatively).
+  const existingForSettlement = await db.settlementAllocation.findMany({
+    where: { storeId: input.storeId, settlementId: input.settlementId },
+    select: { promiseId: true, amountCents: true },
+  });
+  const promiseIds = [...new Set(input.allocations.flatMap((a) => (a.promiseId ? [a.promiseId] : [])))];
+  const priorByPromise = new Map<string, Cents>();
+  const promisedByPromise = new Map<string, Cents>();
+  for (const promiseId of promiseIds) {
+    const promise = await db.promise.findFirst({ where: { id: promiseId, storeId: input.storeId } });
+    if (!promise) throw new Error(`Promise ${promiseId} not found.`);
+    promisedByPromise.set(promiseId, promise.promisedAmountCents);
+    const existing = await db.settlementAllocation.aggregate({
+      where: { storeId: input.storeId, promiseId },
+      _sum: { amountCents: true },
+    });
+    priorByPromise.set(promiseId, existing._sum.amountCents ?? 0);
   }
+  planSettlementAllocations({
+    settlementAmountCents: settlement.amountCents,
+    existingForSettlement,
+    priorByPromise,
+    promisedByPromise,
+    requested: input.allocations,
+  });
 
-  // Check for over-allocation against obligations
-  for (const alloc of input.allocations) {
-    if (alloc.promiseId) {
-      const promise = await db.promise.findFirst({ where: { id: alloc.promiseId, storeId: input.storeId } });
-      if (!promise) throw new Error(`Promise ${alloc.promiseId} not found.`);
-      // Check existing allocations for this promise
-      const existing = await db.settlementAllocation.aggregate({
-        where: { storeId: input.storeId, promiseId: alloc.promiseId },
+  const insertedPromiseIds: string[] = [];
+  await db.$transaction(async (tx) => {
+    // Lock the settlement row, then each promise row in a fixed (sorted) order,
+    // so concurrent allocations serialise here instead of both passing the
+    // cap re-reads below (verified by tests/db concurrency tests).
+    await tx.$queryRaw`SELECT "id" FROM "Settlement" WHERE "id" = ${input.settlementId} AND "storeId" = ${input.storeId} FOR UPDATE`;
+    for (const promiseId of [...promiseIds].sort()) {
+      await tx.$queryRaw`SELECT "id" FROM "Promise" WHERE "id" = ${promiseId} AND "storeId" = ${input.storeId} FOR UPDATE`;
+    }
+    const freshSettlement = await tx.settlement.findFirst({ where: { id: input.settlementId, storeId: input.storeId } });
+    if (!freshSettlement) throw new Error("Settlement not found.");
+    for (const alloc of input.allocations) {
+      if (!Number.isSafeInteger(alloc.amountCents) || alloc.amountCents <= 0) {
+        throw new Error("Allocation amounts must be positive whole cents.");
+      }
+      if (alloc.promiseId) {
+        // Idempotency: this settlement is already allocated to this promise. Keep the existing
+        // allocation and insert nothing (also covers a pair repeated within the same request).
+        const existingPair = await tx.settlementAllocation.findFirst({
+          where: { storeId: input.storeId, settlementId: input.settlementId, promiseId: alloc.promiseId },
+          select: { id: true, amountCents: true },
+        });
+        if (existingPair) {
+          if (alloc.amountCents > existingPair.amountCents) {
+            console.warn(`[promises] allocation top-up skipped for store ${input.storeId} settlement ${input.settlementId} promise ${alloc.promiseId}: requested ${alloc.amountCents}, existing ${existingPair.amountCents}`);
+          }
+          continue;
+        }
+      }
+      // Re-read both caps inside the transaction, counting every allocation made so far.
+      const settlementAllocated = await tx.settlementAllocation.aggregate({
+        where: { storeId: input.storeId, settlementId: input.settlementId },
         _sum: { amountCents: true },
       });
-      const alreadyAllocated = existing._sum.amountCents ?? 0;
-      if (alreadyAllocated + alloc.amountCents > promise.promisedAmountCents) {
-        throw new Error(`Allocation would exceed promise amount for ${alloc.promiseId}.`);
+      const settlementTotal = (settlementAllocated._sum.amountCents ?? 0) + alloc.amountCents;
+      if (settlementTotal > freshSettlement.amountCents) {
+        throw new Error(`Allocations (${settlementTotal}) exceed settlement amount (${freshSettlement.amountCents}).`);
       }
-    }
-  }
-
-  await db.$transaction(async (tx) => {
-    for (const alloc of input.allocations) {
+      if (alloc.promiseId) {
+        const promise = await tx.promise.findFirst({ where: { id: alloc.promiseId, storeId: input.storeId } });
+        if (!promise) throw new Error(`Promise ${alloc.promiseId} not found.`);
+        const promiseAllocated = await tx.settlementAllocation.aggregate({
+          where: { storeId: input.storeId, promiseId: alloc.promiseId },
+          _sum: { amountCents: true },
+        });
+        if ((promiseAllocated._sum.amountCents ?? 0) + alloc.amountCents > promise.promisedAmountCents) {
+          throw new Error(`Allocation would exceed promise amount for ${alloc.promiseId}.`);
+        }
+      }
       await tx.settlementAllocation.create({
         data: {
           id: `${input.storeId}_alloc_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`,
@@ -303,32 +427,37 @@ export async function allocateSettlement(input: AllocateSettlementInput): Promis
           amountCents: alloc.amountCents,
         },
       });
+      if (alloc.promiseId && !insertedPromiseIds.includes(alloc.promiseId)) insertedPromiseIds.push(alloc.promiseId);
     }
-    // Update promise statuses based on allocations
-    for (const alloc of input.allocations) {
-      if (alloc.promiseId) {
-        const promise = await tx.promise.findFirst({ where: { id: alloc.promiseId } });
-        if (promise) {
-          const totalAllocatedToPromise = await tx.settlementAllocation.aggregate({
-            where: { promiseId: alloc.promiseId },
-            _sum: { amountCents: true },
+    // Update promise statuses based on the allocations inserted above (skipped duplicates already
+    // updated their promise when they were first inserted).
+    for (const promiseId of insertedPromiseIds) {
+      const promise = await tx.promise.findFirst({ where: { id: promiseId, storeId: input.storeId } });
+      if (promise) {
+        const totalAllocatedToPromise = await tx.settlementAllocation.aggregate({
+          where: { storeId: input.storeId, promiseId },
+          _sum: { amountCents: true },
+        });
+        const allocated = totalAllocatedToPromise._sum.amountCents ?? 0;
+        if (promise.status === "CANCELLED" || promise.status === "FULFILLED") {
+          // Allocation is recorded (the money truth), but a terminal promise
+          // is never resurrected by it.
+          continue;
+        }
+        if (allocated >= promise.promisedAmountCents) {
+          await tx.promise.updateMany({
+            where: { id: promiseId, storeId: input.storeId },
+            data: { status: "FULFILLED", version: { increment: 1 }, updatedAt: realNow() },
           });
-          const allocated = totalAllocatedToPromise._sum.amountCents ?? 0;
-          if (allocated >= promise.promisedAmountCents) {
-            await tx.promise.updateMany({
-              where: { id: alloc.promiseId, storeId: input.storeId },
-              data: { status: "FULFILLED", version: { increment: 1 }, updatedAt: realNow() },
-            });
-          } else if (allocated > 0) {
-            await tx.promise.updateMany({
-              where: { id: alloc.promiseId, storeId: input.storeId },
-              data: { status: "PARTIALLY_FULFILLED", version: { increment: 1 }, updatedAt: realNow() },
-            });
-          }
+        } else if (allocated > 0) {
+          await tx.promise.updateMany({
+            where: { id: promiseId, storeId: input.storeId },
+            data: { status: "PARTIALLY_FULFILLED", version: { increment: 1 }, updatedAt: realNow() },
+          });
         }
       }
     }
-  });
+  }, { timeout: 15_000, maxWait: 8_000 });
   try {
     const { triggerMonitor } = await import("@/lib/monitor/trigger");
     await triggerMonitor(input.storeId);
@@ -486,7 +615,12 @@ export async function getOverduePromises(storeId: StoreId, today: IsoDate): Prom
   return promises.filter((p) => p.promisedDate < today && (p.status === "OPEN" || p.status === "NOT_SEEN_YET"));
 }
 
-/** Determine forecast-eligible commitments (OPEN or PARTIALLY_FULFILLED, not overdue). */
+/**
+ * Determine forecast-eligible commitments (OPEN or PARTIALLY_FULFILLED, not overdue).
+ * Note the field semantics: on the records returned here, promisedAmountCents is overwritten with the
+ * amount still remaining (promised minus allocated), because that remaining amount is what the forecast
+ * counts. Call getPromises for the original commitment amount; do not read this field as the commitment.
+ */
 export async function getForecastEligiblePromises(storeId: StoreId, today: IsoDate): Promise<PromiseRecord[]> {
   const promises = await getPromises(storeId);
   const eligible = promises.filter((p) =>

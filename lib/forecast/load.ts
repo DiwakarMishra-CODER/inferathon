@@ -68,6 +68,13 @@ export async function readStoreRows(storeId: StoreId, today: IsoDate, retried = 
     return [{ orderId, date: p.promisedDate, amountCents: p.promisedAmountCents }];
   });
   const promises = deduplicatePromises(promiseRows);
+  // Single source of truth for an order's remaining cash-in: when an eligible promise exists for an
+  // order, its remaining amount (already net of allocations) is counted on the promised day, so that
+  // order's pending remainder (e.g. ₹23,000 of a ₹48,000 order with ₹25,000 received, where the promise
+  // still has ₹5,000 to come) must not also be counted as arriving today. Orders without an eligible
+  // promise keep counting their remainder today. inputFromRows applies the same rule to rows built
+  // without this loader.
+  const promisedOrderIds = new Set(promises.map((p) => p.orderId));
   return {
     store,
     ledger,
@@ -75,9 +82,11 @@ export async function readStoreRows(storeId: StoreId, today: IsoDate, retried = 
     dues,
     setAsides,
     gapLoans,
-    pendingOrders: pending.map((o) =>
-      pendingOrder(o, { cleared: clearedIds.has(o.id), customerFirstSeenOn: o.customer.firstSeenOn, customerPaidOrders: o.customer._count.orders }),
-    ),
+    pendingOrders: pending
+      .filter((o) => !promisedOrderIds.has(o.id))
+      .map((o) =>
+        pendingOrder(o, { cleared: clearedIds.has(o.id), customerFirstSeenOn: o.customer.firstSeenOn, customerPaidOrders: o.customer._count.orders }),
+      ),
     typicalOrderCents: typicalOrderCents(paid.map((o) => o.totalCents)),
     promises,
   };

@@ -10,6 +10,11 @@ import { normalizeDigits } from "./numbers";
  *
  * "Kal" means both yesterday and tomorrow in Hindi; in a message about paying or sending something it means tomorrow,
  * and the note says so. A weekday that is also today ("guruvar" on a Thursday) means next week's, and the note says so.
+ *
+ * Relative offsets are worked out by code too: "3 din baad" / "in 3 days" from the reference day, and "do din aur" /
+ * "2 more days" only from an existing due date (`base`) when one is known: without one it stays a question, because
+ * there is no deadline in the words to add days to. The reference day is the day the message was sent (the caller
+ * passes it as `today`), so an imported November message's "mahine ke end" suggests 30 November, never December's end.
  */
 
 export interface ResolvedDay {
@@ -35,8 +40,10 @@ const WEEKDAYS: string[][] = [
   ["saturday", "sat", "shanivar", "shaniwar", "shanivaar", "शनिवार"],
 ];
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-const VAGUE = /\b(?:next week|this week|agle hafte|agle hafta|is hafte|jaldi|soon|sometime|kabhi|later|baad mein|baad me|end of (?:the )?month|(?:mahine|month) ke (?:end|aakhir|akhir)|month end|month-end)\b|अगले हफ्ते|जल्दी|महीने के (?:अंत|आखिर)/i;
+const VAGUE = /\b(?:next week|this week|agle hafte|agle hafta|is hafte|jaldi|soon|sometime|kabhi|later|baad mein|baad me|end of (?:the )?month|end of (?:the )?next month|end of (?:this|is) (?:week|hafte|hafta)|(?:mahine|month) ke (?:end|aakhir|akhir)|month end|month-end)\b|अगले हफ्ते|जल्दी|महीने के (?:अंत|आखिर)|अगले\s+महीने\s+के\s+(?:अंत|आखिर)/i;
 const MONTH_END = /\b(?:end of (?:the )?month|(?:mahine|month) ke (?:end|aakhir|akhir)|month end|month-end)\b|महीने के (?:अंत|आखिर)/i;
+const NEXT_MONTH_END = /\b(?:agle|next)\s+(?:mahine|mahina|month)\s+(?:ke\s+)?(?:end|aakhir|akhir)\b|\bend\s+of\s+(?:the\s+)?next\s+month\b|अगले\s+महीने\s+के\s+(?:अंत|आखिर)/i;
+const THIS_WEEK_END = /\b(?:is|this)\s+(?:hafte|hafta|week)\s+(?:ke\s+)?end\b|\bend\s+of\s+(?:this|is)\s+(?:week|hafte|hafta)\b|इस\s+हफ्ते\s+के\s+(?:अंत|आखिर)/i;
 const NEXT_WEEK = /\b(?:next week|agle hafte|agle hafta)\b|अगले हफ्ते/i;
 const TODAY = /\b(?:today|aaj|tonight)\b|आज/i;
 const TOMORROW = /\b(?:tomorrow|kal)\b|कल/i;
@@ -53,6 +60,55 @@ function words(text: string): string[] {
 function nextWeekday(today: IsoDate, weekday: number): IsoDate {
   const ahead = (weekday - weekdayIndex(today) + 7) % 7 || 7;
   return addDays(today, ahead);
+}
+
+/** The coming date with this weekday this week; today's own weekday is today ("is Monday" on a Monday). */
+function comingWeekday(today: IsoDate, weekday: number): IsoDate {
+  return addDays(today, (weekday - weekdayIndex(today) + 7) % 7);
+}
+
+/** Number words for day offsets ("do din", "दो दिन बाद"): digits arrive already normalised to ASCII. */
+const DAY_COUNT_WORDS: Record<string, number> = {
+  ek: 1, do: 2, teen: 3, char: 4, chaar: 4, paanch: 5, panch: 5, chhe: 6, chhah: 6, che: 6, saat: 7, aath: 8, nau: 9, das: 10, gyarah: 11, barah: 12, baarah: 12, pandrah: 15, bees: 20, tees: 30,
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+  "एक": 1, "दो": 2, "तीन": 3, "चार": 4, "पाँच": 5, "पांच": 5, "छह": 6, "छः": 6, "सात": 7, "आठ": 8, "नौ": 9, "दस": 10, "ग्यारह": 11, "बारह": 12, "पंद्रह": 15, "बीस": 20, "तीस": 30,
+};
+
+function dayCount(token: string | undefined): number | null {
+  if (!token) return null;
+  if (/^\d+$/.test(token)) {
+    const n = Number(token);
+    return n >= 1 && n <= 365 ? n : null;
+  }
+  return DAY_COUNT_WORDS[token.toLowerCase()] ?? null;
+}
+
+const isDayUnit = (token: string | undefined) => token === "din" || token === "dinon" || token === "day" || token === "days";
+
+type DayOffset = { days: number; kind: "after" | "more" };
+
+/**
+ * "3 din baad" / "in 3 days" / "3 days later" counts from the reference day; "do din aur" / "2 more days" counts from
+ * an existing deadline (`base` in `resolveDay`), so it is kept apart here.
+ */
+function dayOffset(tokens: string[]): DayOffset | null {
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i] === "in") {
+      const n = dayCount(tokens[i + 1]);
+      if (n !== null && isDayUnit(tokens[i + 2])) return { days: n, kind: "after" };
+    }
+    const n = dayCount(tokens[i]);
+    if (n === null) continue;
+    if (tokens[i + 1] === "more" && isDayUnit(tokens[i + 2])) return { days: n, kind: "more" };
+    if (!isDayUnit(tokens[i + 1])) continue;
+    const next = tokens[i + 2];
+    if (next === "baad") return { days: n, kind: "after" };
+    if (next === "ke" && tokens[i + 3] === "baad") return { days: n, kind: "after" };
+    if (next === "aur") return { days: n, kind: "more" };
+    if (next === "later") return { days: n, kind: "after" };
+    if (next === "more") return { days: n, kind: "more" };
+  }
+  return null;
 }
 
 /** Day `day` of this month if it's still to come (or today), otherwise of next month. */
@@ -96,9 +152,23 @@ function monthEnd(today: IsoDate): IsoDate {
   return day;
 }
 
+/** The last day of the month after `today`'s month (December rolls into January; leap Februaries included). */
+function nextMonthEnd(today: IsoDate): IsoDate {
+  return monthEnd(addDays(monthEnd(today), 1));
+}
+
+/** The Saturday of this week; on a Saturday or Sunday the coming Saturday is next week's ("is hafte ke end"). */
+function saturdayOfThisWeek(today: IsoDate): IsoDate {
+  const ahead = (6 - weekdayIndex(today) + 7) % 7 || 7;
+  return addDays(today, ahead);
+}
+
 /** The day code suggests for a vague phrase, or nothing when the words point at no day ("jaldi", "baad mein"). */
 function suggestFor(text: string, today: IsoDate): IsoDate | undefined {
+  // Next month's end first: "agle mahine ke end" also matches the generic month-end words, but points a month later.
+  if (NEXT_MONTH_END.test(text)) return nextMonthEnd(today);
   if (MONTH_END.test(text)) return monthEnd(today);
+  if (THIS_WEEK_END.test(text)) return saturdayOfThisWeek(today);
   if (NEXT_WEEK.test(text)) return nextWeekday(today, 1);
   return undefined;
 }
@@ -108,11 +178,26 @@ export function askForDay(question: string, day: Pick<ResolvedDay, "vague" | "su
   return day.vague && day.suggested ? `${question} ${formatDay(day.suggested)}?` : question;
 }
 
-export function resolveDay(span: string, today: IsoDate): ResolvedDay {
+export function resolveDay(span: string, today: IsoDate, base?: IsoDate): ResolvedDay {
   const text = normalizeDigits(span).trim();
   if (!text) return { date: null, vague: false, note: null };
   const iso = /\b(\d{4}-\d{2}-\d{2})\b/.exec(text);
   if (iso && isIsoDate(iso[1]!)) return { date: iso[1]!, vague: false, note: null };
+  const tokens = words(text);
+  // Offsets before the vague words: "3 din baad" is a day, though "baad mein" alone is not, and "3 days later"
+  // carries "later". "N din aur" counts only from a known deadline (`base`); without one it is a question.
+  const offset = dayOffset(tokens);
+  if (offset?.kind === "more") {
+    if (base && isIsoDate(base)) {
+      const date = addDays(base, offset.days);
+      return { date, vague: false, note: `"${span}" read as ${offset.days} days after ${formatDay(base)}, ${formatDay(date)}` };
+    }
+    return { date: null, vague: true, note: `"${span}" needs the original deadline: ${offset.days} more days from when?` };
+  }
+  if (offset?.kind === "after") {
+    const date = addDays(today, offset.days);
+    return { date, vague: false, note: `"${span}" read as ${formatDay(date)}` };
+  }
   if (VAGUE.test(text)) {
     const suggested = suggestFor(text, today);
     const note = suggested ? `"${span}" isn't a day; suggested ${formatDay(suggested)}` : `"${span}" isn't a day`;
@@ -139,7 +224,6 @@ export function resolveDay(span: string, today: IsoDate): ResolvedDay {
     if (date) return { date, vague: false, note: `"${noYear[0]}" read day first, ${formatDay(date)}` };
   }
 
-  const tokens = words(text);
   // "2 Dec 2026": that exact day, past or not.
   for (const [i, token] of tokens.entries()) {
     const year = /^(\d{4})$/.exec(tokens[i + 2] ?? "")?.[1];
@@ -162,8 +246,16 @@ export function resolveDay(span: string, today: IsoDate): ResolvedDay {
       if (date) return { date, vague: false, note: `"${span}" read as ${formatDay(date)}` };
     }
   }
-  const weekday = WEEKDAYS.findIndex((names) => tokens.some((t) => names.includes(t)));
-  if (weekday >= 0) {
+  const weekdayToken = tokens.findIndex((t) => WEEKDAYS.some((names) => names.includes(t)));
+  if (weekdayToken >= 0) {
+    const weekday = WEEKDAYS.findIndex((names) => names.includes(tokens[weekdayToken]!));
+    const before = tokens[weekdayToken - 1] ?? "";
+    // "is Monday" / "this Monday" is the coming one this week (today, when today is that weekday); "agle Monday"
+    // and a bare weekday name keep the next-week reading below.
+    if (before === "is" || before === "this" || before === "इस") {
+      const date = comingWeekday(today, weekday);
+      return { date, vague: false, note: date === today ? `"${span}" read as today, ${formatDay(date)}` : `"${span}" read as ${formatDay(date)}` };
+    }
     const date = nextWeekday(today, weekday);
     const sameDay = weekdayIndex(today) === weekday;
     return { date, vague: false, note: sameDay ? `"${span}" read as next week's, ${formatDay(date)}, because today is ${formatDay(today)}` : `"${span}" read as ${formatDay(date)}` };
