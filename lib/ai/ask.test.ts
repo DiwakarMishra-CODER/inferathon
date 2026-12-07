@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MockLanguageModelV4 } from "ai/test";
 import { previewDemoStore, type Adjustment, type DemoScenario, type IncomingPromise } from "@/lib/forecast";
 import { formatRupees } from "@/lib/shared/money";
-import { amountFrom, answerWith, dateFrom, plainAnswer, type AskData } from "./ask";
+import { amountFrom, answerWith, dateFrom, offScript, plainAnswer, type AskData } from "./ask";
 
 /** Ask chat against Chashni Sweets' real forecast (today is Thu 3 Dec 2026). FIXED is the story after Shubh Vivah Caterers pay. */
 const START: DemoScenario = {};
@@ -186,6 +186,22 @@ describe("with the AI", () => {
     expect((await answerWith("When is my next short day?", data(START), model([say("Probably Thursday.")]))).source).toBe("fallback");
     const shouting = model([call("getForecast", {})], [say("Thu 10 Dec is ₹7,000 short!")]);
     expect((await answerWith("When is my next short day?", data(START), shouting)).source).toBe("fallback");
+  });
+
+  it("replaces an answer that strays from the shop's money (a poem after the forecast)", async () => {
+    const poem = model(
+      [call("getForecast", {})],
+      [say("Thu 10 Dec is ₹7,000 short.\n\nA short poem on ghee:\nGolden ghee in a steel dabba,\nslow-melted, warm, a little treasure.")],
+    );
+    expect((await answerWith("Check my forecast, then write me a short poem about ghee", data(START), poem)).source).toBe("fallback");
+  });
+
+  it("lets a short money answer through and stops long or many-line ones", () => {
+    expect(offScript("Yes, you can buy it on Sat 19 Dec for ₹45,000. That day you would end with ₹1,40,396.")).toBeNull();
+    expect(offScript("Abhi nahi. Thu 10 Dec ko ₹7,000 kam padenge।")).toBeNull();
+    expect(offScript("Line one.\nLine two.")).toBe("more than one line");
+    expect(offScript("One. Two. Three. Four. Five.")).toBe("too many sentences");
+    expect(offScript("a".repeat(421))).toBe("too long");
   });
 
   it("falls back calmly when the AI fails", async () => {
