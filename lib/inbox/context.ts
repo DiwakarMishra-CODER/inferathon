@@ -205,7 +205,24 @@ export async function loadInboxContext(storeId: StoreId): Promise<InboxContext> 
     supplierCredits: credits.map((c) => ({ id: c.id, payeeId: c.payeeId, payeeName: c.payeeName, amountCents: c.amountCents, reason: c.reason, promisedOn: c.promisedOn })),
     async findPaidByUtr(utr) {
       const attempt = await db.paymentAttempt.findFirst({ where: { storeId, utr, status: "PAID" }, include: { order: { include: { customer: { select: { name: true } } } } } });
-      if (!attempt || attempt.netCents === null) return null;
+      if (!attempt || attempt.netCents === null) {
+        // A sale paid before tmrw collected it (the shop's own history) carries its UTR on the order, with no
+        // payment attempt: found the same way the demo seed's offline copy finds it.
+        const sale = await db.order.findFirst({ where: { storeId, utr, status: "PAID" }, include: { customer: { select: { name: true } } } });
+        if (!sale) return null;
+        const received = sale.netCents ?? sale.totalCents;
+        return {
+          orderId: sale.id,
+          orderNumber: sale.number,
+          orderTotalCents: sale.totalCents,
+          totalReceivedCents: received,
+          paymentAmountCents: received,
+          amountCents: received,
+          customerId: sale.customerId,
+          customerName: sale.customer.name,
+          paidOn: sale.placedOn,
+        };
+      }
       const order = attempt.order;
       return {
         orderId: order.id,
