@@ -29,6 +29,7 @@ function fakeSie(text: string) {
     embed: unused,
     rerank: unused,
     findPersonal: unused,
+    guard: unused,
   };
   return { sie, calls, transcribe };
 }

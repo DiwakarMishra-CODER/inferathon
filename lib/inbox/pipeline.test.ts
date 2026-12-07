@@ -76,6 +76,10 @@ function stand(script: Script) {
       calls.push("findPersonal");
       return { spans: [], info: info(model) };
     },
+    async guard(model) {
+      calls.push("guard");
+      return { verdict: "Safe" as const, categories: [], info: info(model) };
+    },
   };
   return { sie, calls };
 }

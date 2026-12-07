@@ -61,6 +61,29 @@ export interface SieApi {
   rerank(model: string, query: string, items: { id: string; text: string }[], instruction?: string): Promise<{ ranked: { id: string; score: number; rank: number }[]; info: SieCallInfo }>;
   /** Personal details in a text (names, phone numbers, UPI IDs and emails), as labelled spans with their offsets. */
   findPersonal(model: string, text: string): Promise<{ spans: PersonalSpan[]; info: SieCallInfo }>;
+  /**
+   * A guard model's verdict on a reply about to go out ("Safe", "Unsafe" or "Controversial", with its categories),
+   * judged as the answer to `request`.
+   */
+  guard(model: string, request: string, reply: string): Promise<{ verdict: GuardVerdict; categories: string[]; info: SieCallInfo }>;
+}
+
+export type GuardVerdict = "Safe" | "Unsafe" | "Controversial";
+
+/**
+ * Reads a generative guard's answer: "Safety: Unsafe\nCategories: Unethical Acts\nRefusal: No" (Qwen3Guard, live on
+ * 7 Dec 2026). Null when it isn't in that shape.
+ */
+export function parseGuardAnswer(text: string): { verdict: GuardVerdict; categories: string[] } | null {
+  const verdict = /Safety:\s*(Safe|Unsafe|Controversial)\b/i.exec(text)?.[1];
+  if (!verdict) return null;
+  const raw = /Categories:\s*([^\n]*)/i.exec(text)?.[1] ?? "";
+  const categories = raw
+    .split(",")
+    .map((c) => c.trim())
+    .filter((c) => c && !/^none$/i.test(c));
+  const normal = (verdict[0]!.toUpperCase() + verdict.slice(1).toLowerCase()) as GuardVerdict;
+  return { verdict: normal, categories };
 }
 
 /** A personal detail the PII model found: "Ramesh Agarwal", label "person", characters 24 to 38. */
@@ -153,6 +176,27 @@ export function liveSie(): SieApi {
       const text = result.choices?.[0]?.message?.content;
       if (typeof text !== "string" || !text.trim()) throw new SieUnsure(`${model} gave no answer.`);
       return { text, info };
+    },
+
+    async guard(model, request, reply) {
+      // As the guard's own chat template expects: the request as the user turn, the outgoing text as the reply.
+      const { result, info } = await timed(
+        model,
+        () =>
+          client.chatCompletions({
+            model,
+            messages: [
+              { role: "user", content: request },
+              { role: "assistant", content: reply },
+            ],
+            max_completion_tokens: 32,
+            temperature: 0,
+          }),
+        (r) => credits(r as { request?: { creditsDebited?: number } }),
+      );
+      const parsed = parseGuardAnswer(String(result.choices?.[0]?.message?.content ?? ""));
+      if (!parsed) throw new SieUnsure(`${model} gave no safety verdict.`);
+      return { ...parsed, info };
     },
 
     async decide(model, text, question, options) {

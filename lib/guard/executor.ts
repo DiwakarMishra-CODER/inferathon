@@ -2,6 +2,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import type { ActionProposal, Due, PayeeKind } from "@/types";
 import { createPaymentRequest, payToUpiId, refundPayment, UpiError } from "@/lib/upi";
 import { getDues } from "@/lib/forecast";
+import { checkOutgoing, type OutgoingPurpose, type SieApi } from "@/lib/sie";
 import { recordAttempt } from "@/lib/store";
 import { today } from "@/lib/shared/clock";
 import { formatDay } from "@/lib/shared/dates";
@@ -12,6 +13,9 @@ import { ExecutionError, type ExecutionResult } from "./flow";
  * The executor: the ONLY code that carries out actions (AGENTS.md section 4). It runs after APPROVE, or after the
  * owner approves an ESCALATE and the BLOCK rules pass again. Money goes through the simulated UPI gateway (lib/upi),
  * with ids made from the action's idempotency key, so a retry never pays twice. Everything is simulated and says so.
+ *
+ * Every message it sends (a reminder to a customer, a request to a supplier) is read first by SIE's guard model
+ * (lib/sie/outgoing.ts); only "Safe" goes out, and a guard that can't answer means nothing is sent.
  */
 
 type Proposal<K extends ActionProposal["type"]> = Extract<ActionProposal, { type: K }>;
@@ -45,7 +49,14 @@ async function viaUpi<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
-export function createExecutor(db: PrismaClient) {
+export interface ExecutorOptions {
+  /** The SIE client for the guard model; null for none (tests). Omitted: the live one, when SIE is set up. */
+  sie?: SieApi | null;
+}
+
+export function createExecutor(db: PrismaClient, options: ExecutorOptions = {}) {
+  const guardCheck = (text: string, purpose: OutgoingPurpose) => (options.sie !== undefined ? checkOutgoing(text, purpose, options.sie) : checkOutgoing(text, purpose));
+
   /** A payment from today on, whether it has its own row or is still a projection from a found payee. */
   async function findDue(storeId: string, dueId: string): Promise<Due> {
     const due = (await getDues(storeId)).find((d) => d.id === dueId);
@@ -59,11 +70,25 @@ export function createExecutor(db: PrismaClient) {
     const amountCents = Math.max(0, order.totalCents - (order.netCents ?? 0));
     if (amountCents <= 0 || amountCents !== p.amountCents) throw new ExecutionError("The amount still owed changed, so no reminder was sent. Check Recovery again.");
     const shop = order.store.name;
+    // The guard model reads the text before anything is made. A drafted text it flags gives way to the plain template,
+    // which must pass too; if nothing passes, no link is made and nothing is sent.
+    const template = reminderTemplate(order.customer.name, shop, order.number, amountCents);
+    let draft = p.draftText ?? template;
+    let check = await guardCheck(draft, "customer_reminder");
+    let fellBack = false;
+    if (!check.ok && check.checked && p.draftText) {
+      const again = await guardCheck(template, "customer_reminder");
+      if (again.ok) {
+        draft = template;
+        check = again;
+        fellBack = true;
+      }
+    }
+    if (!check.ok) throw new ExecutionError(`Reminder to ${order.customer.name}: ${check.note}`);
     // A fresh UPI payment link for the unpaid order, made now (never in the seed), with the amount fixed.
     const request = await viaUpi(() =>
       createPaymentRequest({ storeId: p.storeId, orderId: order.id, orderNumber: order.number, amountCents, shopName: shop, idempotencyKey: p.idempotencyKey }),
     );
-    const draft = p.draftText ?? reminderTemplate(order.customer.name, shop, order.number, amountCents);
     const body = withPaymentLink(draft, request.payUrl ?? request.intentUri);
     await db.$transaction(async (tx) => {
       await recordAttempt({ storeId: p.storeId, orderId: order.id, upiRequestId: request.id, amountCents, source: "REMINDER" }, tx);
@@ -82,7 +107,7 @@ export function createExecutor(db: PrismaClient) {
       });
     });
     return {
-      detail: `Reminder to ${order.customer.name} put in Sent reminders (simulated), with a UPI payment link for ${formatCents(amountCents)}.`,
+      detail: `Reminder to ${order.customer.name} put in Sent reminders (simulated), with a UPI payment link for ${formatCents(amountCents)}.${fellBack ? " The drafted text was flagged, so the plain template went instead." : ""} ${check.note}`,
       paymentIds: [request.id],
     };
   }
@@ -187,6 +212,10 @@ export function createExecutor(db: PrismaClient) {
   async function askSupplier(p: Proposal<"ASK_SUPPLIER">): Promise<ExecutionResult> {
     const payee = await db.payee.findFirst({ where: { id: p.params.payeeId, storeId: p.storeId } });
     if (!payee) throw new ExecutionError("That supplier isn't there any more, so nothing was asked.");
+    // Send the text the owner saw and approved (draftText), and only if the guard model passes it.
+    const body = p.draftText ?? p.params.message;
+    const check = await guardCheck(body, "supplier_request");
+    if (!check.ok) throw new ExecutionError(`Message to ${payee.name}: ${check.note}`);
     await db.outboxMessage.create({
       data: {
         storeId: p.storeId,
@@ -196,15 +225,15 @@ export function createExecutor(db: PrismaClient) {
         orderId: null,
         to: payee.name,
         subject: `Message to ${payee.name}`,
-        // Send the text the owner saw and approved (draftText). Both propose paths set draftText and
-        // params.message to the same checked body; preferring draftText keeps display and send identical.
-        body: p.draftText ?? p.params.message,
+        // Both propose paths set draftText and params.message to the same checked body; preferring draftText keeps
+        // display and send identical.
+        body,
         checkoutUrl: "",
         upiRequestId: null,
         simulated: true,
       },
     });
-    return { detail: `Asked ${payee.name} for more time (simulated). No payment date was changed.`, paymentIds: [] };
+    return { detail: `Asked ${payee.name} for more time (simulated). No payment date was changed. ${check.note}`, paymentIds: [] };
   }
 
   async function hold(p: Proposal<"HOLD_ORDER">): Promise<ExecutionResult> {

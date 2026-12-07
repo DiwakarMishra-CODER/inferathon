@@ -7,6 +7,7 @@
 import type { StoreId, WhatsAppView } from "@/types";
 import { isInboxReady, listSenders, readForwardedMessage } from "@/lib/inbox";
 import { isDatabaseConfigured } from "@/lib/shared/db";
+import { checkOutgoing } from "@/lib/sie";
 import { getEnv } from "@/lib/shared/env";
 import { findLink, finish, phoneKeyWith, setPlaysAs, start, unlink, useCode, viewFor } from "./links";
 import { downloadMedia } from "./media";
@@ -52,7 +53,14 @@ function liveDeps(config: WhatsAppConfig): ReceiveDeps {
       if (a.phoneNumberId) await markSeen(a.phoneNumberId, a.id, config.accessToken);
     },
     reply: async (a, body) => {
-      if (a.phoneNumberId) await sendText(a.phoneNumberId, a.from, body, a.id, config.accessToken);
+      if (!a.phoneNumberId) return;
+      // Built by code from the agent's result, and still read by the guard model before it goes out.
+      const check = await checkOutgoing(body, "owner_reply");
+      if (!check.ok) {
+        console.error(`[whatsapp] reply held back: ${check.note}`);
+        return;
+      }
+      await sendText(a.phoneNumberId, a.from, body, a.id, config.accessToken);
     },
     inboxUrl: config.inboxUrl,
   };

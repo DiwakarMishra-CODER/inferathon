@@ -31,7 +31,18 @@ take part.**
 
 ## 0. How we get judged, and how we win
 
-The final scoring arrives on 5 Dec; update this section then. Until then, plan from two sources.
+**The official problem statement (Track 1, read on Mon 7 Dec)** asks for an agent that turns what comes in over
+WhatsApp, phone and paper, in mixed languages, into a finished transaction or one ready for a person to approve. The
+agent must: use SIE; read at least three input formats and two languages; pull out typed fields; match messy names
+and references to the right entry, show its confidence, and say so when nothing matches; decide with the workflow's
+rules and history and explain why; reply in the other person's language, with **a guard model checking every message
+before it goes out** and anything that commits money waiting for a person; produce structured JSON with the messages
+it sends. The demo must show five cases across three formats and two languages, one messy reference matched, one
+unclear case where the agent asks, one case held back by a rule, and the final output and messages. The README must
+start with four lines (Workflow, Input, Action, Proof), name the closest existing product and what the agent does that
+it doesn't, and carry the line "Superlinked has permission to republish this project as an example." Repo public,
+MIT or Apache 2.0. **Submission deadline: Mon 7 Dec, midnight IST**, editable until then
+(spaces.geekroom.co.in/hackathons/infer-a-thon-superlinked). No point weights were published.
 
 **The event page says:** focus on the agent (its capabilities, reasoning and ability to solve the problem); build
 beyond basic LLM wrappers; use SIE meaningfully; originality matters; build something that works, not a set of
@@ -52,7 +63,7 @@ despite strong tests and CI.
 2. **SIE does real jobs, at least three**, each visible in the agent's trace and explained in the README. Never a
    single embeddings call.
 3. **Originality: improve on the PayPal-era tmrw, not a reskin.** Every feature says what is new this week (in
-   the commit message and the README's "New for Infer-a-thon" list).
+   the commit message and the README's "What tmrw does" list).
 4. **Proof, not claims.** Keep a labelled test set of shop messages and bills; report how accurate the agent is
    (SIE versus a plain LLM) in the README.
 5. **Engineering = tests + CI + Docker.** `docker compose up` must start the app and database with the demo shop
@@ -188,6 +199,10 @@ Names carry meaning (suppliers say what they sell); no real brands for suppliers
 7. **Simulated UPI only.** No real payment provider, bank or UPI app. Money is only ever "sent" to UPI IDs ending
    in `@sim`, which can't be a real person's.
 8. **Synthetic data only.** All business data is synthetic. No real customer data. Never contact real customers or move real money.
+9. **A guard model reads every outgoing message.** Reminders, supplier requests and WhatsApp replies go through
+   `checkOutgoing` (`lib/sie/outgoing.ts`, SIE's `Qwen/Qwen3Guard-Gen-4B`) right before they're sent; only "Safe"
+   goes out, and a guard that can't answer means nothing is sent (fails closed). A new way to send a message must
+   call it too.
 
 ---
 
@@ -485,7 +500,7 @@ the same thing. When it's done, tick it here (`[x]`) in the same commit.
 Rules for every feature: sections 3 and 5. AI reads and drafts; code works out every amount and day; nothing changes
 until the owner taps Keep; anything that moves money or contacts a customer goes through the Guard; anything
 simulated says "Simulated". Each feature gets unit tests (recorded SIE replies, no live calls in tests), a line in the
-README's "New for Infer-a-thon" list and, if the inbox agent handles it, a few cases in `evals/inbox/practice.json`.
+README's "What tmrw does" list and, if the inbox agent handles it, a few cases in `evals/inbox/practice.json`.
 
 1. [ ] **WhatsApp order becomes a real order.** Today a customer order from the inbox is only a note (`customer_order`
    in `lib/inbox/pipeline.ts`). On Keep (`lib/inbox/changes.ts`), create a real unpaid `Order` with `OrderItem`s:

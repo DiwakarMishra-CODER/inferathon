@@ -3,7 +3,8 @@
  * notes and photos, tidying Hinglish into English, choosing what a message is about and pulling out its fields.
  * Only this module imports the SIE SDK (ESLint enforces it). The rules that use the answers live in lib/inbox.
  */
-export { SieStopped, SieUnsure, isSieConfigured, liveSie, type PersonalSpan, type SieApi, type SieCallInfo, type SieEmbedResult, type SieRerankResult } from "./client";
+export { SieStopped, SieUnsure, isSieConfigured, liveSie, parseGuardAnswer, type GuardVerdict, type PersonalSpan, type SieApi, type SieCallInfo, type SieEmbedResult, type SieRerankResult } from "./client";
+export { OUTGOING_GUARD_MODEL, checkOutgoing, type OutgoingCheck, type OutgoingPurpose } from "./outgoing";
 export {
   EMBEDDING_MODEL,
   RERANKER_MODEL,
