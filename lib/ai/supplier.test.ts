@@ -185,3 +185,36 @@ describe("the AI draft", () => {
     await expect(draftSupplierExtension(input, null)).rejects.toThrow("requested date is not after the due date");
   });
 });
+
+describe("the payment history line", () => {
+  const usage = { inputTokens: { total: 10, noCache: 10, cacheRead: undefined, cacheWrite: undefined }, outputTokens: { total: 5, text: 5, reasoning: undefined } };
+  const writes = (subject: string, body: string) =>
+    new MockLanguageModelV4({ doGenerate: async () => ({ content: [{ type: "text", text: JSON.stringify({ subject, body }) }], finishReason: { unified: "stop", raw: undefined }, usage, warnings: [] }) });
+
+  it("adds the code-counted number of past payments to the template, in each language", () => {
+    expect(supplierExtensionTemplate({ ...BASE, pastPayments: 9 }).body).toContain("We have made 9 payments to you so far.");
+    expect(supplierExtensionTemplate({ ...BASE, language: "hinglish", pastPayments: 9 }).body).toContain("Humne ab tak aapko 9 payments kiye hain.");
+    expect(supplierExtensionTemplate({ ...BASE, language: "hi", pastPayments: 9 }).body).toContain("9 भुगतान");
+  });
+
+  it("leaves the line out below three payments, so a thin history isn't oversold", () => {
+    expect(supplierExtensionTemplate({ ...BASE, pastPayments: 2 })).toEqual(supplierExtensionTemplate(BASE));
+    expect(supplierExtensionTemplate({ ...BASE, pastPayments: 0 })).toEqual(supplierExtensionTemplate(BASE));
+  });
+
+  it("keeps every template, with the line, passing its own checks", () => {
+    for (const language of ["en", "hinglish", "hi"] as const) {
+      const input: SupplierExtensionInput = { ...BASE, language, pastPayments: 9 };
+      expect(supplierMessageProblem(supplierExtensionTemplate(input).body, input)).toBeNull();
+    }
+  });
+
+  it("accepts a draft that uses the real count and rejects one that inflates it", async () => {
+    const input: SupplierExtensionInput = { ...BASE, pastPayments: 9 };
+    const real = "Namaste Doodhwala ji, the ₹60,000 payment is due on Thu 10 Dec. We have made 9 payments to you so far. Could we please pay it on Sat 12 Dec instead? Thank you, Chashni Sweets.";
+    expect(await draftSupplierExtension(input, writes(SUBJECT, real))).toMatchObject({ source: "ai", body: real });
+    forgetAiTextsForTests();
+    const inflated = real.replace("9 payments", "20 payments");
+    expect(await draftSupplierExtension(input, writes(SUBJECT, inflated))).toEqual(supplierExtensionTemplate(input));
+  });
+});

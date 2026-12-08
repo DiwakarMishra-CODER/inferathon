@@ -201,7 +201,12 @@ export async function proposeSupplierExtension(
   const due = await findSupplierDue(storeId, payee.id, args.dueId ?? null);
   if (!due) throw new SupplierAskValidationError(`${payee.name} has no unpaid bill to ask about.`);
   if (args.requestedOn <= due.dueOn) throw new SupplierAskValidationError("The requested date is not after the due date.");
+  // Counted by code from the shop's own records, so the message can mention the relationship with a real number.
+  const pastPayments = await db.ledgerEntry.count({
+    where: { storeId, payeeId: payee.id, direction: "OUT", occurredOn: { lte: await todayForStore(storeId) } },
+  });
   const input: SupplierExtensionInput = {
+    pastPayments,
     shopName: payee.store.name,
     supplierName: payee.name,
     amountCents: due.amountCents,

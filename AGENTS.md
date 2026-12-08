@@ -558,7 +558,7 @@ README's "What tmrw does" list and, if the inbox agent handles it, a few cases i
    payees have no Due row); approval executes to the simulated outbox with the exact approved text and the due
    date unmoved; a repeat before approval is refused. `OutboxMessage.orderId` is nullable since migration
    `20261206120000_supplier_outbox_order_optional` (supplier messages have no order) - deploy it wherever the app
-   already runs. Not done: the draft does not mention how reliably the shop has paid the supplier, and live Gemini
+   already runs. The draft names how many payments the shop has made to the supplier (counted from the ledger, shown from 3 up, any other number rejected). Not done: live Gemini
    drafting is unverified (no key in this environment; tests use mock model replies).
 6. [x] **Supplier owes you: damaged goods and adjustments.** Done on `main`: a supplier-credit message records
    what the supplier owes (`SupplierCredit` table, migration `20261206150000_supplier_credit`); when the next bill
