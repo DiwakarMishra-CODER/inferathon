@@ -9,7 +9,12 @@ const body = z.object({ decision: z.enum(["KEEP", "DISCARD", "ACCEPT_SHORT", "AS
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const parsed = body.safeParse(await request.json().catch(() => null));
-  if (!parsed.success) return NextResponse.json({ ok: false, message: "Send KEEP or DISCARD." }, { status: 400 });
+  if (!parsed.success) {
+    return NextResponse.json(
+      { ok: false, message: "Use Keep or Discard for a regular proposal. For a short payment, choose Accept deduction, Ask for the rest, or Discard." },
+      { status: 400 },
+    );
+  }
   const { id } = await params;
   const storeId = await getVisitorStoreId();
   try {
