@@ -184,6 +184,14 @@ export function DecisionsViews({
                       {decision.headlineReason}
                     </div>
 
+                    {/* The owner approves the exact text, so a drafted message is shown verbatim before the buttons. */}
+                    {(proposal.type === "HOLD_ORDER" || proposal.type === "ASK_SUPPLIER" || proposal.type === "SEND_REMINDER") && proposal.draftText ? (
+                      <div className="text-sm text-slate-700 bg-white p-3 rounded-xl border border-slate-200/60">
+                        <p className="text-xs font-medium text-slate-400">Message to approve</p>
+                        <p className="mt-1 whitespace-pre-wrap leading-relaxed">{proposal.draftText}</p>
+                      </div>
+                    ) : null}
+
                     {/* Action buttons & Why toggle */}
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                       <div className="flex items-center gap-2">
