@@ -483,19 +483,28 @@ the same thing. When it's done, tick it here (`[x]`) in the same commit.
   the app healthy, every page 200 and Chashni Sweets' short day on Thu 10 Dec. Two fixes made it start: the image
   now carries the Prisma CLI the entrypoint needs (it was a dev dependency, left out), and `compose.yaml` gives
   `UPI_CALLBACK_SECRET` a local-only default so simulated payments can be signed without a `.env`.
+  Re-verified 8 Dec after the audit recovery: the runner image also carries `scripts/`, `lib/`, `types/` and
+  `tsconfig.json` (the seed script's import closure), and the entrypoint aborts loudly if the seed script is
+  missing instead of silently starting an empty shop; a fresh-database smoke (migrate + seed + health + pages
+  200) passed. This host has no Compose plugin, so that smoke ran the same two services by hand on a private
+  network; CI builds the image but does not run a compose smoke.
 - [x] **CI: the checks.** `.github/workflows/check.yml` runs `npm run check`, the production build, the
-  end-to-end test (`npm run e2e`), a Docker build and a gitleaks secret scan on every push. Verified locally on
-  the integrated tree (7 Dec): `npm run check` (77 test files passed, 644 tests passed, 8 DB-integration tests
-  skipped without `TEST_DATABASE_URL`), `npm run build` passes, and e2e passes on the laptop project (all
-  specs) plus the phone project for landing/smoke/bolo/supplier-ask/search. The 8 DB tests in
+  end-to-end test (`npm run e2e`), a Docker build and a gitleaks secret scan on every push. Verified 8 Dec on
+  the audit-recovery tree: `npm run check` (84 test files passed, 1 skipped; 738 tests passed, the 12
+  DB-integration tests skipped locally without `TEST_DATABASE_URL`), and the 12 DB tests in
   `tests/db/financial-concurrency.integration.test.ts` pass against a disposable Postgres when both URLs point
-  at it; CI does not set `TEST_DATABASE_URL`, so they skip there.
+  at it. CI now sets `TEST_DATABASE_URL` identical to `DATABASE_URL`, so the DB suite runs in CI instead of
+  skipping. The supplier-ask e2e drives the real route (no interception, no conditional skip) and asserts the
+  simulated outbox when SIE is configured in the server env, or the fail-closed outcome when it is not.
 - [x] **Hosting.** A Supabase project (Paris) and a Vercel project, section 8. Keys go into Vercel's Environment
   Variables, never the repo; a production deploy runs the migrations. Done 7 Dec: live at
   https://tmrw-inferathon.vercel.app, with the integration branch merged into `main` and its migrations applied.
 - [x] **README.** Setup steps, how SIE is used (each model and its job), what tmrw does, and the accuracy numbers from
-  `evals/inbox/results/practice.md` (re-run on the final code on 7 Dec: 37 of 41 vs plain Gemini's 28), with the
-  earlier runs kept as dated history. The hidden-set number is still to come.
+  `evals/inbox/results/practice.md` (run on the final code on 7 Dec: 37 of 41 vs plain Gemini's 28; the agent
+  side re-run live on 8 Dec after the audit fixes, agent-only, still 37 of 41 with 0 went-ahead-wrong - the
+  Gemini column remains the saved 7 Dec baseline, and both columns rescore exactly from the saved answers), with
+  the earlier runs kept as dated history. The committed artifact keeps its 7 Dec provenance. The hidden-set
+  number is still to come.
 - [ ] **Hidden test set.** 20 messages written by someone who hasn't read the agent's code, in
   `evals/inbox/hidden.json` (format and rules in `evals/inbox/README.md`). Run `npm run accuracy -- --set hidden`
   once, then commit the set and its results.
@@ -660,22 +669,34 @@ per-store clock, monitoring leases (EVENT claims unique-backed; guarded status/v
 SIE evidence indexing/retrieval (recorded replies in tests), Promise Impact Chain UI, recovery planner (ranked,
 30-day validated), recovery lifecycle wired (create on supplier-ask execution, accept/refuse/expire transitions,
 bounded replanning from cron expiry and read-time refusals), Margin Guard (9 rules), Promise Memory UI with
-owner-confirmed cash/BROKEN outcomes, Recovery UI (top-15 rendering), Ask what-if previews, Bolo read-only
-answers net of settlements, chat import with durable dedupe, semantic/keyword search over kept and imported
-messages, judge-facing demo routes, CI workflow, landing page (real components, links and claims audited).
+owner-confirmed cash/BROKEN outcomes, Recovery UI (top-15 rendering with the best supplier ask pinned in;
+refused/expired/waiting asks are excluded from options and shown as rejected with reasons), Ask what-if previews
+(by promiseId), Bolo read-only answers net of settlements, chat import with durable dedupe, semantic/keyword
+search over kept and imported messages (evidence search fails closed with no hits when the query cannot be
+embedded), judge-facing demo routes, CI workflow (including the Postgres suite, via `TEST_DATABASE_URL`),
+landing page (real components, links and claims audited), outgoing guard fail-closed when SIE is unconfigured
+and checking the final sent text including payment links, the Approvals page showing the exact draft text being
+approved, verified-only settlement accounting with a per-obligation cap (8 Dec audit recovery: the unmerged
+QA fixes from `063b2f4` were recovered per hunk and adapted; `npm run check` 738 passed, disposable-Postgres
+suite 12/12, live agent accuracy 37/41 agent-only with the Gemini column the saved 7 Dec baseline).
 
 ### Implemented but partially verified
 README (complete except hosted link and hidden-set number), real
 samples (synthetic Mac TTS), monitoring crash/stale-worker behaviour (unit + DB tests; SCHEDULED claims can
-still race benignly), SIE/Gemini live calls (no keys in the integration environment; recorded replies in tests),
+still race benignly), SIE live calls verified 8 Dec (accuracy agent run and outgoing guard; recorded replies in
+tests), Gemini live rerun not repeated (saved 7 Dec baseline, rescored exactly),
 partial-payment heal on duplicate delivery only (a crash between the ledger transaction and allocation heals on
-provider redelivery; there is no sweeper), supplier-ask e2e still mocks its POST route (the chain itself is
-unit/DB tested link by link), Bolo sorting-model routing (every voice question goes to read-only Ask).
+provider redelivery; there is no sweeper), Bolo e2e still intercepts its two API routes (the browser
+media/speech APIs are the legitimate mock boundary), Bolo sorting-model routing (every voice question goes to
+read-only Ask).
 
 ### Not implemented
 Hidden inbox test set and its scored run, cashback/scheme tracking (item B7), supplier-language reliability mention in
-extension drafts, a drafted supplier reminder when a credit is missing from a bill, `affectedGoals` in the Impact Chain
-(hardcoded empty).
+extension drafts, a drafted supplier reminder when a credit is missing from a bill. Persisted automatic
+replanning: the recovery plan is still computed on read from today's persisted outcomes (refused/expired asks
+excluded), not stored as a snapshot, and verified payments do not by themselves trigger a replan. The demo
+visitor cookie is unsigned (48-bit store ids, unlimited minting) and rate limits are in-memory per process:
+accepted risk for synthetic demo data, blockers before any real merchant data.
 
 ### Blocked
 WhatsApp replies: Meta paused our unverified WhatsApp app on 7 Dec, and Twilio's trial number (used since) sends only

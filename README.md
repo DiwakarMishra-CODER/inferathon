@@ -11,7 +11,8 @@
   supplier requests go through the Margin Guard, are read by a guard model, and wait for her approval.
 - **Proof:** on 41 practice messages with known answers (run 7 Dec), SIE models plus code checks were fully right on
   37 (plain Gemini: 28) and went ahead wrongly 0 times (Gemini: 5). Every step shows which SIE model did what, every
-  Guard decision saves a receipt with all 9 rules, and 690 unit tests and the end-to-end tests run on every push.
+  Guard decision saves a receipt with all 9 rules, and 738 unit tests, 12 Postgres integration tests and the
+  end-to-end tests run on every push.
 
 <p align="center"><img src=".github/readme/landing-hero.jpg" alt="The tmrw landing page: From promises to action. A shopkeeper at Chashni Sweets with tmrw's assistant, and cards for a ₹48,000 promise, a ₹25,000 payment received and the next action" width="860"></p>
 
@@ -288,6 +289,9 @@ on the final code, on the 41-message practice set (27 Hinglish, 5 Hindi, 9 Engli
 | Time per message (median) | 1.6 s | 1.5 s |
 | Cost of the whole set | 869 SIE credits ($0.0087) | 1,73,336 tokens |
 
+The agent side was re-run live on Tue 8 Dec 2026 after the final audit fixes (agent-only, 872 SIE credits): still
+37 of 41 fully right and 0 went-ahead-wrong. The Gemini column above is the saved 7 Dec baseline, not a live rerun;
+both columns rescore exactly from the saved answers (`npm run accuracy -- --rescore`).
 "Went ahead and was wrong" is the number that matters for a shop: an answer that didn't ask and got something
 wrong, such as a wrong amount reaching the month or an unpaid order treated as paid. Every message and both answers
 are in [`evals/inbox/results/practice.md`](evals/inbox/results/practice.md).
@@ -395,9 +399,10 @@ Keys live only in `.env`, which is never committed. `.env.example` lists them al
 
 - **Stack:** Next.js 16 (App Router) and React 19, TypeScript (strict), Tailwind 4, Prisma 7 on PostgreSQL, the AI SDK
   (SIE's DeepSeek first, Google Gemini as backup), Superlinked SIE, Vitest and Playwright.
-- **Tests:** 690 unit and scenario tests next to the code ([`tests/scenarios`](tests/scenarios)), plus 8 database
-  concurrency tests in [`tests/db`](tests/db) that run against a disposable Postgres when `TEST_DATABASE_URL`
-  and `DATABASE_URL` both point at it (they skip otherwise); SIE is replaced by recorded replies, so tests never
+- **Tests:** 738 unit and scenario tests next to the code ([`tests/scenarios`](tests/scenarios)), plus 12 database
+  concurrency tests in [`tests/db`](tests/db) that run against a disposable Postgres: CI sets `TEST_DATABASE_URL`
+  identical to `DATABASE_URL`, so they run there; locally they skip unless both URLs point at the same disposable
+  database. SIE is replaced by recorded replies, so tests never
   spend credit. End-to-end tests ([`tests/e2e`](tests/e2e)) check every page, a customer paying by simulated UPI,
   the supplier-ask draft, Bolo, chat import and search, and a new shop's setup.
 - **CI** ([`.github/workflows/check.yml`](.github/workflows/check.yml)), on every push: lint, typecheck and unit tests
