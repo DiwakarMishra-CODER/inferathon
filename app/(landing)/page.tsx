@@ -8,8 +8,7 @@ export const metadata: Metadata = {
 };
 
 /**
- * The landing page (components/landing/site). Static: no database, no AI calls. The old tabbed landing components in
- * components/landing/home are no longer rendered here; /try still uses the shared landing layout.
+ * The landing page (components/landing/site). Static: no database, no AI calls.
  */
 export default function Page() {
   return <LandingPage />;

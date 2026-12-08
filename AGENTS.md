@@ -636,7 +636,7 @@ README's "What tmrw does" list and, if the inbox agent handles it, a few cases i
 - **Discount negotiator.** An agent that offers discounts by itself makes promises with the owner's money. If it's
   ever built: the owner sets the limits, every offer is a proposal, and the Guard checks it.
 
-## 12. Implementation milestones (Tasks 0-3, as of Sat 5 Dec 2026)
+## 12. Implementation milestones (as of Tue 8 Dec 2026)
 
 Concise status for future agents. Full detail lives in the Task 1-3 reports and git history.
 
@@ -691,8 +691,8 @@ media/speech APIs are the legitimate mock boundary), Bolo sorting-model routing 
 read-only Ask).
 
 ### Not implemented
-Hidden inbox test set and its scored run, cashback/scheme tracking (item B7), supplier-language reliability mention in
-extension drafts, a drafted supplier reminder when a credit is missing from a bill. Persisted automatic
+Hidden inbox test set and its scored run, cashback/scheme tracking (item B7),
+a drafted supplier reminder when a credit is missing from a bill. Persisted automatic
 replanning: the recovery plan is still computed on read from today's persisted outcomes (refused/expired asks
 excluded), not stored as a snapshot, and verified payments do not by themselves trigger a replan. The demo
 visitor cookie is unsigned (48-bit store ids, unlimited minting) and rate limits are in-memory per process:

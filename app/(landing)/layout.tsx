@@ -1,7 +1,6 @@
 import { Plus_Jakarta_Sans } from "next/font/google";
 import "./landing.css";
 import "./story.css";
-import "./home.css";
 
 /** tmrw's wordmark face (design/tmrw-handoff/SPEC.md section 5). */
 const jakarta = Plus_Jakarta_Sans({ subsets: ["latin"], weight: ["700", "800"], style: ["normal", "italic"], variable: "--font-jakarta", display: "swap" });

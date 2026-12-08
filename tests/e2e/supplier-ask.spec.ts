@@ -25,12 +25,8 @@ import { expect, test } from "@playwright/test";
  * through") is asserted — never skipped. The branch taken is recorded in
  * test.info().annotations.
  *
- * Note on the Approvals draft assertion: B5 promises the owner approves the
- * exact drafted text in Approvals. DecisionsViews currently renders the
- * proposal's target, type, amount and headline reason but not draftText
- * (only the unused InboxList does), so that one step is expected to fail
- * until DecisionsViews shows the text — see the QA-WAVE report. It is kept
- * as an assertion on purpose rather than weakened to match the gap.
+ * The Approvals step checks the owner sees the exact drafted text (B5):
+ * DecisionsViews shows it under the proposal.
  */
 
 interface SupplierAskResponseBody {
