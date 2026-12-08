@@ -60,6 +60,40 @@ describe("evidence indexing and retrieval (recorded SIE replies, in-memory fallb
     for (const r of res) expect(typeof r.score).toBe("number");
   });
 
+  it("fails closed: a query that cannot be embedded (throws, or empty vector) returns no hits, not zero-score rows", async () => {
+    const good = {
+      async embed(_model: string, texts: string[]) {
+        return { vectors: texts.map(() => [1, 0, 0, 0]), info };
+      },
+      async rerank(_model: string, _query: string, items: { id: string; text: string }[]) {
+        return { ranked: items.map((it, i) => ({ id: it.id, score: 1 - i * 0.1, rank: i })), info };
+      },
+    };
+    // Indexing embeds the document (isQuery false); searching embeds the query (isQuery true) and fails closed.
+    await indexMessage("st_fail", "run_1", "cp_fail", "wedding order unpaid", good);
+
+    const throwing = {
+      ...good,
+      async embed(model: string, texts: string[], isQuery?: boolean) {
+        if (isQuery) throw new Error("SIE is down");
+        return good.embed(model, texts);
+      },
+    };
+    const thrown = await searchEvidence("st_fail", "run_1", "cp_fail", "shaadi order", 5, throwing);
+    expect([...thrown]).toEqual([]);
+    expect(thrown.ambiguous).toBe(false);
+
+    const empty = {
+      ...good,
+      async embed(model: string, texts: string[], isQuery?: boolean) {
+        return isQuery ? { vectors: [[]], info } : good.embed(model, texts);
+      },
+    };
+    const emptyResult = await searchEvidence("st_fail", "run_1", "cp_fail", "shaadi order", 5, empty);
+    expect([...emptyResult]).toEqual([]);
+    expect(emptyResult.ambiguous).toBe(false);
+  });
+
   it("does not leak across stores or counterparties", async () => {
     const sie = {
       async embed(_model: string, texts: string[]) {

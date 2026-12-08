@@ -66,10 +66,10 @@ describe("checkOutgoing", () => {
     quiet.mockRestore();
   });
 
-  it("refuses a text too long to check, and marks a copy without SIE as unchecked", async () => {
+  it("refuses a text too long to check, and fails closed on a copy without SIE", async () => {
     const { sie, calls } = guardAnswering(RECORDED.politeReminder);
     expect((await checkOutgoing("a".repeat(2_001), "customer_reminder", sie)).ok).toBe(false);
     expect(calls).toEqual([]);
-    expect(await checkOutgoing("Namaste", "customer_reminder", null)).toMatchObject({ ok: true, checked: false, note: "Not checked by a guard model: SIE isn't set up on this copy." });
+    expect(await checkOutgoing("Namaste", "customer_reminder", null)).toMatchObject({ ok: false, checked: false, note: "The safety check isn't set up on this copy (SIE is missing), so it wasn't sent." });
   });
 });

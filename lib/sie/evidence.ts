@@ -8,7 +8,8 @@
  *
  * Only this module's callers go through @/lib/sie; the SIE SDK is never imported here directly.
  *
- * Simulated: when SIE is not configured, embedTexts return [] and search falls back to no matches.
+ * Simulated: when SIE is not configured (or the query cannot be embedded), indexing stores nothing and
+ * searchEvidence returns no hits at all, fail closed, rather than dressing zero-score candidates up as matches.
  */
 import type { MessageEmbedding, StoreId } from "@/types";
 import { isDatabaseConfigured, getDb } from "@/lib/shared/db";
@@ -320,6 +321,14 @@ export async function searchEvidence(
     } catch {
       qv = [];
     }
+  }
+
+  // Fail closed: without a usable query vector (no SIE client, an embed that threw, or an empty/invalid
+  // vector back) there is nothing to rank by, so return no hits instead of zero-score candidates. The
+  // existing `compatible.length <= limit` pass-through below would otherwise return arbitrary stored rows
+  // scored 0. With a valid query vector the configured path below is unchanged.
+  if (qv.length === 0 || qv.some((v) => !Number.isFinite(v))) {
+    return Object.assign([] as EvidenceHit[], { ambiguous: false });
   }
 
   // Dimension compatibility: never compare vectors of different length/model.

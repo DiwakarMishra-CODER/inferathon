@@ -3,7 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { getDb, isDatabaseConfigured } from "@/lib/shared/db";
 import { getEnv } from "@/lib/shared/env";
 import { todayForStore } from "@/lib/shared/clock";
-import { claimLease, releaseLease, failRun, sweepStore } from "@/lib/monitor";
+import { claimLease, releaseLease, failRun, sweepStore, startLeaseHeartbeat } from "@/lib/monitor";
 import { expireStaleRecoveryActions, replan } from "@/lib/recovery";
 import { cleanupIdleStores } from "@/lib/demo";
 
@@ -55,15 +55,31 @@ export async function GET(request: Request) {
       results.push({ storeId: store.id, skipped: true, reason: "lease not acquired" });
       continue;
     }
+    // The lease lasts 30s but this route may run for 60s across many stores: heartbeat it while the sweep,
+    // expiry and any replan run, and abort the remaining work for this store if a renewal fails (another
+    // worker may hold the lease now, so releasing or failing this token would be wrong).
+    const heartbeat = startLeaseHeartbeat(token, db);
     try {
       const summary = await sweepStore(store.id, today, db);
+      if (heartbeat.lost) {
+        console.error(`[cron/monitor] ${store.id}: ${heartbeat.reason}`);
+        results.push({ storeId: store.id, aborted: true, reason: heartbeat.reason });
+        continue;
+      }
       const expiredRecoveryActions = await expireAndReplan(store.id);
+      if (heartbeat.lost) {
+        console.error(`[cron/monitor] ${store.id}: ${heartbeat.reason}`);
+        results.push({ storeId: store.id, aborted: true, reason: heartbeat.reason });
+        continue;
+      }
       await releaseLease(token, db);
       results.push({ ...summary, expiredRecoveryActions });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       await failRun(token, message, db);
       results.push({ storeId: store.id, error: message });
+    } finally {
+      heartbeat.stop();
     }
   }
 

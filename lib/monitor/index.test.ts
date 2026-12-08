@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PrismaClient } from "@/generated/prisma/client";
-import { verifyPromiseWith } from "./index";
+import { startLeaseHeartbeat, verifyPromiseWith } from "./index";
 
 /**
  * verifyPromiseWith against a fake database, in the executor.test.ts style: the promise row, its settlement
@@ -17,10 +17,15 @@ interface FakePromise {
   version: number;
 }
 
-function fakeDb(promise: FakePromise, allocations: { promiseId: string; amountCents: number }[] = []) {
+function fakeDb(
+  promise: FakePromise,
+  allocations: { promiseId: string; amountCents: number; verified?: boolean }[] = [],
+  options: { failHistory?: boolean } = {},
+) {
   const history: Array<Record<string, unknown>> = [];
   // What findFirst hands back can lag the stored row (a concurrent settlement), so tests can freeze the load.
   let loadedVersion = promise.version;
+  let lastAggregateWhere: Record<string, unknown> | undefined;
   const row = { ...promise };
   const db = {
     promise: {
@@ -39,15 +44,36 @@ function fakeDb(promise: FakePromise, allocations: { promiseId: string; amountCe
       },
     },
     settlementAllocation: {
-      aggregate: async () => ({
-        _sum: { amountCents: allocations.filter((a) => a.promiseId === row.id).reduce((sum, a) => sum + a.amountCents, 0) },
-      }),
+      aggregate: async ({ where }: { where: Record<string, unknown> }) => {
+        lastAggregateWhere = where;
+        const verifiedOnly = (where.Settlement as { verified?: unknown } | undefined)?.verified === true;
+        return {
+          _sum: {
+            amountCents: allocations
+              .filter((a) => a.promiseId === row.id && (!verifiedOnly || a.verified !== false))
+              .reduce((sum, a) => sum + a.amountCents, 0),
+          },
+        };
+      },
     },
     promiseHistory: {
       create: async ({ data }: { data: Record<string, unknown> }) => {
+        if (options.failHistory) throw new Error("history write failed");
         history.push(data);
         return data;
       },
+    },
+    // Interactive transaction with snapshot rollback, minimal for the guarded-write path.
+    $transaction: async <T>(fn: (tx: unknown) => Promise<T>): Promise<T> => {
+      const snapshot = { status: row.status, version: row.version, historyLength: history.length };
+      try {
+        return await fn(db);
+      } catch (error) {
+        row.status = snapshot.status;
+        row.version = snapshot.version;
+        history.length = snapshot.historyLength;
+        throw error;
+      }
     },
   } as unknown as PrismaClient;
   return {
@@ -57,6 +83,7 @@ function fakeDb(promise: FakePromise, allocations: { promiseId: string; amountCe
     freezeLoadAt(version: number) {
       loadedVersion = version;
     },
+    aggregateWhere: () => lastAggregateWhere,
   };
 }
 
@@ -103,6 +130,21 @@ describe("verifyPromiseWith guarded write", () => {
     expect(history).toHaveLength(0);
   });
 
+  it("rolls the transition back when the history write fails inside the transaction", async () => {
+    const { db, row, history } = fakeDb(open(), [], { failHistory: true });
+    await expect(verifyPromiseWith(db, "pr_1", "st_test", "2026-12-03")).resolves.toBe(false);
+    expect(row.status).toBe("OPEN");
+    expect(row.version).toBe(3);
+    expect(history).toHaveLength(0);
+  });
+
+  it("counts only verified settlements as money found", async () => {
+    const unverified = fakeDb(open({ status: "PARTIALLY_FULFILLED" }), [{ promiseId: "pr_1", amountCents: 100_00, verified: false }]);
+    await expect(verifyPromiseWith(unverified.db, "pr_1", "st_test", "2026-12-03")).resolves.toBe(true);
+    expect(unverified.row.status).toBe("NOT_SEEN_YET");
+    expect((unverified.aggregateWhere()?.Settlement as { verified?: unknown } | undefined)?.verified).toBe(true);
+  });
+
   it("leaves a promise alone before its promised date, and in a settled status", async () => {
     const early = fakeDb(open({ promisedDate: "2026-12-05" }));
     await expect(verifyPromiseWith(early.db, "pr_1", "st_test", "2026-12-03")).resolves.toBe(false);
@@ -112,5 +154,24 @@ describe("verifyPromiseWith guarded write", () => {
     await expect(verifyPromiseWith(settled.db, "pr_1", "st_test", "2026-12-03")).resolves.toBe(false);
     expect(settled.row.status).toBe("FULFILLED");
     expect(settled.history).toHaveLength(0);
+  });
+});
+
+describe("lease heartbeat", () => {
+  it("reports the lease lost when renewal finds no run", async () => {
+    const db = {
+      monitorRun: {
+        findFirst: async () => null,
+        updateMany: async () => ({ count: 0 }),
+      },
+    } as unknown as PrismaClient;
+    const heartbeat = startLeaseHeartbeat("tok_1", db, 5);
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      expect(heartbeat.lost).toBe(true);
+      expect(heartbeat.reason).toMatch(/Lease renewal failed/);
+    } finally {
+      heartbeat.stop();
+    }
   });
 });

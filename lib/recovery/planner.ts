@@ -22,10 +22,27 @@ export interface RecoveryPlannerCandidate {
   dueOn?: IsoDate | null;
 }
 
+/** A supplier ask already sent for a bill: the planner must not offer to ask again. */
+export interface ExcludedSupplierAsk {
+  payeeId: string | null;
+  dueId: string | null;
+  /** RecoveryAction status: WAITING (ask sent, no reply yet), REFUSED or EXPIRED. */
+  status?: string | null;
+}
+
+/** RecoveryAction statuses that exclude a supplier ask for that (payee, due) from new options. */
+export const EXCLUDED_ASK_STATUSES = ["REFUSED", "EXPIRED", "WAITING"] as const;
+
 export interface RecoveryPlannerInput {
   input: ForecastInput;
   candidates?: RecoveryCandidate[];
   unpaidOrders?: Array<{ orderId: string; customerName: string; amountCents: Cents; dueOn: IsoDate | null; contactConsent: boolean; remindersSentLast48h: number }>;
+  /**
+   * Supplier asks already in flight or already refused/expired, loaded by planRecovery from RecoveryAction
+   * rows for this store. Their (payee, due) pairs become `rejected` entries, never options. Existing callers
+   * that pass no exclusions get the previous behaviour (empty default), so pure-input tests still work.
+   */
+  excludedAsks?: readonly ExcludedSupplierAsk[];
   /** Cap on how many atomic strategies may be combined in one option. */
   maxCombine?: number;
 }
@@ -165,7 +182,24 @@ function atomicStrategies(plannerInput: RecoveryPlannerInput, baseRun?: Forecast
   // 3. Supplier asks: move a supplier's bill later, after asking them. Only suppliers: staff pay, rent and other bills
   // aren't asked to wait, and an auto-debit leaves on its day whatever anyone agrees.
   const movable = input.outs.filter((d) => d.status !== "PAID" && d.kind === "SUPPLIER" && !d.autoDebit);
+  const excludedAsks = plannerInput.excludedAsks ?? [];
   for (const due of movable) {
+    // A bill (payee + due) already asked about is never offered again: WAITING means an ask is already with the
+    // supplier, REFUSED/EXPIRED means asking again now would ignore their answer or the expired window. A legacy
+    // row without a dueId excludes that payee's bills; a row with a dueId excludes only that bill.
+    const excluded = excludedAsks.find((e) => (e.dueId ? e.dueId === due.id : e.payeeId === due.payeeId));
+    if (excluded) {
+      const reason =
+        excluded.status === "WAITING"
+          ? `Already asked ${due.payeeName} to wait on this ${formatRupees(due.amountCents)} bill; waiting for their reply.`
+          : excluded.status === "REFUSED"
+            ? `${due.payeeName} already refused to wait on this ${formatRupees(due.amountCents)} bill.`
+            : excluded.status === "EXPIRED"
+              ? `The ask to ${due.payeeName} about this ${formatRupees(due.amountCents)} bill has expired.`
+              : `${due.payeeName} was already asked to wait on this ${formatRupees(due.amountCents)} bill.`;
+      rejected.push({ id: `ask_${due.id}`, title: `Ask ${due.payeeName} for more time`, reason });
+      continue;
+    }
     const toOn = findMoveTarget(input, due.id, baseRun);
     if (!toOn) {
       rejected.push({ id: `ask_${due.id}`, title: `Ask ${due.payeeName} for more time`, reason: `No later day in the 30-day forecast covers ${due.payeeName}'s ${formatRupees(due.amountCents)}.` });
@@ -231,7 +265,15 @@ export function planRecoveryFromInput(plannerInput: RecoveryPlannerInput): Recov
       rejected.push({ id: subset.map((s) => s.id).join("+"), title: subset.map((s) => s.title).join(" + "), reason: "It asks the same supplier for more time twice." });
       return;
     }
-    const sig = adjustmentSignature(adjustments);
+    // The signature must distinguish actions, not just forecast adjustments: ASK_SUPPLIER and MOVE_PAYMENT can
+    // carry the identical MOVE_DUE adjustment, and deduping them to one would drop a real choice. The explicit
+    // same-due and same-supplier rejections above still run first.
+    const actionSignature = subset
+      .flatMap((s) => s.actions)
+      .map((a) => `${a.kind}:${a.targetId ?? ""}:${a.payeeId ?? ""}:${a.orderId ?? ""}:${a.dueId ?? ""}`)
+      .sort()
+      .join(",");
+    const sig = `${actionSignature}|${adjustmentSignature(adjustments)}`;
     if (seen.has(sig)) return;
     seen.add(sig);
 
@@ -336,6 +378,24 @@ export interface PlanRecoveryOptions {
   remindersSentLast48hByOrderId?: Readonly<Record<string, number>>;
 }
 
+/**
+ * The options a page should render: the top `limit` by rank, plus the best-ranked singleton ASK_SUPPLIER option
+ * pinned in when it falls outside that slice (so the ask the owner can act on stays visible). Deduped by option
+ * id; the plan itself is unchanged.
+ */
+export function visiblePlanOptions(options: readonly RecoveryPlanOption[], limit = 15): RecoveryPlanOption[] {
+  const top = options.slice(0, limit);
+  const pinned = options.find((o) => o.actions.length === 1 && o.actions[0]?.kind === "ASK_SUPPLIER");
+  return pinned && !top.some((o) => o.id === pinned.id) ? [...top, pinned] : [...top];
+}
+
+/** Rejected entries in display order: supplier-ask exclusions first (refused/expired/waiting asks stay visible), then the rest. */
+export function visiblePlanRejections(rejected: readonly RecoveryPlanRejection[], limit = 20): RecoveryPlanRejection[] {
+  const asks = rejected.filter((r) => r.id.startsWith("ask_"));
+  const rest = rejected.filter((r) => !r.id.startsWith("ask_"));
+  return [...asks, ...rest].slice(0, limit);
+}
+
 // Alias helpers for async callers
 export async function planRecovery(storeId: StoreId, options: PlanRecoveryOptions = {}): Promise<RecoveryPlan> {
   // Lazy import to avoid circulars
@@ -358,7 +418,20 @@ export async function planRecovery(storeId: StoreId, options: PlanRecoveryOption
   } catch {
     unpaidOrders = [];
   }
-  return planRecoveryFromInput({ input, unpaidOrders });
+  // Supplier asks already sent for this store: WAITING (don't re-ask while pending) and REFUSED/EXPIRED rows
+  // exclude their (payee, due) from new options. Best-effort like the orders load above: no database, no exclusions.
+  let excludedAsks: ExcludedSupplierAsk[] = [];
+  try {
+    const db = (await import("@/lib/shared/db")).getDb();
+    const rows = await db.recoveryAction.findMany({
+      where: { storeId, kind: "ASK_SUPPLIER", status: { in: [...EXCLUDED_ASK_STATUSES] } },
+      select: { payeeId: true, dueId: true, status: true },
+    });
+    excludedAsks = rows.map((r) => ({ payeeId: r.payeeId, dueId: r.dueId, status: r.status }));
+  } catch {
+    excludedAsks = [];
+  }
+  return planRecoveryFromInput({ input, unpaidOrders, excludedAsks });
 }
 
 export const buildRecoveryPlan = planRecovery;

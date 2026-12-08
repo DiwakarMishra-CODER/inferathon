@@ -1,7 +1,7 @@
 import type { IsoDate, StoreId } from "@/types";
 import { resolveDay } from "@/lib/inbox";
 import { getDb, isDatabaseConfigured } from "@/lib/shared/db";
-import { today } from "@/lib/shared/clock";
+import { realNow, today, todayForStore } from "@/lib/shared/clock";
 
 export interface ParsedSupplierResponse {
   accepted: boolean;
@@ -41,27 +41,67 @@ export interface SupplierResponseResult {
   message: string;
 }
 
+/** A WAITING supplier ask, as little of it as the linkage needs. */
+export interface WaitingSupplierAction {
+  id: string;
+  dueId: string | null;
+}
+
+/**
+ * Which waiting ask a supplier reply belongs to. An explicit recovery action id wins; otherwise an exact
+ * (payee, due) match when the caller knows the due; otherwise the latest-per-payee fallback applies ONLY when
+ * exactly one ask is waiting, so a reply is never attached to a guessed bill when several are open. Pure.
+ */
+export function pickWaitingSupplierAction(
+  waiting: readonly WaitingSupplierAction[],
+  recoveryActionId?: string | null,
+  dueId?: string | null,
+): WaitingSupplierAction | null {
+  if (recoveryActionId) return waiting.find((a) => a.id === recoveryActionId) ?? null;
+  if (dueId) {
+    const exact = waiting.filter((a) => a.dueId === dueId);
+    if (exact.length === 1) return exact[0]!;
+  }
+  return waiting.length === 1 ? waiting[0]! : null;
+}
+
 export async function handleSupplierResponse(
   storeId: StoreId,
   payeeId: string,
   responseText: string,
   recoveryActionId?: string | null,
+  dueIdHint?: string | null,
 ): Promise<SupplierResponseResult> {
-  const todayDate = today();
+  // Dates in the reply ("12 ko de dena") resolve against this shop's own business date, never the global demo
+  // date: a visitor who advanced their copy reads their reply against their day. Callers need pass nothing.
+  const todayDate = await todayForStore(storeId);
   const parsed = parseSupplierResponse(responseText, todayDate);
 
-  let actionId = recoveryActionId ?? null;
-  if (!actionId && isDatabaseConfigured()) {
-    const db = getDb();
-    const existing = await db.recoveryAction.findFirst({
-      where: { storeId, payeeId, status: "WAITING" },
-      orderBy: { createdAt: "desc" },
-    });
-    actionId = existing?.id ?? null;
-  }
-
-  let dueId: string | null = null;
+  // Linkage: an explicit action id (when a caller can supply one) must belong to this store and this supplier;
+  // otherwise match WAITING by (store, payee, due) exactly, falling back to the single waiting ask only when
+  // there is exactly one. The returned dueId is the matched action's own due, not a guessed next bill.
+  let matched: WaitingSupplierAction | null = null;
   if (isDatabaseConfigured()) {
+    const db = getDb();
+    if (recoveryActionId) {
+      const byId = await db.recoveryAction.findFirst({
+        where: { id: recoveryActionId, storeId },
+        select: { id: true, payeeId: true, dueId: true },
+      });
+      if (byId && (byId.payeeId === null || byId.payeeId === payeeId)) matched = { id: byId.id, dueId: byId.dueId };
+    } else {
+      const waiting = await db.recoveryAction.findMany({
+        where: { storeId, payeeId, status: "WAITING" },
+        orderBy: { createdAt: "desc" },
+        select: { id: true, dueId: true },
+      });
+      matched = pickWaitingSupplierAction(waiting, null, dueIdHint ?? null);
+    }
+  }
+  const actionId = matched?.id ?? null;
+
+  let dueId: string | null = matched?.dueId ?? null;
+  if (!dueId && isDatabaseConfigured()) {
     const db = getDb();
     // Find the payee's next unpaid due.
     const dues = await db.due.findMany({ where: { storeId, payeeId, status: { not: "PAID" } }, orderBy: { dueOn: "asc" } });
@@ -80,7 +120,7 @@ export async function handleSupplierResponse(
       data: {
         status,
         supplierResponse: responseText.slice(0, 1_500),
-        respondedAt: new Date(),
+        respondedAt: realNow(),
         attempts: { increment: 1 },
       },
     });

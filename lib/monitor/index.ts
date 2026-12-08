@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@/generated/prisma/client";
+import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import type { IsoDate, StoreId } from "@/types";
 import { getDb, isDatabaseConfigured } from "@/lib/shared/db";
 import { realNow } from "@/lib/shared/clock";
@@ -159,6 +159,56 @@ export async function renewLeaseWith(db: PrismaClient, leaseToken: string): Prom
   return res.count > 0;
 }
 
+/**
+ * A lease heartbeat: renews the lease every `intervalMs` (default 10s, a third of the 30s lease) while long
+ * work runs, and records the first renewal failure in `lost`/`reason`. The caller checks between steps and
+ * aborts remaining work when `lost` is set, and always calls `stop()` in a finally. This is the smallest
+ * correct place for both lease-claiming paths: the cron route uses it around its 60s budget, and the
+ * event-trigger path (lib/monitor/trigger.ts, not edited here) can adopt the same helper around its sweep.
+ */
+export interface LeaseHeartbeat {
+  readonly lost: boolean;
+  readonly reason: string | null;
+  stop(): void;
+}
+
+export function startLeaseHeartbeat(leaseToken: string, db?: PrismaClient, intervalMs = 10_000): LeaseHeartbeat {
+  const state = { lost: false, reason: null as string | null };
+  const timer = setInterval(() => {
+    const client = resolveDb(db);
+    if (!client) return;
+    renewLeaseWith(client, leaseToken)
+      .then((ok) => {
+        if (!ok && !state.lost) {
+          state.lost = true;
+          state.reason = "Lease renewal failed; another worker may have taken over.";
+        }
+      })
+      .catch(() => {
+        if (!state.lost) {
+          state.lost = true;
+          state.reason = "Lease renewal errored; stopping before the lease expires.";
+        }
+      });
+  }, intervalMs);
+  // A heartbeat must never keep a serverless function alive on its own.
+  timer.unref?.();
+  let stopped = false;
+  return {
+    get lost() {
+      return state.lost;
+    },
+    get reason() {
+      return state.reason;
+    },
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      clearInterval(timer);
+    },
+  };
+}
+
 export async function releaseLease(...args: unknown[]): Promise<boolean> {
   const { db: dbArg, rest } = parseDb(args);
   const [leaseToken] = rest;
@@ -238,22 +288,27 @@ export async function verifyPromiseWith(
   // How much is still owed? Allocated cents if the client can sum them; when only a count is available, an
   // allocation on an OPEN promise still counts as found (as before), and a PARTIALLY_FULFILLED promise with
   // an unknown remainder is left alone rather than guessed at.
+  // Only VERIFIED settlements count as money found: an unverified allocation is not yet proof of payment, so it
+  // must not stop an overdue promise being marked missed (or shrink what is still owed).
   let allocatedCents: number | null = null;
   if (db.settlementAllocation && typeof db.settlementAllocation.aggregate === "function") {
-    const res = await db.settlementAllocation.aggregate({ where: { promiseId, storeId }, _sum: { amountCents: true } });
+    const res = await db.settlementAllocation.aggregate({ where: { promiseId, storeId, Settlement: { verified: true } }, _sum: { amountCents: true } });
     allocatedCents = res?._sum?.amountCents ?? 0;
   } else if (db.settlementAllocation && typeof db.settlementAllocation.findMany === "function") {
-    const rows = await db.settlementAllocation.findMany({ where: { promiseId, storeId } });
-    if (Array.isArray(rows) && rows.every((r) => typeof (r as { amountCents?: unknown }).amountCents === "number")) {
-      allocatedCents = rows.reduce((sum, r) => sum + ((r as { amountCents: number }).amountCents ?? 0), 0);
-    } else if (Array.isArray(rows) && rows.length > 0) {
+    const rows = await db.settlementAllocation.findMany({ where: { promiseId, storeId, Settlement: { verified: true } } });
+    const verifiedRows = Array.isArray(rows) ? rows.filter((r) => (r as { Settlement?: { verified?: unknown } }).Settlement?.verified !== false) : rows;
+    if (Array.isArray(verifiedRows) && verifiedRows.every((r) => typeof (r as { amountCents?: unknown }).amountCents === "number")) {
+      allocatedCents = verifiedRows.reduce((sum, r) => sum + ((r as { amountCents: number }).amountCents ?? 0), 0);
+    } else if (Array.isArray(verifiedRows) && verifiedRows.length > 0) {
       allocatedCents = p.status === "PARTIALLY_FULFILLED" ? null : p.promisedAmountCents;
     } else {
       allocatedCents = 0;
     }
   } else if (db.settlementAllocation && typeof db.settlementAllocation.count === "function") {
+    // A bare count cannot tell verified from unverified money, so any allocation leaves the remainder unknown
+    // (fail closed: leave the promise alone) rather than guessing it was covered.
     const c = await db.settlementAllocation.count({ where: { promiseId, storeId } });
-    allocatedCents = c > 0 ? (p.status === "PARTIALLY_FULFILLED" ? null : p.promisedAmountCents) : 0;
+    allocatedCents = c > 0 ? null : 0;
   } else {
     try {
       const outstanding = await getOutstanding(promiseId, storeId);
@@ -268,7 +323,43 @@ export async function verifyPromiseWith(
 
   // Transition to NOT_SEEN_YET, guarded by the version loaded above: if the promise changed since the load
   // (a settlement landed, the owner edited it), this writes nothing and records no history. Allocations are
-  // kept either way; only the status moves.
+  // kept either way; only the status moves. The guarded update and its history row are ONE transaction: if the
+  // history write fails, the transition rolls back with it (a missed deadline with no history is not a
+  // transition at all), and this returns false instead of swallowing the failure.
+  const historyData = () => ({
+    id: `${promiseId}_mon_${crypto.randomUUID().slice(0, 8)}`,
+    promiseId,
+    storeId,
+    revisionType: "MISSED_DEADLINE" as const,
+    previousAmountCents: p.promisedAmountCents,
+    newAmountCents: p.promisedAmountCents,
+    previousDate: p.promisedDate,
+    newDate: p.promisedDate,
+    reason: "Overdue: no payment found by monitor",
+    evidence: null,
+  });
+
+  if (db.promise?.updateMany && typeof db.promise.updateMany === "function" && typeof db.$transaction === "function") {
+    const applyTransition = async (tx: Prisma.TransactionClient): Promise<boolean> => {
+      const res = await tx.promise.updateMany({
+        where: { id: promiseId, storeId, status: { in: ["OPEN", "PARTIALLY_FULFILLED"] }, ...(p.version !== undefined ? { version: p.version } : {}) },
+        data: { status: "NOT_SEEN_YET", version: { increment: 1 }, updatedAt: realNow() },
+      });
+      if ((res?.count ?? 0) !== 1) return false;
+      if (tx.promiseHistory && typeof tx.promiseHistory.create === "function") {
+        await tx.promiseHistory.create({ data: historyData() });
+      }
+      return true;
+    };
+    try {
+      return await db.$transaction(applyTransition);
+    } catch {
+      return false;
+    }
+  }
+
+  // Clients without an interactive transaction (test fakes): still no success-swallow - a history failure
+  // fails the transition here too, even though the earlier write cannot be rolled back on such a client.
   let updatedCount = 0;
   if (db.promise && typeof db.promise.updateMany === "function") {
     const res = await db.promise.updateMany({
@@ -287,22 +378,9 @@ export async function verifyPromiseWith(
 
   if (db.promiseHistory && typeof db.promiseHistory.create === "function") {
     try {
-      await db.promiseHistory.create({
-        data: {
-          id: `${promiseId}_mon_${crypto.randomUUID().slice(0, 8)}`,
-          promiseId,
-          storeId,
-          revisionType: "MISSED_DEADLINE",
-          previousAmountCents: p.promisedAmountCents,
-          newAmountCents: p.promisedAmountCents,
-          previousDate: p.promisedDate,
-          newDate: p.promisedDate,
-          reason: "Overdue: no payment found by monitor",
-          evidence: null,
-        },
-      });
+      await db.promiseHistory.create({ data: historyData() });
     } catch {
-      // best-effort
+      return false;
     }
   }
 

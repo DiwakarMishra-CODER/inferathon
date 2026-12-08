@@ -50,7 +50,7 @@ async function viaUpi<T>(call: () => Promise<T>): Promise<T> {
 }
 
 export interface ExecutorOptions {
-  /** The SIE client for the guard model; null for none (tests). Omitted: the live one, when SIE is set up. */
+  /** The SIE client for the guard model; null means no guard is available, so messages fail closed and nothing is sent. Omitted: the live one, when SIE is set up. */
   sie?: SieApi | null;
 }
 
@@ -70,26 +70,29 @@ export function createExecutor(db: PrismaClient, options: ExecutorOptions = {}) 
     const amountCents = Math.max(0, order.totalCents - (order.netCents ?? 0));
     if (amountCents <= 0 || amountCents !== p.amountCents) throw new ExecutionError("The amount still owed changed, so no reminder was sent. Check Recovery again.");
     const shop = order.store.name;
-    // The guard model reads the text before anything is made. A drafted text it flags gives way to the plain template,
-    // which must pass too; if nothing passes, no link is made and nothing is sent.
-    const template = reminderTemplate(order.customer.name, shop, order.number, amountCents);
-    let draft = p.draftText ?? template;
-    let check = await guardCheck(draft, "customer_reminder");
-    let fellBack = false;
-    if (!check.ok && check.checked && p.draftText) {
-      const again = await guardCheck(template, "customer_reminder");
-      if (again.ok) {
-        draft = template;
-        check = again;
-        fellBack = true;
-      }
-    }
-    if (!check.ok) throw new ExecutionError(`Reminder to ${order.customer.name}: ${check.note}`);
-    // A fresh UPI payment link for the unpaid order, made now (never in the seed), with the amount fixed.
+    // A fresh UPI payment link for the unpaid order, made now (never in the seed), with the amount fixed. Making it
+    // first is safe: its ids come from the idempotency key, so if the guard flags every text below the link exists
+    // unused, and the next attempt reuses the same link instead of making a second one.
     const request = await viaUpi(() =>
       createPaymentRequest({ storeId: p.storeId, orderId: order.id, orderNumber: order.number, amountCents, shopName: shop, idempotencyKey: p.idempotencyKey }),
     );
-    const body = withPaymentLink(draft, request.payUrl ?? request.intentUri);
+    const paymentUrl = request.payUrl ?? request.intentUri;
+    // The guard model reads the FINAL body, payment link included, byte for byte as it will be sent. A drafted text
+    // it flags gives way to the plain template (with the same link), which must pass too; if nothing passes,
+    // nothing is sent, and the error (and the receipt detail built from it) quotes the last body actually checked.
+    const template = reminderTemplate(order.customer.name, shop, order.number, amountCents);
+    let body = withPaymentLink(p.draftText ?? template, paymentUrl);
+    let check = await guardCheck(body, "customer_reminder");
+    let fellBack = false;
+    if (!check.ok && p.draftText) {
+      const fallbackBody = withPaymentLink(template, paymentUrl);
+      const again = await guardCheck(fallbackBody, "customer_reminder");
+      if (!again.ok) throw new ExecutionError(`Reminder to ${order.customer.name}: ${again.note}`);
+      body = fallbackBody;
+      check = again;
+      fellBack = true;
+    }
+    if (!check.ok) throw new ExecutionError(`Reminder to ${order.customer.name}: ${check.note}`);
     await db.$transaction(async (tx) => {
       await recordAttempt({ storeId: p.storeId, orderId: order.id, upiRequestId: request.id, amountCents, source: "REMINDER" }, tx);
       await tx.outboxMessage.create({
@@ -216,52 +219,52 @@ export function createExecutor(db: PrismaClient, options: ExecutorOptions = {}) 
     const body = p.draftText ?? p.params.message;
     const check = await guardCheck(body, "supplier_request");
     if (!check.ok) throw new ExecutionError(`Message to ${payee.name}: ${check.note}`);
-    await db.outboxMessage.create({
-      data: {
-        storeId: p.storeId,
-        proposalId: p.id,
-        // A supplier message is not about a customer order, so orderId stays null (the column is optional since
-        // the supplier outbox migration; a due/payee id is never an Order id and would break the FK).
-        orderId: null,
-        to: payee.name,
-        subject: `Message to ${payee.name}`,
-        // Both propose paths set draftText and params.message to the same checked body; preferring draftText keeps
-        // display and send identical.
-        body,
-        checkoutUrl: "",
-        upiRequestId: null,
-        simulated: true,
-      },
-    });
-    // The ask is now waiting on the supplier: record it as a WAITING recovery action (same fields
-    // createRecoveryAction writes in lib/recovery/lifecycle.ts), so the supplier's reply can be marked
-    // accepted or refused against it and stale asks expire. The proposal carries no requested/original
+    // The outbox message and the WAITING recovery action are written in ONE transaction: either both land or
+    // neither does, so the shop is never shown as having asked a question nobody can answer (or tracked an ask
+    // that was never sent). The recovery action's id is deterministic from the proposal id (the same pattern as
+    // the `${p.id}_out` ledger entries above): a retry after a partial failure cannot mint a second WAITING row,
+    // because the transaction fails on the duplicate id and rolls the outbox row back with it. Failures propagate
+    // to the Guard flow's existing error handling; nothing is swallowed here.
+    // The WAITING row carries the same fields the lifecycle writes for an ask, so the supplier's reply can be
+    // marked accepted or refused against it and stale asks expire. The proposal carries no requested/original
     // dates (its params are payee, due and message), so the due links the original date and the message
-    // carries the ask itself. Best-effort: the message above is already sent, so a failure here must
-    // never fail the send or change what was asked.
-    try {
-      if (typeof db.recoveryAction?.create === "function") {
-        await db.recoveryAction.create({
-          data: {
-            id: `${p.storeId}_ra_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`,
-            storeId: p.storeId,
-            kind: "ASK_SUPPLIER",
-            status: "WAITING",
-            targetKind: "PAYEE",
-            targetId: payee.id,
-            payeeId: payee.id,
-            orderId: null,
-            dueId: p.params.dueId ?? null,
-            amountCents: p.amountCents,
-            message: body,
-            maxAttempts: 3,
-            expiresAt: new Date(realNow().getTime() + 7 * 24 * 60 * 60 * 1000),
-          },
-        });
-      }
-    } catch {
-      // best-effort lifecycle record; the simulated message above is the send
-    }
+    // carries the ask itself.
+    await db.$transaction(async (tx) => {
+      await tx.outboxMessage.create({
+        data: {
+          storeId: p.storeId,
+          proposalId: p.id,
+          // A supplier message is not about a customer order, so orderId stays null (the column is optional since
+          // the supplier outbox migration; a due/payee id is never an Order id and would break the FK).
+          orderId: null,
+          to: payee.name,
+          subject: `Message to ${payee.name}`,
+          // Both propose paths set draftText and params.message to the same checked body; preferring draftText keeps
+          // display and send identical.
+          body,
+          checkoutUrl: "",
+          upiRequestId: null,
+          simulated: true,
+        },
+      });
+      await tx.recoveryAction.create({
+        data: {
+          id: `${p.id}_ra`,
+          storeId: p.storeId,
+          kind: "ASK_SUPPLIER",
+          status: "WAITING",
+          targetKind: "PAYEE",
+          targetId: payee.id,
+          payeeId: payee.id,
+          orderId: null,
+          dueId: p.params.dueId ?? null,
+          amountCents: p.amountCents,
+          message: body,
+          maxAttempts: 3,
+          expiresAt: new Date(realNow().getTime() + 7 * 24 * 60 * 60 * 1000),
+        },
+      });
+    });
     return { detail: `Asked ${payee.name} for more time (simulated). No payment date was changed. ${check.note}`, paymentIds: [] };
   }
 

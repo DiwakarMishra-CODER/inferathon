@@ -129,6 +129,49 @@ export function pickSupplierDue(
   return dueId ? (candidates.find((d) => d.id === dueId) ?? null) : (candidates[0] ?? null);
 }
 
+/** An existing ASK_SUPPLIER proposal, as little of it as the dedupe check needs. */
+export interface ExistingSupplierAsk {
+  idempotencyKey?: string | null;
+  params?: unknown;
+}
+
+/**
+ * The idempotency key for a supplier ask, scoped to the bill as well as the supplier: the same supplier can be
+ * asked about a second bill without the Guard's duplicate rule treating it as the same ask. The sequence still
+ * comes from the payee-based count in nextProposalKey, and the proposal's target stays the payee (Guard context).
+ */
+export function supplierAskIdempotencyKey(baseKey: string, payeeId: string, dueId: string | null): string {
+  if (!dueId) return baseKey;
+  const marker = `:${payeeId}:`;
+  if (!baseKey.includes(marker)) return baseKey;
+  return baseKey.replace(marker, `:${payeeId}:${dueId}:`);
+}
+
+/**
+ * Whether an ask for this exact bill (payee + due) was already proposed. Keyed on (payee, params.dueId), not the
+ * payee alone, so a second bill for the same supplier is allowed; the scoped idempotency key is the backstop for
+ * rows written before params carried the due. Pure, so it is unit-tested.
+ */
+export function isDuplicateSupplierAsk(existing: readonly ExistingSupplierAsk[], payeeId: string, dueId: string, scopedKey?: string): boolean {
+  return existing.some((e) => {
+    if (scopedKey && e.idempotencyKey === scopedKey) return true;
+    const params = e.params;
+    if (params && typeof params === "object") {
+      const p = params as { payeeId?: unknown; dueId?: unknown };
+      return p.payeeId === payeeId && p.dueId === dueId;
+    }
+    return false;
+  });
+}
+
+async function existingSupplierAsks(storeId: StoreId, payeeId: string): Promise<ExistingSupplierAsk[]> {
+  const rows = await getDb().proposal.findMany({
+    where: { storeId, type: "ASK_SUPPLIER", targetId: payeeId },
+    select: { params: true, idempotencyKey: true },
+  });
+  return rows.map((r) => ({ idempotencyKey: r.idempotencyKey, params: r.params }));
+}
+
 async function findSupplierDue(
   storeId: StoreId,
   payeeId: string,
@@ -166,12 +209,15 @@ export async function proposeSupplierExtension(
     requestedOn: args.requestedOn,
     language: args.language,
   };
-  // The idempotency key is fixed before drafting, so an exact repeat (same shop, supplier and sequence) is
-  // refused here - before any model spend - instead of only at Guard submit. The Guard's duplicate rule and
-  // the unique key remain the backstop for two truly simultaneous calls.
-  const { idempotencyKey, sequence } = await nextProposalKey(storeId, "ASK_SUPPLIER", payee.id);
-  const existing = await db.proposal.findFirst({ where: { storeId, idempotencyKey } });
-  if (existing) throw new SupplierAskValidationError("This exact request was already asked for. Open Approvals to see it.");
+  // The idempotency key is fixed before drafting, so an exact repeat is refused here - before any model spend -
+  // instead of only at Guard submit. The repeat check is keyed on (supplier, bill): asking about a second bill
+  // for the same supplier is a different ask and is allowed. The Guard's duplicate rule and the unique key remain
+  // the backstop for two truly simultaneous calls.
+  const { idempotencyKey: baseKey, sequence } = await nextProposalKey(storeId, "ASK_SUPPLIER", payee.id);
+  const idempotencyKey = supplierAskIdempotencyKey(baseKey, payee.id, due.id);
+  if (isDuplicateSupplierAsk(await existingSupplierAsks(storeId, payee.id), payee.id, due.id, idempotencyKey)) {
+    throw new SupplierAskValidationError("This exact request was already asked for. Open Approvals to see it.");
+  }
   let body: string;
   if (args.editedMessage !== undefined) {
     const problem = supplierMessageProblem(args.editedMessage, input);
@@ -230,7 +276,13 @@ export async function proposeAskSupplier(
     requestedOn: requested,
   });
   if (problem) throw new SupplierAskValidationError(`That message cannot be sent: ${problem}.`);
-  const { idempotencyKey, sequence } = await nextProposalKey(storeId, "ASK_SUPPLIER", payee.id);
+  // Same dedupe as proposeSupplierExtension: keyed on (supplier, bill) and scoped into the idempotency key, so a
+  // second bill for the same supplier is allowed while an exact repeat is refused here instead of at Guard submit.
+  const { idempotencyKey: baseKey, sequence } = await nextProposalKey(storeId, "ASK_SUPPLIER", payee.id);
+  const idempotencyKey = supplierAskIdempotencyKey(baseKey, payee.id, due.id);
+  if (isDuplicateSupplierAsk(await existingSupplierAsks(storeId, payee.id), payee.id, due.id, idempotencyKey)) {
+    throw new SupplierAskValidationError("This exact request was already asked for. Open Approvals to see it.");
+  }
   return {
     id: `prop_${randomUUID()}`,
     storeId,

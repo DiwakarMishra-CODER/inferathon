@@ -1,7 +1,7 @@
 import type { StoreId } from "@/types";
 import { getDb, isDatabaseConfigured } from "@/lib/shared/db";
 import { todayForStore } from "@/lib/shared/clock";
-import { claimLease, releaseLease, failRun, sweepStore } from "@/lib/monitor";
+import { claimLease, releaseLease, failRun, sweepStore, startLeaseHeartbeat } from "@/lib/monitor";
 
 /**
  * lib/monitor/trigger: fire an event-triggered monitor sweep for one store.
@@ -30,13 +30,19 @@ export async function triggerMonitor(storeId: StoreId, eventId?: string | null):
     return null;
   }
   if (!token) return null;
+  // Renew the 30s lease while the sweep runs; a lost lease means another worker owns this
+  // store now, so stop without releasing/failing a run we no longer own.
+  const heartbeat = startLeaseHeartbeat(token, db);
   try {
     const today = await todayForStore(db, storeId);
     const summary = await sweepStore(storeId, today, db);
+    if (heartbeat.lost) return null;
     await releaseLease(token, db);
     return summary;
   } catch (error) {
-    await failRun(token, error, db).catch(() => undefined);
+    if (!heartbeat.lost) await failRun(token, error, db).catch(() => undefined);
     return null;
+  } finally {
+    heartbeat.stop();
   }
 }

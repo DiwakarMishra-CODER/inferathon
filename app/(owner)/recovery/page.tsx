@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { planRecovery, findRecoveryCandidates } from "@/lib/recovery";
+import { planRecovery, findRecoveryCandidates, visiblePlanOptions, visiblePlanRejections } from "@/lib/recovery";
 import { getVisitorStoreId } from "@/lib/demo";
 import { formatCents, formatRupees } from "@/lib/shared/money";
 import { formatDay } from "@/lib/shared/dates";
@@ -14,6 +14,10 @@ export default async function RecoveryPage() {
     planRecovery(storeId).catch(() => null),
     findRecoveryCandidates(storeId).catch(() => []),
   ]);
+  // Top 15 by rank, with the best singleton supplier ask pinned in when it falls outside that slice; refused /
+  // expired / waiting asks stay visible at the top of the rejected list with their plain reason.
+  const visibleOptions = plan ? visiblePlanOptions(plan.options) : [];
+  const visibleRejected = plan ? visiblePlanRejections(plan.rejected) : [];
 
   return (
     <div className="space-y-8 max-w-[960px] mx-auto">
@@ -62,10 +66,11 @@ export default async function RecoveryPage() {
               <p className="text-sm text-slate-500">No safe combination found.</p>
             ) : (
               <>
-              {/* Only the first 15 options are rendered (and only their SupplierAsk forms mounted): the plan
-                  itself is unchanged, this just stops the page mounting a form per combination. */}
+              {/* Only the top options are rendered (and only their SupplierAsk forms mounted): the plan itself
+                  is unchanged, this just stops the page mounting a form per combination. The best singleton
+                  supplier ask is pinned in when it ranks below the slice. */}
               <ol className="space-y-3">
-                {plan.options.slice(0, 15).map((o) => (
+                {visibleOptions.map((o) => (
                   <li key={o.id} className="bg-white rounded-2xl border border-slate-200/80 p-5 shadow-xs space-y-3">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
@@ -129,8 +134,8 @@ export default async function RecoveryPage() {
                   </li>
                 ))}
               </ol>
-              {plan.options.length > 15 ? (
-                <p className="text-sm text-slate-500">Showing 15 of {plan.options.length} options.</p>
+              {visibleOptions.length < plan.options.length ? (
+                <p className="text-sm text-slate-500">Showing {visibleOptions.length} of {plan.options.length} options.</p>
               ) : null}
               </>
             )}
@@ -140,14 +145,14 @@ export default async function RecoveryPage() {
             <div className="space-y-3">
               <h2 className="text-base font-semibold text-slate-900">Alternatives considered and rejected</h2>
               <ul className="space-y-2">
-                {plan.rejected.slice(0, 20).map((r) => (
+                {visibleRejected.map((r) => (
                   <li key={r.id} className="bg-white rounded-xl border border-slate-200/60 p-3 text-sm text-slate-700">
                     <span className="font-semibold">{r.title}</span> - {r.reason}
                   </li>
                 ))}
               </ul>
-              {plan.rejected.length > 20 ? (
-                <p className="text-sm text-slate-500">+{plan.rejected.length - 20} more not shown</p>
+              {plan.rejected.length > visibleRejected.length ? (
+                <p className="text-sm text-slate-500">+{plan.rejected.length - visibleRejected.length} more not shown</p>
               ) : null}
             </div>
           ) : null}

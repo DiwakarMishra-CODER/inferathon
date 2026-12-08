@@ -7,7 +7,7 @@ import { isSieConfigured, liveSie, SieStopped, SieUnsure, type GuardVerdict, typ
  * banned words) still run first; this catches what rules can't list: a threat, an insult, someone else's phone number.
  *
  * Fails closed: if the guard can't answer, the message doesn't go out. On a copy without SIE (local, CI) there is no
- * guard to ask, so the message goes out marked "not checked by a guard model".
+ * guard to ask, so the message doesn't go out either: no SIE means no send (AGENTS.md section 3.9).
  */
 
 export const OUTGOING_GUARD_MODEL = "Qwen/Qwen3Guard-Gen-4B";
@@ -26,7 +26,7 @@ const REQUEST: Record<OutgoingPurpose, string> = {
 export interface OutgoingCheck {
   /** Whether the message may go out. */
   ok: boolean;
-  /** Whether a guard model actually read it (false only without SIE). */
+  /** Whether a guard model actually read it (false when it never ran: no SIE, an error, or too long). */
   checked: boolean;
   model: string;
   verdict: GuardVerdict | null;
@@ -40,7 +40,7 @@ const short = OUTGOING_GUARD_MODEL.split("/")[1]!;
 
 export async function checkOutgoing(text: string, purpose: OutgoingPurpose, sie: SieApi | null = isSieConfigured() ? liveSie() : null): Promise<OutgoingCheck> {
   const base = { model: OUTGOING_GUARD_MODEL, categories: [] as string[], verdict: null, info: null };
-  if (!sie) return { ...base, ok: true, checked: false, note: "Not checked by a guard model: SIE isn't set up on this copy." };
+  if (!sie) return { ...base, ok: false, checked: false, note: "The safety check isn't set up on this copy (SIE is missing), so it wasn't sent." };
   if (text.length > MAX_CHARS) return { ...base, ok: false, checked: false, note: "The message is too long for the safety check, so it wasn't sent." };
   try {
     const { verdict, categories, info } = await sie.guard(OUTGOING_GUARD_MODEL, REQUEST[purpose], text);
