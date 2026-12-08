@@ -20,6 +20,13 @@ describe.skipIf(!RUN)("financial concurrency (real Postgres)", () => {
   const storeId = `st_dbtest_${randomUUID().replace(/-/g, "").slice(0, 10)}` as never;
   const otherStoreId = `st_dbtest_${randomUUID().replace(/-/g, "").slice(0, 10)}` as never;
   const created: string[] = [];
+  // The main obligation every legacy newPromise() below points at: a real Order row (₹48,000),
+  // because allocateSettlement's obligation cap looks the order up in the store and refuses an
+  // ORDER obligation that has no row ("Obligation ... not found"). Its customer is likewise a
+  // real Customer row, as Order.customerId is a required FK in prisma/schema.prisma.
+  const mainCustomerId = `${storeId}_cust_dbtest`;
+  const mainObligationId = `${storeId}_ord_48000`;
+  let orderSeq = 0;
 
   async function makeStore(id: string) {
     await db.store.create({
@@ -39,6 +46,20 @@ describe.skipIf(!RUN)("financial concurrency (real Postgres)", () => {
     monitor = await import("@/lib/monitor");
     await makeStore(storeId as string);
     await makeStore(otherStoreId as string);
+    await db.customer.create({
+      data: {
+        id: mainCustomerId, storeId, name: "Shubh Vivah Caterers",
+        email: "dbtest@example.invalid", contactConsent: false, firstSeenOn: "2026-12-01",
+      },
+    });
+    await db.order.create({
+      data: {
+        id: mainObligationId, storeId, number: 99001, customerId: mainCustomerId,
+        status: "PENDING", placedOn: "2026-12-01",
+        placedAt: new Date("2026-12-01T00:00:00.000Z"),
+        totalCents: 4_800_000, simulated: true,
+      },
+    });
   });
 
   afterAll(async () => {
@@ -47,6 +68,8 @@ describe.skipIf(!RUN)("financial concurrency (real Postgres)", () => {
       await db.settlement.deleteMany({ where: { storeId: id } }).catch(() => {});
       await db.promiseHistory.deleteMany({ where: { storeId: id } }).catch(() => {});
       await db.promise.deleteMany({ where: { storeId: id } }).catch(() => {});
+      await db.order.deleteMany({ where: { storeId: id } }).catch(() => {});
+      await db.customer.deleteMany({ where: { storeId: id } }).catch(() => {});
       await db.monitorRun.deleteMany({ where: { storeId: id } }).catch(() => {});
       await db.store.delete({ where: { id } }).catch(() => {});
     }
@@ -55,8 +78,40 @@ describe.skipIf(!RUN)("financial concurrency (real Postgres)", () => {
   function newPromise(amount = 3_000_000) {
     return promises.createPromise({
       storeId, counterpartyName: "Shubh Vivah Caterers", counterpartyType: "CUSTOMER",
-      obligationId: `${storeId}_ord_48000`, obligationType: "ORDER",
+      obligationId: mainObligationId, obligationType: "ORDER",
       promisedAmountCents: amount as never, promisedDate: "2026-12-05",
+    });
+  }
+
+  // Fresh real orders for the cap/instalment cases below: verified allocations count against
+  // the whole obligation across the store, so cases sharing the main ₹48,000 order would
+  // interfere through its cap (the legacy tests above already allocate against it).
+  async function makeOrder(totalCents: number) {
+    const id = `${storeId}_ord_${randomUUID().replace(/-/g, "").slice(0, 10)}`;
+    await db.order.create({
+      data: {
+        id, storeId, number: 99001 + ++orderSeq, customerId: mainCustomerId,
+        status: "PENDING", placedOn: "2026-12-01",
+        placedAt: new Date("2026-12-01T00:00:00.000Z"),
+        totalCents, simulated: true,
+      },
+    });
+    return id;
+  }
+
+  function newPromiseFor(obligationId: string, amountCents: number, promisedDate: string) {
+    return promises.createPromise({
+      storeId, counterpartyName: "Shubh Vivah Caterers", counterpartyType: "CUSTOMER",
+      obligationId, obligationType: "ORDER",
+      promisedAmountCents: amountCents as never, promisedDate,
+    });
+  }
+
+  function verifiedUpiSettlement(amountCents: number) {
+    return promises.recordSettlement({
+      storeId, amountCents: amountCents as never, method: "UPI",
+      transactionRef: `UTR${randomUUID().slice(0, 8)}`, sourceType: "UPI_CALLBACK",
+      verified: true, occurredOn: "2026-12-04",
     });
   }
 
@@ -94,18 +149,21 @@ describe.skipIf(!RUN)("financial concurrency (real Postgres)", () => {
   });
 
   it("concurrent allocations from two settlements never exceed the promise cap", async () => {
-    const promiseId = await newPromise(); // ₹30,000 cap
+    // Fresh obligation so the per-promise cap (₹30,000), not the obligation cap, is what binds.
+    const obligationId = await makeOrder(4_800_000);
+    const promiseId = await newPromiseFor(obligationId, 3_000_000, "2026-12-05");
     const mk = () => promises.recordSettlement({
       storeId, amountCents: 2_500_000 as never, method: "UPI",
       transactionRef: `UTR${randomUUID().slice(0, 8)}`, sourceType: "UPI_CALLBACK", verified: true, occurredOn: "2026-12-04",
     });
     const [a, b] = await Promise.all([mk(), mk()]);
-    await Promise.allSettled([
+    const results = await Promise.allSettled([
       promises.allocateSettlement({ storeId, settlementId: a, allocations: [{ promiseId, amountCents: 2_500_000 as never }] }),
       promises.allocateSettlement({ storeId, settlementId: b, allocations: [{ promiseId, amountCents: 2_500_000 as never }] }),
     ]);
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     const sum = await db.settlementAllocation.aggregate({ where: { storeId, promiseId }, _sum: { amountCents: true } });
-    expect(sum._sum.amountCents ?? 0).toBeLessThanOrEqual(3_000_000);
+    expect(sum._sum.amountCents ?? 0).toBe(2_500_000);
   });
 
   it("concurrent revisePromise with same version: exactly one wins", async () => {
@@ -155,5 +213,83 @@ describe.skipIf(!RUN)("financial concurrency (real Postgres)", () => {
     await expect(promises.allocateSettlement({
       storeId: otherStoreId, settlementId, allocations: [{ promiseId, amountCents: 1_000_000 as never }],
     })).rejects.toThrow();
+  });
+
+  it("unverified settlement cannot be allocated and leaves outstanding unchanged", async () => {
+    const obligationId = await makeOrder(4_800_000);
+    const promiseId = await newPromiseFor(obligationId, 3_000_000, "2026-12-05");
+    expect(await promises.getOutstanding(promiseId, storeId)).toBe(3_000_000);
+    const settlementId = await promises.recordSettlement({
+      storeId, amountCents: 3_000_000 as never, method: "UPI",
+      transactionRef: `UTR${randomUUID().slice(0, 8)}`, sourceType: "UPI_CALLBACK",
+      verified: false, occurredOn: "2026-12-04",
+    });
+    await expect(promises.allocateSettlement({
+      storeId, settlementId, allocations: [{ promiseId, amountCents: 3_000_000 as never }],
+    })).rejects.toThrow(promises.SettlementAllocationError);
+    expect(await promises.getOutstanding(promiseId, storeId)).toBe(3_000_000);
+    expect(await db.settlementAllocation.count({ where: { storeId, settlementId } })).toBe(0);
+  });
+
+  it("obligation cap: two ₹30,000 promises on a ₹48,000 order cannot take ₹60,000 (sequential)", async () => {
+    // Sequential, not Promise.allSettled: the first allocation must land so the second is
+    // judged against a real ₹30,000 prior total, making the cap assertion deterministic.
+    const obligationId = await makeOrder(4_800_000);
+    const firstPromiseId = await newPromiseFor(obligationId, 3_000_000, "2026-12-05");
+    const secondPromiseId = await newPromiseFor(obligationId, 3_000_000, "2026-12-05");
+    const firstSettlementId = await verifiedUpiSettlement(3_000_000);
+    const secondSettlementId = await verifiedUpiSettlement(3_000_000);
+    await promises.allocateSettlement({
+      storeId, settlementId: firstSettlementId, allocations: [{ promiseId: firstPromiseId, amountCents: 3_000_000 as never }],
+    });
+    await expect(promises.allocateSettlement({
+      storeId, settlementId: secondSettlementId, allocations: [{ promiseId: secondPromiseId, amountCents: 3_000_000 as never }],
+    })).rejects.toThrow(/exceed obligation/);
+    const sum = await db.settlementAllocation.aggregate({
+      where: { storeId, obligationId, Settlement: { verified: true } }, _sum: { amountCents: true },
+    });
+    expect(sum._sum.amountCents ?? 0).toBe(3_000_000);
+    expect(await promises.getOutstanding(secondPromiseId, storeId)).toBe(3_000_000);
+  });
+
+  it("split receipts allocate exactly once: ₹10,000 + ₹15,000 against ₹30,000 leaves ₹5,000, re-allocation is a no-op", async () => {
+    const obligationId = await makeOrder(4_800_000);
+    const promiseId = await newPromiseFor(obligationId, 3_000_000, "2026-12-05");
+    const firstSettlementId = await verifiedUpiSettlement(1_000_000);
+    const secondSettlementId = await verifiedUpiSettlement(1_500_000);
+    await promises.allocateSettlement({
+      storeId, settlementId: firstSettlementId, allocations: [{ promiseId, amountCents: 1_000_000 as never }],
+    });
+    await promises.allocateSettlement({
+      storeId, settlementId: secondSettlementId, allocations: [{ promiseId, amountCents: 1_500_000 as never }],
+    });
+    expect(await promises.getOutstanding(promiseId, storeId)).toBe(500_000);
+    // Same (settlement, promise) pairs again: the pair-skip makes each a no-op.
+    await promises.allocateSettlement({
+      storeId, settlementId: firstSettlementId, allocations: [{ promiseId, amountCents: 1_000_000 as never }],
+    });
+    await promises.allocateSettlement({
+      storeId, settlementId: secondSettlementId, allocations: [{ promiseId, amountCents: 1_500_000 as never }],
+    });
+    expect(await promises.getOutstanding(promiseId, storeId)).toBe(500_000);
+    const sum = await db.settlementAllocation.aggregate({
+      where: { storeId, promiseId, Settlement: { verified: true } }, _sum: { amountCents: true },
+    });
+    expect(sum._sum.amountCents ?? 0).toBe(2_500_000);
+  });
+
+  it("instalments: two open promises on different dates are both forecast-eligible with their amounts and dates", async () => {
+    const obligationId = await makeOrder(4_800_000);
+    const firstPromiseId = await newPromiseFor(obligationId, 2_000_000, "2026-12-10");
+    const secondPromiseId = await newPromiseFor(obligationId, 2_800_000, "2026-12-17");
+    const eligible = await promises.getForecastEligiblePromises(storeId, "2026-12-03");
+    const mine = eligible.filter((p) => p.id === firstPromiseId || p.id === secondPromiseId);
+    expect(new Set(mine.map((p) => p.id))).toEqual(new Set([firstPromiseId, secondPromiseId]));
+    const first = mine.find((p) => p.id === firstPromiseId);
+    const second = mine.find((p) => p.id === secondPromiseId);
+    expect(first?.promisedAmountCents).toBe(2_000_000);
+    expect(first?.promisedDate).toBe("2026-12-10");
+    expect(second?.promisedAmountCents).toBe(2_800_000);
+    expect(second?.promisedDate).toBe("2026-12-17");
   });
 });

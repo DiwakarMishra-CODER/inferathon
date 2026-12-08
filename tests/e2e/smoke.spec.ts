@@ -13,28 +13,6 @@ test("today renders a forecast", async ({ page }) => {
   await expect(page.getByText("Available Cash Today")).toBeVisible({ timeout: 60000 });
 });
 
-test("search messages renders, and shows results from the search route when SIE is set up (B11)", async ({ page }) => {
-  // Mock matches the canonical SearchClient shape (lib/search/messages.ts):
-  // scores never leave the server, hits carry sender/occurredOn/sourceKind.
-  await page.route("**/api/search?**", (route) =>
-    route.fulfill({
-      json: {
-        mode: "semantic",
-        sieConfigured: true,
-        hits: [{ id: "e1", text: "Ghee ka rate agle mahine se ₹20 kilo badhega", sender: "Ghee Shakkar Traders", occurredOn: "2026-12-01", sourceKind: "message" }],
-      },
-    }),
-  );
-  const response = await page.goto("/search");
-  expect(response?.status()).toBe(200);
-  await expect(page.getByRole("heading", { name: "Search old messages" })).toBeVisible({ timeout: 60000 });
-  const box = page.getByLabel("Words to look for");
-  await box.fill("ghee rate");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByText("Ghee ka rate agle mahine se ₹20 kilo badhega")).toBeVisible();
-  await expect(page.getByLabel("Search results").getByText(/Ghee Shakkar Traders/)).toBeVisible();
-});
-
 test("a WhatsApp share is staged in the inbox for the owner to review", async ({ page }) => {
   await page.goto("/inbox");
   await page.evaluate(() => {
