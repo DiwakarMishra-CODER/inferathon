@@ -2,7 +2,7 @@
   "name": "tmrw",
   "version": "0.1.0",
   "private": true,
-  "description": "tmrw: your shop's month on one page, inside PayPal. PayPal AI Hackathon 2026.",
+  "description": "tmrw: see the short day before it arrives - your shop's money month on one page, kept up to date by an agent.",
   "license": "MIT",
   "engines": {
     "node": "22.x"

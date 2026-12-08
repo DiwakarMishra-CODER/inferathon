@@ -42,6 +42,12 @@ COPY --from=builder /app/generated ./generated
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
 COPY --from=builder /app/next.config.ts ./next.config.ts
+# The entrypoint seed (scripts/seed-if-empty.ts) imports @/lib/... and @/types; tsx resolves those
+# aliases from tsconfig.json. Without these copies the seed step cannot run in the runner image.
+COPY --from=builder /app/scripts ./scripts
+COPY --from=builder /app/lib ./lib
+COPY --from=builder /app/types ./types
+COPY --from=builder /app/tsconfig.json ./tsconfig.json
 COPY docker-entrypoint.sh ./docker-entrypoint.sh
 RUN chmod +x docker-entrypoint.sh && chown -R nextjs:nodejs /app
 USER nextjs

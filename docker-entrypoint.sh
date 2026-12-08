@@ -7,6 +7,9 @@ echo "==> Applying database migrations"
 echo "==> Seeding demo shop if the database is empty"
 if [ -f ./scripts/seed-if-empty.ts ]; then
   ./node_modules/.bin/tsx ./scripts/seed-if-empty.ts
+else
+  echo "ERROR: ./scripts/seed-if-empty.ts is missing in this image; an empty database would start without the demo shop. Refusing to start." >&2
+  exit 1
 fi
 
 echo "==> Starting app"
