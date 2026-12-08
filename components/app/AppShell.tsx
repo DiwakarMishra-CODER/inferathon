@@ -3,11 +3,6 @@ import { formatDayWithYear, weekdayShort } from "@/lib/shared/dates";
 import { logoutAction } from "@/lib/auth/actions";
 import { BottomNav, SideNav } from "./NavLinks";
 
-/**
- * Modern, world-class fintech AppShell for tmrw.
- * Clean, light neutral background (#F8FAFC), crisp white surfaces,
- * sophisticated typography, clear hierarchical navigation, and an intuitive mobile PWA model.
- */
 export function AppShell({
   today,
   storeName,
@@ -146,10 +141,12 @@ export function AppShell({
               {storeName}
             </span>
             <Link
-              href="/demo"
-              className="text-xs font-mono px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold"
+              href={isDemo ? "/demo" : "/onboarding"}
+              className={`text-xs font-mono px-2.5 py-1 rounded-lg text-white font-bold ${
+                isDemo ? "bg-blue-600" : "bg-emerald-700"
+              }`}
             >
-              Demo
+              {isDemo ? "Demo" : "Setup"}
             </Link>
           </div>
         </header>
