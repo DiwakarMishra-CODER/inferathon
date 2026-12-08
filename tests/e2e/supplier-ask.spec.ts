@@ -129,20 +129,24 @@ test("supplier-ask drafts a Guard-checked message asking for more time, then app
       : "SIE not configured in test process env: expecting fail-closed EXECUTION_FAILED outcome (AGENTS section 3.9)",
   });
 
+  // The decided card leaves Pending on revalidation, so the transient outcome
+  // banner is not durable enough to assert. Assert recorded state instead:
+  // the card is gone from Pending, and the outcome is visible where it is kept.
+  await expect(askCard).toBeHidden({ timeout: 120000 });
+
   if (sieConfigured) {
-    // Executor detail: "Asked {payee} for more time (simulated). No payment
-    // date was changed. Checked by Qwen3Guard-Gen-4B on SIE: safe." surfaced
-    // by decideEscalation as "You approved it, and it's done. ...".
-    await expect(page.getByText(/You approved it, and it's done\./)).toBeVisible({ timeout: 120000 });
-    await expect(page.getByText(/for more time \(simulated\)\. No payment date was changed\./)).toBeVisible();
+    // Executed: the exact approved text sits in the simulated outbox
+    // ("Sent reminders" tab), labelled Simulated, byte-identical to the draft.
+    await page.getByRole("button", { name: /Sent reminders/ }).click();
+    await expect(page.getByText(draftText)).toBeVisible({ timeout: 60000 });
+    await expect(page.getByText("Simulated", { exact: true }).first()).toBeVisible();
   } else {
     // No SIE in the server env either (the dev server inherits this process
-    // env), so checkOutgoing fails closed: decideEscalation surfaces
-    // "Approved, but it didn't go through: Message to {payee}: The safety
-    // check isn't set up on this copy (SIE is missing), so it wasn't sent.
-    // Nothing moved."
-    await expect(page.getByText(/Approved, but it didn't go through:/)).toBeVisible({ timeout: 120000 });
-    await expect(page.getByText(/safety check isn't set up on this copy \(SIE is missing\)/)).toBeVisible();
-    await expect(page.getByText(/Nothing moved\./)).toBeVisible();
+    // env), so checkOutgoing fails closed: nothing reaches the outbox, and
+    // the decided item is recorded in History instead of Pending.
+    await page.getByRole("button", { name: /^History/ }).click();
+    await expect(page.getByText(payeeLabel).first()).toBeVisible({ timeout: 60000 });
+    await page.getByRole("button", { name: /Sent reminders/ }).click();
+    await expect(page.getByText(draftText)).toBeHidden({ timeout: 60000 });
   }
 });
