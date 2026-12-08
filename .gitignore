@@ -19,6 +19,7 @@
 # misc
 .DS_Store
 *.pem
+/codebase.txt
 
 # debug
 npm-debug.log*

@@ -12,7 +12,7 @@ import { Trust } from "./trust/Trust";
 import s from "./landing.module.css";
 
 /**
- * The public landing page: one illustrated story in seven parts, built from the approved mockups (Mockups/1-7.png).
+ * The public landing page: one illustrated story in seven parts, built from the approved landing mockups.
  *
  * 1 Hero (Mockup 1) - 2 Problem (2) - 3 Intelligence engine, with Superlinked (3) - 4 Features for Indian shops (4) -
  * 5 Trust and the Margin Guard (5) - 6 Outcomes, with measured accuracy instead of the mockup's invented percentages (6)

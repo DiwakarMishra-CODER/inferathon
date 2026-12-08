@@ -1,6 +1,6 @@
 /*
  * The landing page's design system (scoped: nothing here reaches the app's screens).
- * Values come from the approved mockups (Mockups/1-7.png, 1672 x 941). The desktop composition is a proportional
+ * Values come from the approved mockups (1672 x 941). The desktop composition is a proportional
  * reproduction of the mockups: one mockup pixel is var(--u), so at a 1672px wide window the page is the mockup
  * pixel for pixel. Contract and section map: see the comment at the top of LandingPage.tsx.
  */

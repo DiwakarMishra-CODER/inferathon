@@ -1,5 +1,5 @@
 {
-  "about": "Illustration layers cut from Mockups/<mockup>.png (1672x941). Each canvas is the rectangle x,y,w,h in mockup pixels, 1x resolution, WebP quality 90. Layers of one character share the base canvas: stack arm and eyes above the base. pivot is a transform origin in canvas pixels. meanAbsDiff = mean absolute difference (0-255) between the stacked layers over the local background and the mockup crop, inside the subject. Layers are in page order.",
+  "about": "Illustration layers cut from the approved landing mockups (1672x941). Each canvas is the rectangle x,y,w,h in mockup pixels, 1x resolution, WebP quality 90. Layers of one character share the base canvas: stack arm and eyes above the base. pivot is a transform origin in canvas pixels. meanAbsDiff = mean absolute difference (0-255) between the stacked layers over the local background and the mockup crop, inside the subject. Layers are in page order.",
   "assets": {
     "heroScene": {
       "src": "/landing/illustrations/hero-scene.webp",

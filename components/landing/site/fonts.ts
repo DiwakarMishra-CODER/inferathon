@@ -1,7 +1,7 @@
 import { Google_Sans, Kalam } from "next/font/google";
 
 /**
- * The landing page's two faces, matched to the approved mockups (Mockups/1-7.png):
+ * The landing page's two faces, matched to the approved landing mockups:
  * Google Sans for every heading and line of copy (bold italic for the green and orange emphasis words), and Kalam,
  * a marker hand, for the things the shopkeeper writes: bills, sticky notes, the WhatsApp lines in the problem scene.
  * Scoped to the landing root through CSS variables, so no other screen changes.

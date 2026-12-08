@@ -1,5 +1,5 @@
 /**
- * The landing illustration layers, cut from the approved mockups (Mockups/<mockup>.png, 1672 x 941) with transparent
+ * The landing illustration layers, cut from the approved landing mockups (1672 x 941) with transparent
  * backgrounds. Each layer's canvas is a rectangle of its mockup: x, y, w, h in mockup pixels, so placing it at (x, y)
  * reproduces the mockup. Layers of one character (base, arm, eyes) share the base's rectangle and stack exactly.
  * `pivot` is a transform origin in canvas pixels (an arm's shoulder, a head's neck), for animation.
