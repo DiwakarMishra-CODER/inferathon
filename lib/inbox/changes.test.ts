@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkKeep, isKeepable, type StoredChange } from "./changes";
+import { checkKeep, isKeepable, pickSupplierAskToAccept, type StoredChange } from "./changes";
 import { demoInboxContext } from "./context";
 
 /** Keep re-checks a proposal against the shop's records now, on the demo shop (today Thu 3 Dec 2026). */
@@ -37,6 +37,42 @@ describe("keeping what the inbox proposed", () => {
     const promise = change({ kind: "EXPECT_MONEY", amountCents: 48_000_00, date: "2026-12-04", dueId: null, payeeId: null, orderId: shubh.id, fromAmountCents: null, fromDate: null });
     expect(checkKeep(promise, ctx)).toEqual({ ok: true, summary: "₹48,000 from Shubh Vivah Caterers is counted on Fri 4 Dec, as promised." });
     expect(checkKeep({ ...promise, orderId: "paid_or_gone" }, ctx)).toEqual({ ok: false, reason: "That order is already paid, or isn't there any more, so nothing was changed." });
+  });
+
+  it("keeps a promise revision only while the targeted promise is unchanged (version, amount, day)", () => {
+    const existing = { id: "prm_1", obligationId: shubh.id, obligationType: "ORDER", amountCents: 48_000_00, promisedAmountCents: 48_000_00, date: "2026-12-04" as const, version: 2, status: "OPEN" };
+    const revisionCtx = { ...ctx, openPromises: [existing] };
+    const revision = change({
+      kind: "EXPECT_MONEY",
+      amountCents: 48_000_00,
+      date: "2026-12-07",
+      dueId: null,
+      payeeId: null,
+      orderId: shubh.id,
+      fromAmountCents: 48_000_00,
+      fromDate: "2026-12-04",
+      details: { promiseId: "prm_1", promiseVersion: 2 },
+    });
+    expect(checkKeep(revision, revisionCtx)).toEqual({ ok: true, summary: "₹48,000 from Shubh Vivah Caterers is counted on Mon 7 Dec, as promised." });
+
+    // Stale version: refused in the changed-after-read wording.
+    expect(checkKeep({ ...revision, details: { promiseId: "prm_1", promiseVersion: 1 } }, revisionCtx)).toEqual({
+      ok: false,
+      reason: "That promise changed after the message was read (it's ₹48,000 now), so nothing was changed. Forward it again.",
+    });
+    // The promise moved on (amount still to come is now ₹40,000): refused with its current amount.
+    const movedCtx = { ...ctx, openPromises: [{ ...existing, amountCents: 40_000_00 }] };
+    expect(checkKeep(revision, movedCtx)).toMatchObject({
+      ok: false,
+      reason: "That promise changed after the message was read (it's ₹40,000 now), so nothing was changed. Forward it again.",
+    });
+    // The promise is gone or settled: refused as no longer open.
+    expect(checkKeep(revision, { ...ctx, openPromises: [] }).ok).toBe(false);
+    expect(checkKeep(revision, { ...ctx, openPromises: [{ ...existing, status: "FULFILLED" }] }).ok).toBe(false);
+    // No target in details: a new instalment promise, kept while the order is open even though a
+    // promise already exists for it.
+    const instalment = change({ kind: "EXPECT_MONEY", amountCents: 20_000_00, date: "2026-12-07", dueId: null, payeeId: null, orderId: shubh.id, fromAmountCents: null, fromDate: null });
+    expect(checkKeep(instalment, revisionCtx).ok).toBe(true);
   });
 
   it("offers a short-payment choice only while the same partial balance is still open", () => {
@@ -104,6 +140,27 @@ describe("keeping a WhatsApp order (B1)", () => {
     expect(checkKeep(order({ amountCents: 1_00 }), ctx).ok).toBe(false);
     expect(checkKeep(order({ customerId: "someone_else" }), ctx).ok).toBe(false);
     expect(checkKeep({ ...order(), details: { lines: [] } }, ctx)).toEqual({ ok: false, reason: "The order isn't complete, so nothing was changed. Forward it again." });
+  });
+});
+
+describe("accepting a supplier ask from a kept moved payment", () => {
+  const waiting = [
+    { id: "ra_due_a", dueId: "due_a" },
+    { id: "ra_due_b", dueId: "due_b" },
+  ];
+
+  it("accepts only the ask for the bill that moved, not the latest ask for the supplier", () => {
+    expect(pickSupplierAskToAccept(waiting, "due_b")?.id).toBe("ra_due_b");
+  });
+
+  it("accepts none when several asks wait and the moved bill matches none of them", () => {
+    expect(pickSupplierAskToAccept(waiting, "due_gone")).toBeNull();
+    expect(pickSupplierAskToAccept(waiting, null)).toBeNull();
+  });
+
+  it("falls back to the only waiting ask, and accepts none when two asks wait on the same bill", () => {
+    expect(pickSupplierAskToAccept([waiting[0]!], null)?.id).toBe("ra_due_a");
+    expect(pickSupplierAskToAccept([{ id: "ra_1", dueId: "due_a" }, { id: "ra_2", dueId: "due_a" }], "due_a")).toBeNull();
   });
 });
 

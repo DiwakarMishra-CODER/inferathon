@@ -78,8 +78,11 @@ export interface StoreRows {
   /**
    * Customers' promises to pay that the owner kept from the inbox ("48000 ka payment kal pakka"), only for orders
    * still unpaid. Each counts as money in on its day; a promise for a day already gone counts no more.
+   * `promiseId` is the commitment's identity (Promise.id, stable across revisions); rows without one
+   * (seed/test rows) fall back to `orderId`. `orderId` is kept for obligation caps and for suppressing
+   * the same order's pending remainder, never for dedupe/matching when a promiseId is present.
    */
-  promises?: readonly { orderId: string; date: string; amountCents: number }[];
+  promises?: readonly { promiseId?: string; id?: string; orderId: string; date: string; amountCents: number }[];
 }
 
 export interface PendingOrder {
@@ -206,7 +209,9 @@ export interface ForecastInput {
   /** Extra money in by date: money that already arrived today, a gap loan. */
   extraIn: ReadonlyMap<IsoDate, Cents>;
   /** Incoming promises counted by the forecast, kept separate so what-ifs can move them without duplication. */
-  promises?: readonly { orderId: string; date: IsoDate; amountCents: Cents }[];
+  promises?: readonly { promiseId?: string; id?: string; orderId: string; date: IsoDate; amountCents: Cents }[];
+  /** Goals in the input, only for Promise Impact's affectedGoals; the forecast run itself does not use them. */
+  goals?: readonly { id: string; amountCents: Cents; savedCents?: Cents; wantedOn?: IsoDate | null }[];
   /** Every known payment out from today on, within MAX_HORIZON_DAYS. readyCents is filled in by the run. */
   outs: readonly Due[];
   setAsides: readonly SetAside[];
@@ -216,18 +221,54 @@ export interface ForecastInput {
 const LEDGER_KIND: Record<string, PayeeKind> = { SUPPLIER: "SUPPLIER", BILL: "BILL", OWNER_TRANSFER: "OWNER_TRANSFER", LOAN_REPAYMENT: "LOAN" };
 
 /**
- * Two kept promises for the same order must not both be counted. Keep only the latest one per order
- * (by date, then by creation order: the one appearing later in the array wins on a tie).
+ * Prepares kept promises for the forecast. Commitment identity is the promise id: distinct
+ * promises for one order are instalments, not duplicates (₹20,000 on one day and ₹28,000 on
+ * another both count), so dedupe keys on promiseId (`id` is accepted for rows built that way)
+ * and only seed/test rows without any id fall back to orderId.
+ *
+ * The same promise appearing twice is one commitment: the last row in the array wins. Loaders
+ * feed rows oldest-first, so the newest row is the revision — an earlier-dated revision wins
+ * over a stale later-dated row that appeared before it, where picking by promised date would
+ * resurrect the stale day.
+ *
+ * When `outstandingByOrder` knows an order's still-owed amount, that order's promises are
+ * capped at it, earliest promised date first (the obligation cap): first instalments count in
+ * full and a later one is truncated or dropped. Orders absent from the map keep their amounts.
  */
 export function deduplicatePromises<T extends { orderId: string; date: string; amountCents: number }>(
   promises: readonly T[],
+  outstandingByOrder?: ReadonlyMap<string, number>,
 ): T[] {
-  const latest = new Map<string, T>();
-  for (const p of promises) {
-    const existing = latest.get(p.orderId);
-    if (!existing || p.date >= existing.date) latest.set(p.orderId, p);
+  const keyOf = (p: T): string => {
+    const withId = p as T & { promiseId?: unknown; id?: unknown };
+    if (typeof withId.promiseId === "string" && withId.promiseId) return withId.promiseId;
+    if (typeof withId.id === "string" && withId.id) return withId.id;
+    return p.orderId;
+  };
+  const latestByKey = new Map<string, { p: T; index: number }>();
+  promises.forEach((p, index) => {
+    latestByKey.set(keyOf(p), { p, index });
+  });
+  const unique = [...latestByKey.values()].sort((a, b) => a.index - b.index);
+  if (!outstandingByOrder) return unique.map((item) => item.p);
+  const remaining = new Map<string, number>();
+  for (const [orderId, cents] of outstandingByOrder) remaining.set(orderId, Math.max(0, Math.floor(cents)));
+  const counted = new Map<number, T>();
+  for (const item of [...unique].sort((a, b) => (a.p.date < b.p.date ? -1 : a.p.date > b.p.date ? 1 : a.index - b.index))) {
+    const cap = remaining.get(item.p.orderId);
+    if (cap === undefined) {
+      counted.set(item.index, item.p);
+      continue;
+    }
+    if (item.p.amountCents <= 0 || cap <= 0) continue;
+    const amount = Math.min(item.p.amountCents, cap);
+    counted.set(item.index, amount === item.p.amountCents ? item.p : ({ ...item.p, amountCents: amount } as T));
+    remaining.set(item.p.orderId, cap - amount);
   }
-  return [...latest.values()];
+  return unique.flatMap((item) => {
+    const kept = counted.get(item.index);
+    return kept ? [kept] : [];
+  });
 }
 
 /** Turns a store's rows into the forecast's inputs. */
@@ -296,28 +337,35 @@ export function inputFromRows(rows: StoreRows, storeId: StoreId, today: IsoDate)
     else outs.push(loanRepayment(storeId, loan.id, loan.repayOn, loan.amountCents + loan.feeCents));
   }
 
-  /**
-   * Two kept promises for the same order must not both be counted. Keep only the latest one per order
-   * (by date, then by creation order: the one appearing later in the array wins on a tie).
-   */
-  const allPromises = deduplicatePromises(rows.promises ?? []);
+  // Promises first: distinct promises are instalments and all count (deduplicatePromises keys on
+  // promiseId), capped per obligation at what is still owed (a pending order's netCents is its
+  // total minus what already arrived). A risk-held order wins over its promises, judged with the
+  // same inputs as its pending remainder below (hold flag, or the risk score until the owner
+  // clears it): its promise is excluded here, so the pending path holds the money instead.
+  const isRiskyOrder = (o: PendingOrder) => o.riskHold || (!o.cleared && isRisky(scoreOrder(o, rows.typicalOrderCents)));
+  const riskyOrderIds = new Set(rows.pendingOrders.filter(isRiskyOrder).map((o) => o.id));
+  const outstandingByOrder = new Map<string, number>(rows.pendingOrders.map((o) => [o.id, Math.max(0, o.netCents)]));
+  const eligiblePromises = deduplicatePromises(rows.promises ?? [], outstandingByOrder).filter((p) => !riskyOrderIds.has(p.orderId));
   // A future promise for an order is the single source of that order's remaining cash-in: its remaining
   // amount is counted on the promised day below, so the same remainder must not also land in today as a
   // pending order. Canonical case: a ₹48,000 order with ₹25,000 received (₹23,000 remainder) and a
   // ₹30,000 promise with ₹5,000 still to come counts ₹5,000 on the promised day only - never the
   // ₹23,000 today as well, and the ₹18,000 nobody promised is not forecast as cash at all. Orders with
-  // no future promise keep the pending-remainder behaviour.
-  const promisedOrderIds = new Set(allPromises.filter((p) => p.date >= today).map((p) => p.orderId));
+  // no future promise keep the pending-remainder behaviour. Risk-held orders are not in this set
+  // (their promises were excluded above), so they fall through to the held branch, never to today.
+  const promisedOrderIds = new Set(eligiblePromises.filter((p) => p.date >= today).map((p) => p.orderId));
   let heldToday = 0;
   for (const o of rows.pendingOrders) {
     if (promisedOrderIds.has(o.id)) continue;
-    const risky = o.riskHold || (!o.cleared && isRisky(scoreOrder(o, rows.typicalOrderCents)));
-    if (risky) heldToday += o.netCents;
+    if (isRiskyOrder(o)) heldToday += o.netCents;
     else addIn(today, o.netCents);
   }
-  const promises = allPromises
-    .filter((p) => p.date >= today && p.date <= lastDay)
-    .map((p) => ({ ...p, date: p.date as IsoDate, amountCents: p.amountCents as Cents }));
+  const promises = eligiblePromises
+    .filter((p) => p.date >= today && p.date <= lastDay && p.amountCents > 0)
+    .map((p) => {
+      const promiseId = p.promiseId ?? p.id;
+      return { ...p, ...(promiseId ? { promiseId } : {}), date: p.date as IsoDate, amountCents: p.amountCents as Cents };
+    });
   const historyStart = rows.store.openingBalanceOn;
   const { confidence, reason } = salesConfidence(salesByDay, historyStart, today);
 
@@ -553,7 +601,7 @@ export type Adjustment =
   | { kind: "EXTRA_OUT"; date: IsoDate; amountCents: Cents; payeeName: string; label: string }
   | { kind: "SET_ASIDE"; dailyAmountCents: Cents; startOn: IsoDate; endOn: IsoDate; forDate: IsoDate }
   | { kind: "MOVE_DUE"; dueId: string; toOn: IsoDate }
-  | { kind: "MOVE_PROMISE"; orderId: string; toOn: IsoDate }
+  | { kind: "MOVE_PROMISE"; promiseId?: string; orderId?: string; toOn: IsoDate }
   /** A payment's amount changes (a supplier's new bill): same payee, same day, new amount. */
   | { kind: "SET_DUE_AMOUNT"; dueId: string; amountCents: Cents }
   | { kind: "PAY_DUE_NOW"; dueId: string }
@@ -602,8 +650,13 @@ export function withAdjustments(input: ForecastInput, adjustments: readonly Adju
         break;
       }
       case "MOVE_PROMISE": {
-        const index = promises.findIndex((promise) => promise.orderId === a.orderId);
-        if (index < 0) throw new Error(`No incoming promise with id ${a.orderId}`);
+        // By promiseId first and strictly: an order can have several instalments, so a promiseId
+        // that isn't counted must not fall back to moving a different promise for the order.
+        // Callers that only know the order (seed/test rows without ids) fall back to orderId.
+        let index = -1;
+        if (a.promiseId) index = promises.findIndex((promise) => (promise.promiseId ?? promise.id) === a.promiseId);
+        else if (a.orderId) index = promises.findIndex((promise) => promise.orderId === a.orderId);
+        if (index < 0) throw new Error(`No incoming promise with id ${a.promiseId ?? a.orderId}`);
         promises[index] = { ...promises[index]!, date: a.toOn };
         break;
       }

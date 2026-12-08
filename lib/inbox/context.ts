@@ -49,6 +49,23 @@ export interface PaidOrderHistory {
   paidOn: IsoDate;
 }
 
+/**
+ * A promise already counted for an obligation, as the shop's records stand now. `amountCents` is
+ * what is still to come under it (promised minus verified allocations, the amount the forecast
+ * counts); `promisedAmountCents` is the full commitment. The pipeline uses these to tell a
+ * re-promise of the same outstanding (a revision of this promise) from a new instalment.
+ */
+export interface OpenPromiseRecord {
+  id: string;
+  obligationId: string | null;
+  obligationType: string | null;
+  amountCents: Cents;
+  promisedAmountCents: Cents;
+  date: IsoDate;
+  version: number;
+  status: string;
+}
+
 export interface InboxContext {
   /** Visitor's store id, when known; used for store-scoped evidence retrieval. */
   storeId?: StoreId;
@@ -65,6 +82,8 @@ export interface InboxContext {
   openOrders: OpenOrder[];
   /** Paid orders with a recorded due date and sale date, used to identify late payments. */
   paidOrderHistory: PaidOrderHistory[];
+  /** Promises already counted for unpaid obligations (OPEN / PARTIALLY_FULFILLED), newest records included. */
+  openPromises?: OpenPromiseRecord[];
   /** The shop's price list: an order read from a message is priced from it, by code. */
   products: PriceListItem[];
   /** Customers who agreed to payment reminders (Guard rule 2). */
@@ -135,6 +154,7 @@ export function demoInboxContext(): InboxContext {
     dues: store.dues,
     openOrders,
     paidOrderHistory,
+    openPromises: [],
     products: seed.products.filter((p) => p.active !== false).map((p) => ({ id: p.id, sku: p.sku, name: p.name, priceCents: p.priceCents })),
     remindersAllowed: new Set(seed.customers.filter((c) => c.contactConsent).map((c) => c.id)),
     supplierCredits: [],
@@ -186,6 +206,30 @@ export async function loadInboxContext(storeId: StoreId): Promise<InboxContext> 
     db.supplierCredit.findMany({ where: { storeId, status: "PROMISED" }, orderBy: { createdAt: "asc" } }),
   ]);
   const shopName = store?.name ?? "Your shop";
+  // Promises already counted, with what is still to come under each (verified allocations only),
+  // so a re-promise can be told from a new instalment and Keep can re-check the version it read.
+  const openPromiseRows = await db.promise.findMany({
+    where: { storeId, status: { in: ["OPEN", "PARTIALLY_FULFILLED"] } },
+    select: { id: true, obligationId: true, obligationType: true, promisedAmountCents: true, promisedDate: true, version: true, status: true },
+    orderBy: { createdAt: "asc" },
+  });
+  const openAllocations = openPromiseRows.length
+    ? await db.settlementAllocation.findMany({ where: { storeId, promiseId: { in: openPromiseRows.map((p) => p.id) }, Settlement: { verified: true } }, select: { promiseId: true, amountCents: true } })
+    : [];
+  const allocatedByPromise = new Map<string, Cents>();
+  for (const row of openAllocations) {
+    if (row.promiseId) allocatedByPromise.set(row.promiseId, ((allocatedByPromise.get(row.promiseId) ?? 0) + row.amountCents) as Cents);
+  }
+  const openPromises: OpenPromiseRecord[] = openPromiseRows.map((p) => ({
+    id: p.id,
+    obligationId: p.obligationId,
+    obligationType: p.obligationType,
+    amountCents: Math.max(0, p.promisedAmountCents - (allocatedByPromise.get(p.id) ?? 0)) as Cents,
+    promisedAmountCents: p.promisedAmountCents as Cents,
+    date: p.promisedDate as IsoDate,
+    version: p.version,
+    status: p.status,
+  }));
   return {
     today: await todayForStore(storeId),
     storeId,
@@ -202,6 +246,7 @@ export async function loadInboxContext(storeId: StoreId): Promise<InboxContext> 
         ? [{ customerId: order.customerId, orderNumber: order.number, totalCents: order.totalCents, dueOn: order.dueOn, paidOn }]
         : [];
     }),
+    openPromises,
     products,
     remindersAllowed: new Set(customers.filter((c) => c.contactConsent).map((c) => c.id)),
     supplierCredits: credits.map((c) => ({ id: c.id, payeeId: c.payeeId, payeeName: c.payeeName, amountCents: c.amountCents, reason: c.reason, promisedOn: c.promisedOn })),

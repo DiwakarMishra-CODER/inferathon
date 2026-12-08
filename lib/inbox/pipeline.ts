@@ -95,6 +95,23 @@ function customerCreditNote(ctx: InboxContext, customerId: string, customerName:
   return notes.length ? ` Credit check: ${notes.join(" ")}` : "";
 }
 
+/**
+ * Words that schedule another payment alongside one already counted ("pehli kisht ... baaki baad
+ * mein", "the first instalment", "the rest later"): the message is adding a promise, not restating
+ * the one already there. Checked on the message and its plain-English version, in code.
+ */
+function hasSecondScheduleMarker(text: string): boolean {
+  const t = text.toLowerCase();
+  return [
+    /\b(first|second|third|fourth|another|additional|next)\s+(instalment|installment|kisht|payment|part)\b/,
+    /\bpehli\s+(kisht|payment)\b/,
+    /\b(dusri|doosri)\s+(kisht|payment)\b/,
+    /\bbaaki\b[^.]*\b(baad|later)\b/,
+    /\brest\b[^.]*\blater\b/,
+    /\bpart[- ]payment\b/,
+  ].some((re) => re.test(t));
+}
+
 export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxContext): Promise<InboxResult> {
   // Every relative day in the message counts from the day it was sent, not the day it is read: a forwarded
   // message was sent today (`ctx.today`), an imported one carries its own day in `input.at`.
@@ -512,6 +529,69 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
       if (!date) {
         questions.push(askForDay(`When will ${from.name} pay?`, day));
         say("The promise has no day, so it isn't counted.", false);
+        break;
+      }
+      // Several amounts and nothing says which is promised: the "Which amount" question above
+      // already asks, so no promise (new or revised) is proposed from a guessed amount.
+      if (distinct.length > 1 && !amount) {
+        say("More than one amount is in the message, so which one is promised isn't clear; asking instead of counting a promise.", false);
+        break;
+      }
+      // Revision or instalment? Code decides, never a guess:
+      // - exactly one promise already counted for this order, the message re-promises the same
+      //   amount still to come under it, and nothing schedules a second payment: this revises
+      //   that promise (its day, and its amount if Keep recomputes it), so Keep updates the one
+      //   promise row instead of creating a second commitment for the same money.
+      // - instalment words ("pehli kisht", "the rest later"): a new promise alongside it.
+      // - anything else (a different amount, or several promises already counted): ask.
+      const existingPromises = (ctx.openPromises ?? []).filter(
+        (p) => p.obligationId === order.id && (p.status === "OPEN" || p.status === "PARTIALLY_FULFILLED"),
+      );
+      const secondSchedule = hasSecondScheduleMarker(`${original}\n${english ?? ""}`);
+      if (!secondSchedule && existingPromises.length === 1) {
+        const existing = existingPromises[0]!;
+        if (promised !== existing.amountCents) {
+          questions.push(
+            `Is ${formatRupees(promised)} from ${from.name} a new instalment for order #${order.number}, or a change to the ${formatRupees(existing.amountCents)} already promised on ${formatDay(existing.date)}?`,
+          );
+          say("A different amount from the promise already counted, with nothing saying it's a new instalment; asking instead of guessing.", false);
+          break;
+        }
+        const part = promised < outstanding ? ` That's part of order #${order.number}'s ${formatRupees(outstanding)} still owed.` : "";
+        proposal = {
+          kind: "EXPECT_MONEY",
+          title: `Expect ${formatRupees(promised)} from ${from.name} on ${formatDay(date)}`,
+          detail: `Promised for order #${order.number}, not paid yet: counted as promised, and checked against your UPI records when it arrives.${part}${earlier} This updates the promise already counted for ${formatDay(existing.date)}, rather than adding a second one.`,
+          label: from.name,
+          fromAmountCents: existing.amountCents,
+          fromDate: existing.date,
+          amountCents: promised,
+          date,
+          payeeId: null,
+          dueId: null,
+          orderId: order.id,
+        } as InboxProposal;
+        // Keep re-reads this target from the saved details (see lib/inbox/changes): the promise
+        // id and the version read now, so a stale Keep refuses instead of revising blindly.
+        (proposal as InboxProposal & { promiseTarget?: { promiseId: string; promiseVersion: number } }).promiseTarget = {
+          promiseId: existing.id,
+          promiseVersion: existing.version,
+        };
+        try {
+          impact = await impactOf([{ kind: "MOVE_PROMISE", promiseId: existing.id, orderId: order.id, toOn: date }], date);
+        } catch {
+          // The counted promise may not be in this preview's forecast (for example the demo
+          // preview carries no promises): fall back to showing the money arriving on its day.
+          impact = await impactOf([{ kind: "EXTRA_IN", date, amountCents: promised }], date);
+        }
+        say(impactWords(impact));
+        break;
+      }
+      if (!secondSchedule && existingPromises.length > 1) {
+        questions.push(
+          `Order #${order.number} already has ${existingPromises.length} promises counted. Is ${formatRupees(promised)} from ${from.name} a change to one of them, or a new instalment?`,
+        );
+        say("Several promises are already counted for this order and the message doesn't say which one it changes; asking instead of guessing.", false);
         break;
       }
       const part = promised < outstanding ? ` That's part of order #${order.number}'s ${formatRupees(outstanding)} still owed.` : "";

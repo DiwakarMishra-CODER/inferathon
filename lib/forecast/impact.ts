@@ -37,6 +37,41 @@ function promiseOrderId(p: unknown): string | null {
   return typeof value === "string" && value ? value : null;
 }
 
+/** The commitment's own id (Promise.id), when the caller states it. Matching on this is strict: it is the only key that separates instalments of one order. */
+function promiseIdOf(p: unknown): string | null {
+  const o = (p ?? {}) as Record<string, unknown>;
+  const value = o.promiseId ?? o.id;
+  return typeof value === "string" && value ? value : null;
+}
+
+interface GoalLike {
+  id: string;
+  amountCents: number;
+  savedCents: number;
+  wantedOn: string | null;
+}
+
+/** Goals carried on the input or the promise argument, when a caller supplies real goal rows. Empty when none are supplied: affectedGoals is then honestly empty, never invented. */
+function goalsOf(input: ForecastInput, p: unknown): GoalLike[] {
+  const raw = input.goals ?? ((p ?? {}) as Record<string, unknown>).goals;
+  if (!Array.isArray(raw)) return [];
+  const goals: GoalLike[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const o = item as Record<string, unknown>;
+    const id = typeof o.id === "string" && o.id ? o.id : typeof o.title === "string" ? o.title : null;
+    const amountCents = o.amountCents;
+    if (!id || typeof amountCents !== "number" || !Number.isSafeInteger(amountCents)) continue;
+    goals.push({
+      id,
+      amountCents,
+      savedCents: typeof o.savedCents === "number" && Number.isSafeInteger(o.savedCents) ? o.savedCents : 0,
+      wantedOn: typeof o.wantedOn === "string" && o.wantedOn ? o.wantedOn : null,
+    });
+  }
+  return goals;
+}
+
 /** The amount still to come under a promise (promised minus allocated), when the caller states it explicitly. */
 function promiseRemaining(p: unknown): Cents | null {
   const o = (p ?? {}) as Record<string, unknown>;
@@ -53,11 +88,19 @@ export function promiseImpact(input: ForecastInput, promise: unknown): PromiseIm
   // exactly once. A promise that is not in the input keeps the older meaning: before is the input as-is
   // and after adds its (remaining, when stated) amount on its day.
   const orderId = promiseOrderId(promise);
+  const promiseId = promiseIdOf(promise);
   const statedAmount = promiseRemaining(promise) ?? promiseAmount(promise);
   const counted = input.promises ?? [];
-  let matchedIndex = orderId ? counted.findIndex((p) => p.orderId === orderId) : -1;
-  if (matchedIndex < 0 && !orderId) {
-    matchedIndex = counted.findIndex((p) => p.date === date && (p.amountCents === statedAmount || p.amountCents === promiseAmount(promise)));
+  // Match on promiseId when the caller states one: an order can carry several instalments, and
+  // attributing the first entry for the order to this promise would move another instalment's
+  // money. The orderId/date fallbacks remain only for legacy callers and seed/test rows that
+  // carry no promise id at all.
+  let matchedIndex = promiseId ? counted.findIndex((p) => (p.promiseId ?? p.id) === promiseId) : -1;
+  if (matchedIndex < 0 && !promiseId) {
+    matchedIndex = orderId ? counted.findIndex((p) => p.orderId === orderId) : -1;
+    if (matchedIndex < 0 && !orderId) {
+      matchedIndex = counted.findIndex((p) => p.date === date && (p.amountCents === statedAmount || p.amountCents === promiseAmount(promise)));
+    }
   }
 
   let before: Forecast;
@@ -109,6 +152,20 @@ export function promiseImpact(input: ForecastInput, promise: unknown): PromiseIm
   const reserveViolation = bDay.closingCents < minimum;
   const fundingShortage = bDay.closingCents < 0;
 
+  // A goal is affected when this promise's money changes whether its wanted day is funded:
+  // the closing balance on that day covers what is still to save (amount minus already saved)
+  // in one future and not the other. Goals without a wanted day, already fully saved, or whose
+  // wanted day is outside the forecast cannot be judged and are left out.
+  const affectedGoals = goalsOf(input, promise).flatMap((goal) => {
+    if (!goal.wantedOn) return [];
+    const needed = goal.amountCents - goal.savedCents;
+    if (needed <= 0) return [];
+    const goalBefore = before.days.find((d) => d.date === goal.wantedOn);
+    const goalAfter = after.days.find((d) => d.date === goal.wantedOn);
+    if (!goalBefore || !goalAfter) return [];
+    return goalBefore.closingCents < needed && goalAfter.closingCents >= needed ? [goal.id] : [];
+  });
+
   return {
     before,
     after,
@@ -120,7 +177,7 @@ export function promiseImpact(input: ForecastInput, promise: unknown): PromiseIm
     shortByBefore: bDay.shortByCents,
     shortByAfter: aDay.shortByCents,
     affectedObligations: bDay.dues.map((d) => d.id),
-    affectedGoals: [],
+    affectedGoals,
     differenceAttributable: aDay.closingCents - bDay.closingCents,
     assumptions,
     reserveViolation,

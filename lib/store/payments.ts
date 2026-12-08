@@ -251,7 +251,7 @@ async function ensureSettlementAndAllocation(args: {
   if (!settlement || settlement.amountCents !== args.amountCents) return;
   const promise = await db.promise.findFirst({ where: { storeId: args.storeId, obligationId: args.orderId, obligationType: "ORDER", status: { in: ["OPEN", "PARTIALLY_FULFILLED", "NOT_SEEN_YET"] } }, orderBy: { createdAt: "desc" } });
   if (!promise) return;
-  const already = await db.settlementAllocation.aggregate({ where: { storeId: args.storeId, promiseId: promise.id }, _sum: { amountCents: true } });
+  const already = await db.settlementAllocation.aggregate({ where: { storeId: args.storeId, promiseId: promise.id, Settlement: { verified: true } }, _sum: { amountCents: true } });
   const outstanding = promise.promisedAmountCents - (already._sum.amountCents ?? 0);
   const allocAmount = Math.min(args.amountCents, outstanding);
   if (allocAmount > 0) {

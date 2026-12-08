@@ -3,7 +3,7 @@ import type { Cents, IsoDate, StoreId } from "@/types";
 import { buildDemoSeed, ensureStore, type DemoSeed } from "@/lib/demo";
 import { addDays } from "@/lib/shared/dates";
 import { getDb, isDatabaseConfigured } from "@/lib/shared/db";
-import { typicalOrderCents } from "@/lib/shared/risk";
+import { isRisky, scoreOrder, typicalOrderCents } from "@/lib/shared/risk";
 import { deduplicatePromises, forecastFrom, inputFromRows, type PendingOrder, type StoreRows } from "./engine";
 import { getForecastEligiblePromises } from "@/lib/promises";
 
@@ -52,28 +52,47 @@ export async function readStoreRows(storeId: StoreId, today: IsoDate, retried = 
     return readStoreRows(storeId, today, true);
   }
   const clearedIds = new Set(cleared.map((c) => c.targetId));
-  // Authoritative Promise records (lib/promises): only OPEN/PARTIALLY_FULFILLED commitments dated today or later.
-  // Oldest first so deduplicatePromises keeps the latest per obligation (by promisedDate, then createdAt).
+  const typicalCents = typicalOrderCents(paid.map((o) => o.totalCents));
+  const pendingMapped = pending.map((o) =>
+    pendingOrder(o, { cleared: clearedIds.has(o.id), customerFirstSeenOn: o.customer.firstSeenOn, customerPaidOrders: o.customer._count.orders }),
+  );
+  // Authoritative Promise records (lib/promises): only OPEN/PARTIALLY_FULFILLED commitments dated today or later,
+  // each already reduced to its remaining amount (promised minus verified allocated) by getForecastEligiblePromises.
+  // Oldest first so deduplicatePromises keeps the newest row per promise id (a revision), while distinct
+  // promise ids for one order (instalments) all count.
   const eligible = (await getForecastEligiblePromises(storeId, today)).slice().sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
   // A promise counts only while its order is still unpaid: once the money arrives, the ledger has it.
   const orderObligationIds = eligible
     .filter((p) => p.obligationType === "ORDER" && p.obligationId)
     .map((p) => p.obligationId as string);
-  const unpaid = orderObligationIds.length
-    ? new Set((await db.order.findMany({ where: { storeId, id: { in: orderObligationIds }, status: { in: ["ABANDONED", "FAILED", "PENDING", "PARTIALLY_PAID"] } }, select: { id: true } })).map((o) => o.id))
-    : new Set<string>();
+  const unpaidOrders = orderObligationIds.length
+    ? await db.order.findMany({ where: { storeId, id: { in: orderObligationIds }, status: { in: ["ABANDONED", "FAILED", "PENDING", "PARTIALLY_PAID"] } }, select: { id: true, totalCents: true, netCents: true, riskHold: true } })
+    : [];
+  const unpaid = new Set(unpaidOrders.map((o) => o.id));
+  // Risk hold wins over a kept promise: a promise for a risk-held order is not counted (its money
+  // stays uncounted until the hold is released). Judged with the same inputs as the pending path:
+  // the hold flag on any unpaid order, plus the risk score for pending orders the owner hasn't cleared.
+  const riskyOrderIds = new Set<string>([
+    ...unpaidOrders.filter((o) => o.riskHold).map((o) => o.id),
+    ...pendingMapped.filter((o) => o.riskHold || (!o.cleared && isRisky(scoreOrder(o, typicalCents)))).map((o) => o.id),
+  ]);
+  // Per-obligation cap for ORDER promises: still owed = total minus what already arrived (Order.netCents).
+  // DUE promises have no order total to cap by, so they stay uncapped (and are never collapsed either).
+  const outstandingByOrder = new Map(unpaidOrders.filter((o) => !riskyOrderIds.has(o.id)).map((o) => [o.id, Math.max(0, o.totalCents - (o.netCents ?? 0))]));
   const promiseRows = eligible.flatMap((p) => {
-    if (p.obligationType === "ORDER" && p.obligationId && !unpaid.has(p.obligationId)) return [];
+    if (p.obligationType === "ORDER" && p.obligationId && (!unpaid.has(p.obligationId) || riskyOrderIds.has(p.obligationId))) return [];
     const orderId = p.obligationId ?? p.id;
-    return [{ orderId, date: p.promisedDate, amountCents: p.promisedAmountCents }];
+    return [{ promiseId: p.id, orderId, date: p.promisedDate, amountCents: p.promisedAmountCents }];
   });
-  const promises = deduplicatePromises(promiseRows);
+  const promises = deduplicatePromises(promiseRows, outstandingByOrder);
   // Single source of truth for an order's remaining cash-in: when an eligible promise exists for an
   // order, its remaining amount (already net of allocations) is counted on the promised day, so that
   // order's pending remainder (e.g. ₹23,000 of a ₹48,000 order with ₹25,000 received, where the promise
   // still has ₹5,000 to come) must not also be counted as arriving today. Orders without an eligible
-  // promise keep counting their remainder today. inputFromRows applies the same rule to rows built
-  // without this loader.
+  // promise keep counting their remainder today. Risk-held orders are not in this suppression set
+  // (their promises were excluded above), so a pending risk-held order stays in pendingOrders and the
+  // engine holds its money instead of counting it today. inputFromRows applies the same rule to rows
+  // built without this loader.
   const promisedOrderIds = new Set(promises.map((p) => p.orderId));
   return {
     store,
@@ -82,12 +101,8 @@ export async function readStoreRows(storeId: StoreId, today: IsoDate, retried = 
     dues,
     setAsides,
     gapLoans,
-    pendingOrders: pending
-      .filter((o) => !promisedOrderIds.has(o.id))
-      .map((o) =>
-        pendingOrder(o, { cleared: clearedIds.has(o.id), customerFirstSeenOn: o.customer.firstSeenOn, customerPaidOrders: o.customer._count.orders }),
-      ),
-    typicalOrderCents: typicalOrderCents(paid.map((o) => o.totalCents)),
+    pendingOrders: pendingMapped.filter((o) => !promisedOrderIds.has(o.id)),
+    typicalOrderCents: typicalCents,
     promises,
   };
 }

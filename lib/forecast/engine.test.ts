@@ -4,6 +4,7 @@ import { addDays, daysBetween, eachDay, weekdayIndex } from "@/lib/shared/dates"
 import {
   adjustmentsFor,
   affordability,
+  deduplicatePromises,
   duesFrom,
   forecastFrom,
   inputFromRows,
@@ -302,6 +303,62 @@ describe("promises to pay, kept from the inbox", () => {
   it("rejects moving an incoming promise that is not in the forecast", () => {
     const input = inputFromRows(rows(), STORE, TODAY);
     expect(() => withAdjustments(input, [{ kind: "MOVE_PROMISE", orderId: "missing", toOn: "2026-11-15" }])).toThrow("No incoming promise");
+  });
+
+  it("counts two instalments for one order on their own days", () => {
+    const base = rows();
+    const withPromises = forecast({
+      ...base,
+      promises: [
+        { promiseId: "prm_1", orderId: "ord_1", date: "2026-11-07", amountCents: 20_000 },
+        { promiseId: "prm_2", orderId: "ord_1", date: "2026-11-09", amountCents: 28_000 },
+      ],
+    });
+    const plain = forecast(base);
+    expect(withPromises.days[2]!.expectedInCents - plain.days[2]!.expectedInCents).toBe(20_000);
+    expect(withPromises.days[4]!.expectedInCents - plain.days[4]!.expectedInCents).toBe(28_000);
+  });
+
+  it("an earlier-dated revision wins over a stale later row for the same promiseId", () => {
+    const result = deduplicatePromises([
+      { promiseId: "prm_1", orderId: "ord_1", date: "2026-11-20", amountCents: 48_000 },
+      { promiseId: "prm_1", orderId: "ord_1", date: "2026-11-07", amountCents: 30_000 },
+    ]);
+    expect(result).toEqual([{ promiseId: "prm_1", orderId: "ord_1", date: "2026-11-07", amountCents: 30_000 }]);
+  });
+
+  it("moves the instalment named by promiseId, not its sibling for the same order", () => {
+    const input = inputFromRows(
+      {
+        ...rows(),
+        promises: [
+          { promiseId: "prm_1", orderId: "order_1", date: "2026-11-07", amountCents: 20_000 },
+          { promiseId: "prm_2", orderId: "order_1", date: "2026-11-09", amountCents: 28_000 },
+        ],
+      },
+      STORE,
+      TODAY,
+    );
+    const before = forecastFrom(input);
+    const after = forecastFrom(withAdjustments(input, [{ kind: "MOVE_PROMISE", promiseId: "prm_2", toOn: "2026-11-15" }]));
+    expect(after.days.find((d) => d.date === "2026-11-07")!.expectedInCents).toBe(before.days.find((d) => d.date === "2026-11-07")!.expectedInCents);
+    expect(before.days.find((d) => d.date === "2026-11-09")!.expectedInCents - after.days.find((d) => d.date === "2026-11-09")!.expectedInCents).toBe(28_000);
+    expect(after.days.find((d) => d.date === "2026-11-15")!.expectedInCents - before.days.find((d) => d.date === "2026-11-15")!.expectedInCents).toBe(28_000);
+    // And a promiseId that is not counted must not fall back to moving the sibling instalment.
+    expect(() => withAdjustments(input, [{ kind: "MOVE_PROMISE", promiseId: "prm_missing", orderId: "order_1", toOn: "2026-11-15" }])).toThrow("No incoming promise");
+  });
+
+  it("excludes a risk-held order's promise from income and holds its pending remainder", () => {
+    const r = rows();
+    r.pendingOrders = [{
+      id: "ord_risky", number: 1400, totalCents: 48_000, netCents: 23_000, riskHold: true, cleared: false,
+      failedAttempts: 1, placedOn: "2026-11-04", customerFirstSeenOn: "2026-11-04", customerPaidOrders: 0,
+    }];
+    r.promises = [{ promiseId: "prm_risky", orderId: "ord_risky", date: "2026-11-10", amountCents: 5_000 }];
+    const input = inputFromRows(r, STORE, TODAY);
+    expect(input.promises).toEqual([]);
+    expect(day(r, TODAY)).toMatchObject({ heldInCents: 23_000 });
+    expect(day(r, "2026-11-10").expectedInCents).toBe(day(rows(), "2026-11-10").expectedInCents);
   });
 });
 

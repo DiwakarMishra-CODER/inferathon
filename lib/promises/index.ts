@@ -10,6 +10,7 @@ import type {
   SettlementRecord,
   StoreId,
 } from "@/types";
+import type { Prisma } from "@/generated/prisma/client";
 import { getDb, isDatabaseConfigured } from "@/lib/shared/db";
 import { realNow, todayForStore } from "@/lib/shared/clock";
 
@@ -41,13 +42,31 @@ export interface CreatePromiseInput {
   sourceType?: "INBOX" | "MANUAL" | "SYSTEM";
 }
 
-/** Create a new promise with an ORIGINAL history entry. Returns the promise ID. */
-export async function createPromise(input: CreatePromiseInput): Promise<string> {
+/**
+ * An allocation refused for a cap, ownership or verified reason (settlement missing or
+ * unverified, promise or obligation missing, obligation mismatch, an amount over a cap).
+ * Callers that record settlements after the fact can tell this apart from infrastructure
+ * failures; every other error still propagates.
+ */
+export class SettlementAllocationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "SettlementAllocationError";
+  }
+}
+
+/**
+ * Create a new promise with an ORIGINAL history entry. Returns the promise ID.
+ * With `tx`, the create runs inside the caller's transaction (so a Keep either lands the
+ * PlanChange and the promise together or neither) and the caller owns the post-commit
+ * monitor trigger; without one it runs in its own transaction as before.
+ */
+export async function createPromise(input: CreatePromiseInput, tx?: Prisma.TransactionClient): Promise<string> {
   if (!isDatabaseConfigured()) throw new Error("Database not configured.");
   const db = getDb();
   const id = `${input.storeId}_prm_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
-  await db.$transaction(async (tx) => {
-    await tx.promise.create({
+  const write = async (client: Prisma.TransactionClient) => {
+    await client.promise.create({
       data: {
         id,
         storeId: input.storeId,
@@ -65,7 +84,7 @@ export async function createPromise(input: CreatePromiseInput): Promise<string> 
         updatedAt: realNow(),
       },
     });
-    await tx.promiseHistory.create({
+    await client.promiseHistory.create({
       data: {
         id: `${id}_h_0`,
         promiseId: id,
@@ -77,7 +96,12 @@ export async function createPromise(input: CreatePromiseInput): Promise<string> 
         evidence: input.sourceEvidence ?? null,
       },
     });
-  });
+  };
+  if (tx) {
+    await write(tx);
+    return id;
+  }
+  await db.$transaction(write);
   try {
     const { triggerMonitor } = await import("@/lib/monitor/trigger");
     await triggerMonitor(input.storeId);
@@ -105,12 +129,17 @@ export interface RevisePromiseInput {
 /**
  * Propose a revision to a promise. Uses optimistic concurrency: if the version doesn't match,
  * the revision is rejected (conflicting revision must not silently overwrite).
- * Returns the new version number on success, or null if version conflict.
+ * Returns the new version number on success, or null if version conflict — including when the
+ * guarded update lands on zero rows (a concurrent revision won between the read above and the
+ * update), in which case no history row is written.
+ * With `tx`, the revision runs inside the caller's transaction and a null result leaves the
+ * caller's writes to roll back; the caller owns the post-commit monitor trigger.
  */
-export async function revisePromise(input: RevisePromiseInput): Promise<number | null> {
+export async function revisePromise(input: RevisePromiseInput, tx?: Prisma.TransactionClient): Promise<number | null> {
   if (!isDatabaseConfigured()) throw new Error("Database not configured.");
   const db = getDb();
-  const promise = await db.promise.findFirst({ where: { id: input.promiseId, storeId: input.storeId } });
+  const client = tx ?? db;
+  const promise = await client.promise.findFirst({ where: { id: input.promiseId, storeId: input.storeId } });
   if (!promise) throw new Error("Promise not found.");
   if (promise.version !== input.expectedVersion) return null; // version conflict
 
@@ -120,7 +149,8 @@ export async function revisePromise(input: RevisePromiseInput): Promise<number |
   // forecast only counts OPEN/PARTIALLY_FULFILLED promises).
   const storeToday = promise.status === "NOT_SEEN_YET" ? await todayForStore(input.storeId) : null;
 
-  await db.$transaction(async (tx) => {
+  let updated = 0;
+  const write = async (writeClient: Prisma.TransactionClient) => {
     // Update the promise
     const updateData: Record<string, unknown> = { version: newVersion, updatedAt: realNow() };
     if (input.newAmountCents !== undefined) updateData.promisedAmountCents = input.newAmountCents;
@@ -130,13 +160,15 @@ export async function revisePromise(input: RevisePromiseInput): Promise<number |
       updateData.status = "OPEN";
     }
 
-    await tx.promise.updateMany({
+    const result = await writeClient.promise.updateMany({
       where: { id: input.promiseId, storeId: input.storeId, version: input.expectedVersion },
       data: updateData,
     });
+    updated = result.count;
+    if (result.count === 0) return; // lost the race: no update, and no history row for a change that never happened
 
     // Record history
-    await tx.promiseHistory.create({
+    await writeClient.promiseHistory.create({
       data: {
         id: `${input.promiseId}_h_${newVersion}`,
         promiseId: input.promiseId,
@@ -150,13 +182,18 @@ export async function revisePromise(input: RevisePromiseInput): Promise<number |
         evidence: input.evidence ?? null,
       },
     });
-  });
+  };
+  if (tx) await write(tx);
+  else await db.$transaction(write);
+  if (updated === 0) return null;
 
-  try {
-    const { triggerMonitor } = await import("@/lib/monitor/trigger");
-    await triggerMonitor(input.storeId);
-  } catch {
-    // best-effort
+  if (!tx) {
+    try {
+      const { triggerMonitor } = await import("@/lib/monitor/trigger");
+      await triggerMonitor(input.storeId);
+    } catch {
+      // best-effort
+    }
   }
   return newVersion;
 }
@@ -267,21 +304,34 @@ export interface AllocateSettlementInput {
 export type SettlementAllocationRequest = AllocateSettlementInput["allocations"][number];
 
 /**
- * Works out which of the requested allocations are new, and checks both caps against what already exists:
+ * Works out which of the requested allocations are new, and checks every cap against what already exists:
  * the total allocated for the settlement (prior allocations plus the new ones) must not exceed the
- * settlement amount, and the total allocated for each promise (prior plus new) must not exceed that
- * promise's promised amount. A requested allocation for a (settlement, promise) pair that already has an
- * allocation - or that appears twice in the same request - is skipped, so allocating the same settlement
- * to the same promise twice never double-allocates. Pure: allocateSettlement runs this before its
+ * settlement amount, the total allocated for each promise (prior plus new) must not exceed that
+ * promise's promised amount, and — when the caller supplies obligation totals — the total allocated
+ * across all of an obligation's promises must not exceed the obligation total (two ₹30,000 promises
+ * against a ₹48,000 order cannot take ₹60,000). An allocation naming an obligation that is not its
+ * promise's obligation is refused; a promise allocation with no obligation named takes its promise's.
+ * The prior sums passed in must count verified settlements only (allocateSettlement does this; an
+ * unverified settlement is refused here when `settlementVerified` is false).
+ * A requested allocation for a (settlement, promise) pair that already has an allocation - or that
+ * appears twice in the same request - is skipped, so allocating the same settlement to the same
+ * promise twice never double-allocates. Pure: allocateSettlement runs this before its
  * transaction and then re-checks the same caps inside the transaction against freshly read sums.
  */
 export function planSettlementAllocations(input: {
   settlementAmountCents: Cents;
+  settlementVerified?: boolean;
   existingForSettlement: readonly { promiseId: string | null; amountCents: Cents }[];
   priorByPromise: ReadonlyMap<string, Cents>;
   promisedByPromise: ReadonlyMap<string, Cents>;
+  priorByObligation?: ReadonlyMap<string, Cents>;
+  obligationTotalCents?: ReadonlyMap<string, Cents>;
+  obligationByPromise?: ReadonlyMap<string, string | null>;
   requested: readonly SettlementAllocationRequest[];
 }): SettlementAllocationRequest[] {
+  if (input.settlementVerified === false) {
+    throw new Error("Settlement is not verified, so it cannot be allocated.");
+  }
   for (const alloc of input.requested) {
     if (!Number.isSafeInteger(alloc.amountCents) || alloc.amountCents <= 0) {
       throw new Error("Allocation amounts must be positive whole cents.");
@@ -322,26 +372,84 @@ export function planSettlementAllocations(input: {
       throw new Error(`Allocation would exceed promise amount for ${promiseId}.`);
     }
   }
+  // Ownership + per-obligation cap. The effective obligation of a promise allocation is the one
+  // it names, or (when it names none) its promise's; naming a different obligation than the
+  // promise's is a mismatch. Obligation identity is used only for this cap, never for matching.
+  const byObligation = new Map<string, Cents>();
+  for (const alloc of effective) {
+    const promiseObligation = alloc.promiseId ? input.obligationByPromise?.get(alloc.promiseId) : undefined;
+    if (alloc.promiseId && alloc.obligationId && input.obligationByPromise?.has(alloc.promiseId) && promiseObligation !== alloc.obligationId) {
+      throw new Error(`Allocation obligation ${alloc.obligationId} does not match promise ${alloc.promiseId}.`);
+    }
+    const obligationId = alloc.obligationId ?? promiseObligation ?? null;
+    if (obligationId) byObligation.set(obligationId, ((byObligation.get(obligationId) ?? 0) + alloc.amountCents) as Cents);
+  }
+  for (const [obligationId, amount] of byObligation) {
+    const total = input.obligationTotalCents?.get(obligationId);
+    if (total === undefined) continue;
+    const prior = input.priorByObligation?.get(obligationId) ?? 0;
+    if (prior + amount > total) {
+      throw new Error(`Allocation would exceed obligation amount for ${obligationId}.`);
+    }
+  }
   return effective;
+}
+
+/** Verified allocations already counting toward one obligation: rows naming it directly, plus legacy rows that name only a promise of that obligation. Each row counts once, under its effective obligation. */
+async function verifiedObligationAllocationSum(client: Prisma.TransactionClient, storeId: StoreId, obligationId: string): Promise<Cents> {
+  const promiseIds = new Set((await client.promise.findMany({ where: { storeId, obligationId }, select: { id: true } })).map((p) => p.id));
+  const rows = await client.settlementAllocation.findMany({
+    where: {
+      storeId,
+      Settlement: { verified: true },
+      OR: [{ obligationId }, ...(promiseIds.size ? [{ promiseId: { in: [...promiseIds] } }] : [])],
+    },
+    select: { amountCents: true, obligationId: true, promiseId: true },
+  });
+  let sum = 0;
+  for (const row of rows) {
+    const effective = row.obligationId ?? (row.promiseId && promiseIds.has(row.promiseId) ? obligationId : null);
+    if (effective === obligationId) sum += row.amountCents;
+  }
+  return sum as Cents;
+}
+
+/** An obligation's total in this store (Order.totalCents or Due.amountCents). Throws when the obligation is not in this store. */
+async function obligationTotalWithDb(client: Prisma.TransactionClient, storeId: StoreId, obligationType: "ORDER" | "DUE" | null, obligationId: string): Promise<Cents> {
+  if (obligationType === "ORDER" || obligationType === null) {
+    const order = await client.order.findFirst({ where: { id: obligationId, storeId }, select: { totalCents: true } });
+    if (order) return order.totalCents as Cents;
+    if (obligationType === "ORDER") throw new SettlementAllocationError(`Obligation ${obligationId} not found.`);
+  }
+  const due = await client.due.findFirst({ where: { id: obligationId, storeId }, select: { amountCents: true } });
+  if (!due) throw new SettlementAllocationError(`Obligation ${obligationId} not found.`);
+  return due.amountCents as Cents;
 }
 
 /**
  * Allocate a settlement across promises/obligations.
- * Enforces, counting prior allocations as well as this request: total allocated for the settlement must
- * not exceed the settlement amount, and the total allocated for each promise must not exceed that
- * promise's promised amount. Allocating the same settlement to the same promise twice is a no-op for
- * that pair (the existing allocation stands), so a retried payment callback can heal a missing
- * allocation without ever double-allocating. No cross-store allocation is allowed. The caps are checked
- * before the transaction (planSettlementAllocations) and again inside it, re-reading the sums before
- * each insert, so a concurrent allocation cannot slip past the pre-checks.
+ * Enforces, counting prior VERIFIED allocations as well as this request: the settlement itself must be
+ * verified, total allocated for the settlement must not exceed the settlement amount, the total
+ * allocated for each promise must not exceed that promise's promised amount, and the total allocated
+ * across an obligation's promises must not exceed the obligation total. An allocation's obligation
+ * must be its promise's obligation (an unnamed one is filled from the promise); an obligation-only
+ * allocation must name an obligation in this store. Allocating the same settlement to the same
+ * promise twice is a no-op for that pair (the existing allocation stands), so a retried payment
+ * callback can heal a missing allocation without ever double-allocating. No cross-store allocation
+ * is allowed. The caps are checked before the transaction (planSettlementAllocations) and again
+ * inside it, re-reading the sums before each insert, so a concurrent allocation cannot slip past
+ * the pre-checks.
  */
 export async function allocateSettlement(input: AllocateSettlementInput): Promise<void> {
   if (!isDatabaseConfigured()) throw new Error("Database not configured.");
   const db = getDb();
   const settlement = await db.settlement.findFirst({ where: { id: input.settlementId, storeId: input.storeId } });
-  if (!settlement) throw new Error("Settlement not found.");
+  if (!settlement) throw new SettlementAllocationError("Settlement not found.");
+  if (!settlement.verified) throw new SettlementAllocationError("Settlement is not verified, so it cannot be allocated.");
 
   // Pre-checks against prior allocations (advisory; the transaction below re-checks authoritatively).
+  // Every prior sum counts verified settlements only: an unverified allocation is not money received,
+  // so it neither reduces what is owed nor fills a cap.
   const existingForSettlement = await db.settlementAllocation.findMany({
     where: { storeId: input.storeId, settlementId: input.settlementId },
     select: { promiseId: true, amountCents: true },
@@ -349,21 +457,43 @@ export async function allocateSettlement(input: AllocateSettlementInput): Promis
   const promiseIds = [...new Set(input.allocations.flatMap((a) => (a.promiseId ? [a.promiseId] : [])))];
   const priorByPromise = new Map<string, Cents>();
   const promisedByPromise = new Map<string, Cents>();
+  const obligationByPromise = new Map<string, string | null>();
+  const promiseObligationType = new Map<string, string | null>();
   for (const promiseId of promiseIds) {
     const promise = await db.promise.findFirst({ where: { id: promiseId, storeId: input.storeId } });
     if (!promise) throw new Error(`Promise ${promiseId} not found.`);
     promisedByPromise.set(promiseId, promise.promisedAmountCents);
+    obligationByPromise.set(promiseId, promise.obligationId);
+    promiseObligationType.set(promiseId, promise.obligationType);
     const existing = await db.settlementAllocation.aggregate({
-      where: { storeId: input.storeId, promiseId },
+      where: { storeId: input.storeId, promiseId, Settlement: { verified: true } },
       _sum: { amountCents: true },
     });
     priorByPromise.set(promiseId, existing._sum.amountCents ?? 0);
   }
+  // Effective obligations (named, or filled from the promise) and their verified priors + totals.
+  const effectiveByObligation = new Map<string, "ORDER" | "DUE" | null>();
+  for (const alloc of input.allocations) {
+    const obligationId = alloc.obligationId ?? (alloc.promiseId ? obligationByPromise.get(alloc.promiseId) : undefined) ?? null;
+    if (!obligationId) continue;
+    const rawType = alloc.obligationType ?? (alloc.promiseId ? promiseObligationType.get(alloc.promiseId) : undefined) ?? null;
+    effectiveByObligation.set(obligationId, rawType === "ORDER" || rawType === "DUE" ? rawType : null);
+  }
+  const priorByObligation = new Map<string, Cents>();
+  const obligationTotalCents = new Map<string, Cents>();
+  for (const [obligationId, obligationType] of effectiveByObligation) {
+    priorByObligation.set(obligationId, await verifiedObligationAllocationSum(db, input.storeId, obligationId));
+    obligationTotalCents.set(obligationId, await obligationTotalWithDb(db, input.storeId, obligationType, obligationId));
+  }
   planSettlementAllocations({
     settlementAmountCents: settlement.amountCents,
+    settlementVerified: settlement.verified,
     existingForSettlement,
     priorByPromise,
     promisedByPromise,
+    priorByObligation,
+    obligationTotalCents,
+    obligationByPromise,
     requested: input.allocations,
   });
 
@@ -376,8 +506,26 @@ export async function allocateSettlement(input: AllocateSettlementInput): Promis
     for (const promiseId of [...promiseIds].sort()) {
       await tx.$queryRaw`SELECT "id" FROM "Promise" WHERE "id" = ${promiseId} AND "storeId" = ${input.storeId} FOR UPDATE`;
     }
+    // Lock each effective obligation row too (in sorted order): two concurrent allocations to
+    // different promises of one obligation must serialise on the obligation, not just on their
+    // own promise rows, or both could pass the per-obligation cap re-read below. An id that is
+    // an Order locks no Due row and vice versa, which is harmless.
+    const txPromiseInfo = new Map<string, { id: string; promisedAmountCents: number; obligationId: string | null; obligationType: string | null }>();
+    for (const promiseId of promiseIds) {
+      const row = await tx.promise.findFirst({ where: { id: promiseId, storeId: input.storeId } });
+      if (row) txPromiseInfo.set(promiseId, row);
+    }
+    const lockObligationIds = [...new Set(input.allocations.flatMap((a) => {
+      const id = a.obligationId ?? (a.promiseId ? txPromiseInfo.get(a.promiseId)?.obligationId : undefined) ?? null;
+      return id ? [id] : [];
+    }))].sort();
+    for (const obligationId of lockObligationIds) {
+      await tx.$queryRaw`SELECT "id" FROM "Order" WHERE "id" = ${obligationId} AND "storeId" = ${input.storeId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT "id" FROM "Due" WHERE "id" = ${obligationId} AND "storeId" = ${input.storeId} FOR UPDATE`;
+    }
     const freshSettlement = await tx.settlement.findFirst({ where: { id: input.settlementId, storeId: input.storeId } });
-    if (!freshSettlement) throw new Error("Settlement not found.");
+    if (!freshSettlement) throw new SettlementAllocationError("Settlement not found.");
+    if (!freshSettlement.verified) throw new SettlementAllocationError("Settlement is not verified, so it cannot be allocated.");
     for (const alloc of input.allocations) {
       if (!Number.isSafeInteger(alloc.amountCents) || alloc.amountCents <= 0) {
         throw new Error("Allocation amounts must be positive whole cents.");
@@ -405,15 +553,35 @@ export async function allocateSettlement(input: AllocateSettlementInput): Promis
       if (settlementTotal > freshSettlement.amountCents) {
         throw new Error(`Allocations (${settlementTotal}) exceed settlement amount (${freshSettlement.amountCents}).`);
       }
+      // Ownership + the per-promise and per-obligation caps, re-read inside the transaction.
+      // The effective obligation is the one named, or the promise's own when none is named;
+      // naming a different obligation than the promise's is refused.
+      let effectiveObligationId: string | null = alloc.obligationId ?? null;
+      let effectiveObligationType: "ORDER" | "DUE" | null = alloc.obligationType ?? null;
       if (alloc.promiseId) {
-        const promise = await tx.promise.findFirst({ where: { id: alloc.promiseId, storeId: input.storeId } });
-        if (!promise) throw new Error(`Promise ${alloc.promiseId} not found.`);
+        const promise = txPromiseInfo.get(alloc.promiseId) ?? await tx.promise.findFirst({ where: { id: alloc.promiseId, storeId: input.storeId } });
+        if (!promise) throw new SettlementAllocationError(`Promise ${alloc.promiseId} not found.`);
+        if (alloc.obligationId && alloc.obligationId !== promise.obligationId) {
+          throw new SettlementAllocationError(`Allocation obligation ${alloc.obligationId} does not match promise ${alloc.promiseId}.`);
+        }
+        if (alloc.obligationType && promise.obligationType && alloc.obligationType !== promise.obligationType) {
+          throw new SettlementAllocationError(`Allocation obligation ${alloc.obligationId ?? promise.obligationId} does not match promise ${alloc.promiseId}.`);
+        }
+        effectiveObligationId = alloc.obligationId ?? promise.obligationId;
+        effectiveObligationType = alloc.obligationType ?? (promise.obligationType === "ORDER" || promise.obligationType === "DUE" ? promise.obligationType : null);
         const promiseAllocated = await tx.settlementAllocation.aggregate({
-          where: { storeId: input.storeId, promiseId: alloc.promiseId },
+          where: { storeId: input.storeId, promiseId: alloc.promiseId, Settlement: { verified: true } },
           _sum: { amountCents: true },
         });
         if ((promiseAllocated._sum.amountCents ?? 0) + alloc.amountCents > promise.promisedAmountCents) {
           throw new Error(`Allocation would exceed promise amount for ${alloc.promiseId}.`);
+        }
+      }
+      if (effectiveObligationId) {
+        const obligationTotal = await obligationTotalWithDb(tx, input.storeId, effectiveObligationType, effectiveObligationId);
+        const obligationAllocated = await verifiedObligationAllocationSum(tx, input.storeId, effectiveObligationId);
+        if (obligationAllocated + alloc.amountCents > obligationTotal) {
+          throw new SettlementAllocationError(`Allocation would exceed obligation amount for ${effectiveObligationId}.`);
         }
       }
       await tx.settlementAllocation.create({
@@ -422,8 +590,8 @@ export async function allocateSettlement(input: AllocateSettlementInput): Promis
           storeId: input.storeId,
           settlementId: input.settlementId,
           promiseId: alloc.promiseId ?? null,
-          obligationId: alloc.obligationId ?? null,
-          obligationType: alloc.obligationType ?? null,
+          obligationId: effectiveObligationId,
+          obligationType: effectiveObligationType,
           amountCents: alloc.amountCents,
         },
       });
@@ -435,7 +603,7 @@ export async function allocateSettlement(input: AllocateSettlementInput): Promis
       const promise = await tx.promise.findFirst({ where: { id: promiseId, storeId: input.storeId } });
       if (promise) {
         const totalAllocatedToPromise = await tx.settlementAllocation.aggregate({
-          where: { storeId: input.storeId, promiseId },
+          where: { storeId: input.storeId, promiseId, Settlement: { verified: true } },
           _sum: { amountCents: true },
         });
         const allocated = totalAllocatedToPromise._sum.amountCents ?? 0;
@@ -596,14 +764,14 @@ export async function getAllocations(settlementId: string, storeId: StoreId): Pr
   }));
 }
 
-/** Calculate outstanding amount for a promise (promised - allocated). */
+/** Calculate outstanding amount for a promise (promised - verified allocated). Unverified allocations are not money received, so they never reduce what is owed. */
 export async function getOutstanding(promiseId: string, storeId: StoreId): Promise<Cents> {
   if (!isDatabaseConfigured()) return 0;
   const db = getDb();
   const promise = await db.promise.findFirst({ where: { id: promiseId, storeId } });
   if (!promise) return 0;
   const allocated = await db.settlementAllocation.aggregate({
-    where: { promiseId, storeId },
+    where: { promiseId, storeId, Settlement: { verified: true } },
     _sum: { amountCents: true },
   });
   return promise.promisedAmountCents - (allocated._sum.amountCents ?? 0);
@@ -629,7 +797,7 @@ export async function getForecastEligiblePromises(storeId: StoreId, today: IsoDa
   );
   if (!eligible.length || !isDatabaseConfigured()) return eligible;
   const allocations = await getDb().settlementAllocation.findMany({
-    where: { storeId, promiseId: { in: eligible.map((p) => p.id) } },
+    where: { storeId, promiseId: { in: eligible.map((p) => p.id) }, Settlement: { verified: true } },
     select: { promiseId: true, amountCents: true },
   });
   const allocated = new Map<string, number>();

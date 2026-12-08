@@ -174,7 +174,7 @@ async function promiseWhatIf(question: string, data: AskData): Promise<{ used: U
   const lastForecastDay = addDays(data.today, 29);
   if (date < data.today || date > lastForecastDay) return { error: "Choose a date within the next 30 days so I can check its effect on the forecast." };
 
-  const preview = await data.previewAdjustments([{ kind: "MOVE_PROMISE", orderId: promise.orderId, toOn: date }]);
+  const preview = await data.previewAdjustments([{ kind: "MOVE_PROMISE", orderId: promise.orderId, promiseId: promise.promiseId, toOn: date }]);
   const before = firstShortfall(preview.before);
   const after = firstShortfall(preview.after);
   const used: Used = {

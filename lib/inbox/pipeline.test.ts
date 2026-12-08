@@ -169,6 +169,76 @@ describe("customers", () => {
     });
   });
 
+  it("a re-promise of the same outstanding revises the counted promise instead of adding a second", async () => {
+    const wedding = ctx.openOrders.find((o) => o.customerName === "Shubh Vivah Caterers" && o.totalCents === 48_000_00)!;
+    const withPromise = {
+      ...ctx,
+      openPromises: [{ id: "prm_1", obligationId: wedding.id, obligationType: "ORDER", amountCents: 48_000_00, promisedAmountCents: 48_000_00, date: "2026-12-04" as const, version: 2, status: "OPEN" }],
+    };
+    const { sie } = stand({
+      english: "Namaste ji, we will definitely make the payment of 48,000 on Monday. - Shubh Vivah Caterers", // STAND-IN
+      kinds: spread(["payment_promise", 0.75], ["payment_made", 0.06]),
+      fields: { amount: "48,000", when: "Monday" }, // STAND-IN
+    });
+    const r = await readMessage({ sender: "Shubh Vivah Caterers", text: "Namaste ji, 48000 ka payment Monday ko pakka kar denge." }, sie, withPromise);
+    expect(r).toMatchObject({
+      status: "CHECKS_PASSED",
+      date: "2026-12-07",
+      proposal: {
+        kind: "EXPECT_MONEY",
+        amountCents: 48_000_00,
+        date: "2026-12-07",
+        orderId: wedding.id,
+        fromAmountCents: 48_000_00,
+        fromDate: "2026-12-04",
+      },
+    });
+    expect((r.proposal as unknown as { promiseTarget?: { promiseId: string; promiseVersion: number } }).promiseTarget).toEqual({
+      promiseId: "prm_1",
+      promiseVersion: 2,
+    });
+    expect(r.proposal!.detail).toContain("This updates the promise already counted for Fri 4 Dec, rather than adding a second one.");
+  });
+
+  it("an instalment message adds a new promise alongside the counted one; a different amount without instalment words is asked about", async () => {
+    const wedding = ctx.openOrders.find((o) => o.customerName === "Shubh Vivah Caterers" && o.totalCents === 48_000_00)!;
+    const giftBoxes = ctx.openOrders.find((o) => o.customerName === "Shubh Vivah Caterers" && o.totalCents === 12_000_00)!;
+    const withPromise = {
+      ...ctx,
+      openPromises: [{ id: "prm_1", obligationId: wedding.id, obligationType: "ORDER", amountCents: 48_000_00, promisedAmountCents: 48_000_00, date: "2026-12-04" as const, version: 2, status: "OPEN" }],
+    };
+    const ranks = { [wedding.id]: 0.93, [giftBoxes.id]: 0.06 };
+
+    const instalment = await readMessage(
+      { sender: "Shubh Vivah Caterers", text: "Pehli kisht 20,000 Monday ko de dunga" },
+      stand({
+        english: "I will pay the first instalment of 20,000 on Monday, the rest later.",
+        kinds: spread(["payment_promise", 0.8], ["customer_order", 0.1]),
+        fields: { amount: "20,000", when: "Monday" },
+        ranks,
+      }).sie,
+      withPromise,
+    );
+    expect(instalment).toMatchObject({ status: "CHECKS_PASSED", proposal: { kind: "EXPECT_MONEY", orderId: wedding.id, amountCents: 20_000_00, date: "2026-12-07" } });
+    expect((instalment.proposal as unknown as { promiseTarget?: unknown }).promiseTarget).toBeUndefined();
+    expect(instalment.proposal!.fromAmountCents).toBeUndefined();
+
+    const ambiguous = await readMessage(
+      { sender: "Shubh Vivah Caterers", text: "20,000 Monday ko de dunga" },
+      stand({
+        english: "I will pay 20,000 on Monday.",
+        kinds: spread(["payment_promise", 0.8], ["customer_order", 0.1]),
+        fields: { amount: "20,000", when: "Monday" },
+        ranks,
+      }).sie,
+      withPromise,
+    );
+    expect(ambiguous).toMatchObject({ status: "QUESTION", proposal: null });
+    expect(ambiguous.questions).toContain(
+      `Is ₹20,000 from Shubh Vivah Caterers a new instalment for order #${wedding.number}, or a change to the ₹48,000 already promised on Fri 4 Dec?`,
+    );
+  });
+
   it("a payment with a UTR that isn't in the UPI records is a warning: the fake-screenshot check", async () => {
     const { sie, calls } = stand({ kinds: spread(["payment_made", 0.84], ["supplier_bill", 0.05]), fields: { amount: "Rs 48,000", reference: "612345678901" } }); // STAND-IN
     const r = await readMessage({ sender: "Shubh Vivah Caterers", text: "Paid Rs 48,000 by UPI, UTR 612345678901. Please confirm." }, sie, ctx);

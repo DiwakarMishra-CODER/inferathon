@@ -3,7 +3,7 @@
  * Deterministic code only: no AI. All money in integer cents; "today" only from lib/shared/clock.
  * The maths is pure (engine.ts, detect.ts); this file reads the store's rows and writes the owner's answers.
  */
-import type { ActionProposal, AffordabilityCheck, Cents, Due, FixOption, Forecast, IsoDate, PromiseRecord, RecurringPayee, StoreId } from "@/types";
+import type { ActionProposal, AffordabilityCheck, Cents, Due, FixOption, Forecast, IsoDate, RecurringPayee, StoreId } from "@/types";
 import { randomUUID } from "node:crypto";
 import { nowIso, today, todayForStore } from "@/lib/shared/clock";
 import { addDays, formatDay } from "@/lib/shared/dates";
@@ -57,10 +57,41 @@ async function inputFor(storeId: StoreId) {
 }
 
 export interface IncomingPromise {
+  /** The promise's own id (Promise.id), the identity MOVE_PROMISE matches on. */
+  promiseId: string;
+  id: string;
   orderId: string;
   counterpartyName: string;
+  /** The amount the forecast actually counts for this promise (its remaining amount, after the per-obligation cap). */
   amountCents: Cents;
   date: IsoDate;
+}
+
+/**
+ * Every counted forecast promise as an IncomingPromise: one entry per counted promise (distinct
+ * promises for one order are instalments and each is listed), carrying its counted amount rather
+ * than the full commitment. Pure: the counterparty name is matched by promise id first, then by
+ * obligation order and promised day.
+ */
+export function incomingPromisesFromCounted(
+  counted: readonly { promiseId?: string; id?: string; orderId: string; date: IsoDate; amountCents: Cents }[],
+  eligible: readonly { id: string; counterpartyName: string; obligationId: string | null; promisedDate?: string }[],
+): IncomingPromise[] {
+  return counted.map((p) => {
+    const ownId = p.promiseId ?? p.id;
+    const record =
+      (ownId ? eligible.find((e) => e.id === ownId) : undefined) ??
+      eligible.find((e) => (e.obligationId ?? e.id) === p.orderId && (e.promisedDate === undefined || e.promisedDate === p.date));
+    const promiseId = ownId ?? record?.id ?? p.orderId;
+    return {
+      promiseId,
+      id: promiseId,
+      orderId: p.orderId,
+      counterpartyName: record?.counterpartyName ?? "",
+      amountCents: p.amountCents,
+      date: p.date,
+    };
+  });
 }
 
 /** Incoming promises the current forecast actually counts, with the name needed for Ask to identify one. */
@@ -68,22 +99,7 @@ export async function getIncomingPromises(storeId: StoreId): Promise<IncomingPro
   const day = await todayForStore(storeId);
   const [rows, eligible] = await Promise.all([loadStoreRows(storeId, day), getForecastEligiblePromises(storeId, day)]);
   const forecastPromises = inputFromRows(rows, storeId, day).promises ?? [];
-  const counted = new Set(
-    forecastPromises.map((p) => `${p.orderId}\u0000${p.date}\u0000${p.amountCents}`),
-  );
-  const ordered = [...eligible].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
-  const latest = new Map<string, PromiseRecord>();
-  for (const promise of ordered) {
-    const orderId = promise.obligationId ?? promise.id;
-    const current = latest.get(orderId);
-    if (!current || promise.promisedDate >= current.promisedDate) latest.set(orderId, promise);
-  }
-  return [...latest].flatMap(([orderId, promise]) => {
-    const key = `${orderId}\u0000${promise.promisedDate}\u0000${promise.promisedAmountCents}`;
-    return counted.has(key)
-      ? [{ orderId, counterpartyName: promise.counterpartyName, amountCents: promise.promisedAmountCents, date: promise.promisedDate }]
-      : [];
-  });
+  return incomingPromisesFromCounted(forecastPromises, eligible);
 }
 
 /** The 30-day forecast starting today, with the first shortfall and a confidence level. */
@@ -102,6 +118,16 @@ export async function getPromiseImpacts(storeId: StoreId): Promise<Array<{ promi
   const rows = await loadStoreRows(storeId, day);
   const input = inputFromRows(rows, storeId, day);
   const promises = await getPromises(storeId);
+  // Real goal rows for affectedGoals (planned goals only); empty without a database or goals,
+  // in which case promiseImpact reports no affected goals rather than inventing any.
+  const goals = isDatabaseConfigured()
+    ? (await getDb().goal.findMany({ where: { storeId, status: "PLANNED" }, select: { id: true, title: true, amountCents: true, savedCents: true, wantedOn: true }, orderBy: [{ wantedOn: "asc" }, { createdAt: "asc" }] })).map((g) => ({
+        id: g.id,
+        amountCents: g.amountCents as Cents,
+        savedCents: g.savedCents as Cents,
+        wantedOn: g.wantedOn as IsoDate | null,
+      }))
+    : [];
   return Promise.all(
     promises.map(async (p) => {
       const remainingCents = Math.max(0, await getOutstanding(p.id, storeId));
@@ -110,6 +136,7 @@ export async function getPromiseImpacts(storeId: StoreId): Promise<Array<{ promi
         promise: p,
         impact: promiseImpact(input, {
           id: p.id,
+          promiseId: p.id,
           orderId: p.obligationId ?? p.id,
           obligationId: p.obligationId,
           date: p.promisedDate,
@@ -117,6 +144,7 @@ export async function getPromiseImpacts(storeId: StoreId): Promise<Array<{ promi
           promisedAmountCents: p.promisedAmountCents,
           amountCents: remainingCents,
           remainingCents,
+          goals,
         }),
       };
     }),

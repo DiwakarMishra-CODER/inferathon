@@ -8,7 +8,7 @@ import { formatDay } from "@/lib/shared/dates";
 import { formatRupees } from "@/lib/shared/money";
 import { loadInboxContext, type InboxContext } from "./context";
 import { deduplicatePromises } from "@/lib/forecast";
-import { createPromise, getForecastEligiblePromises } from "@/lib/promises";
+import { createPromise, getForecastEligiblePromises, revisePromise } from "@/lib/promises";
 import { indexMessage } from "@/lib/sie";
 import { orderTotal } from "./order";
 
@@ -77,10 +77,38 @@ function parseCreditShown(details: unknown): string | null {
   return parsed.success ? parsed.data.creditShownId : null;
 }
 
-/** What a proposal saves beside its fields, for Keep: the order, the credit's reason, or the credit a bill shows. */
+const promiseTargetDetails = z.object({ promiseId: z.string().min(1), promiseVersion: z.number().int().positive() });
+
+export interface PromiseTarget {
+  promiseId: string;
+  promiseVersion: number;
+}
+
+/**
+ * EXPECT_MONEY revision target, saved in the PlanChange `details` the pipeline read: the promise
+ * this message re-promises, at the version it was read at. Null for a new-promise proposal (and
+ * for proposals saved before revisions were recorded, which Keep treats as new promises).
+ */
+export function parsePromiseTarget(details: unknown): PromiseTarget | null {
+  const parsed = promiseTargetDetails.safeParse(details);
+  return parsed.success ? parsed.data : null;
+}
+
+/** The target the pipeline attached to a revision proposal at runtime (not a saved field yet). */
+function proposalPromiseTarget(p: InboxProposal): PromiseTarget | null {
+  const target = (p as InboxProposal & { promiseTarget?: unknown }).promiseTarget;
+  const parsed = promiseTargetDetails.safeParse(target);
+  return parsed.success ? parsed.data : null;
+}
+
+/** What a proposal saves beside its fields, for Keep: the order, the credit's reason, the credit a bill shows, or the promise a re-promise revises. */
 function detailsOf(p: InboxProposal): Prisma.InputJsonValue | undefined {
   if (p.kind === "ADD_ORDER" && p.order) return p.order as unknown as Prisma.InputJsonValue;
   if (p.kind === "ADD_CREDIT" && p.creditReason) return { reason: p.creditReason };
+  if (p.kind === "EXPECT_MONEY") {
+    const target = proposalPromiseTarget(p);
+    if (target) return { promiseId: target.promiseId, promiseVersion: target.promiseVersion };
+  }
   if (p.creditShownId) return { creditShownId: p.creditShownId };
   return undefined;
 }
@@ -115,6 +143,19 @@ export function checkKeep(change: StoredChange, ctx: InboxContext): KeepCheck {
       const order = ctx.openOrders.find((o) => o.id === change.orderId);
       if (!order) return { ok: false, reason: "That order is already paid, or isn't there any more, so nothing was changed." };
       if (amount === null || !change.date) return { ok: false, reason: "The promise has no amount or day, so nothing was changed." };
+      // A revision (the message re-promised the same outstanding): the promise it targets must
+      // still be open, still for this order, and still exactly what was read — version, amount
+      // still to come, and day. Anything else is stale, in the same words as a changed payment.
+      const target = parsePromiseTarget(change.details);
+      if (target) {
+        const existing = (ctx.openPromises ?? []).find((p) => p.id === target.promiseId);
+        if (!existing || existing.obligationId !== change.orderId || (existing.status !== "OPEN" && existing.status !== "PARTIALLY_FULFILLED")) {
+          return { ok: false, reason: "That promise isn't open any more, so nothing was changed. Forward it again." };
+        }
+        if (existing.version !== target.promiseVersion || existing.amountCents !== change.fromAmountCents || existing.date !== change.fromDate) {
+          return { ok: false, reason: `That promise changed after the message was read (it's ${formatRupees(existing.amountCents)} now), so nothing was changed. Forward it again.` };
+        }
+      }
       return { ok: true, summary: `${formatRupees(amount)} from ${order.customerName} is counted on ${formatDay(change.date)}, as promised.` };
     }
     case "SHORT_PAYMENT": {
@@ -189,6 +230,7 @@ export async function saveProposal(storeId: StoreId, result: InboxResult): Promi
 export type Decision = { ok: true; message: string } | { ok: false; message: string };
 
 class AlreadyDecided extends Error {}
+class StaleExpectMoney extends Error {}
 
 /** The owner keeps a proposed change: re-checked, applied and audited in one go. Safe to press twice. */
 export async function keepChange(storeId: StoreId, changeId: string): Promise<Decision> {
@@ -219,12 +261,16 @@ export async function keepChange(storeId: StoreId, changeId: string): Promise<De
   // Set inside the transaction; the cast stops TypeScript assuming it stays null.
   let created = null as { orderId: string; number: number; customerId: string } | null;
   let newDueId = null as string | null;
+  let expectMoneyCustomerId = null as string | null;
+  let expectMoneyPromiseId = null as string | null;
   try {
     // A new order takes the next order number; two at once can collide, so the loser tries again (up to 4 times).
     for (let attempt = 0; ; attempt++) {
       try {
         created = null as typeof created;
         newDueId = null as string | null;
+        expectMoneyCustomerId = null as typeof expectMoneyCustomerId;
+        expectMoneyPromiseId = null as typeof expectMoneyPromiseId;
         await db.$transaction(async (tx) => {
           const claimed = await tx.planChange.updateMany({ where: { id: changeId, storeId, status: "PROPOSED" }, data: { status: "KEPT", decidedAt: realNow() } });
           if (claimed.count === 0) throw new AlreadyDecided();
@@ -247,9 +293,71 @@ export async function keepChange(storeId: StoreId, changeId: string): Promise<De
               newDueId = `${storeId}_due_inbox_${id()}`;
               await tx.due.create({ data: { id: newDueId, storeId, payeeId: change.payeeId!, dueOn: change.date!, amountCents: change.amountCents!, source: "INBOX", sourceDetail: source } });
               break;
-            case "EXPECT_MONEY":
-              // The forecast reads kept promises itself (lib/forecast), while the order stays unpaid.
+            case "EXPECT_MONEY": {
+              // Inside this transaction, so the PlanChange, the promise and the audit row land
+              // together or not at all. A revision target re-validates version, amount still to
+              // come and day against the row as it stands now; stale refuses the whole Keep.
+              const orderRow = await tx.order.findFirst({ where: { id: change.orderId!, storeId }, include: { customer: { select: { id: true, name: true } } } });
+              if (!orderRow) throw new StaleExpectMoney();
+              const target = parsePromiseTarget(change.details);
+              if (target) {
+                const promise = await tx.promise.findFirst({ where: { id: target.promiseId, storeId } });
+                if (
+                  !promise ||
+                  promise.obligationId !== change.orderId ||
+                  promise.version !== target.promiseVersion ||
+                  (promise.status !== "OPEN" && promise.status !== "PARTIALLY_FULFILLED")
+                ) {
+                  throw new StaleExpectMoney();
+                }
+                const allocated = await tx.settlementAllocation.aggregate({
+                  where: { storeId, promiseId: promise.id, Settlement: { verified: true } },
+                  _sum: { amountCents: true },
+                });
+                const allocatedCents = allocated._sum.amountCents ?? 0;
+                if (Math.max(0, promise.promisedAmountCents - allocatedCents) !== change.fromAmountCents || promise.promisedDate !== change.fromDate) {
+                  throw new StaleExpectMoney();
+                }
+                before = { amountCents: promise.promisedAmountCents, date: promise.promisedDate };
+                // The kept amount is what is still to come; the commitment becomes what was
+                // already verified received plus that, so a part-received promise keeps its
+                // received portion instead of shrinking below it.
+                const newPromisedCents = (allocatedCents + change.amountCents!) as Cents;
+                const revised = await revisePromise(
+                  {
+                    promiseId: promise.id,
+                    storeId,
+                    expectedVersion: target.promiseVersion,
+                    newAmountCents: newPromisedCents,
+                    newDate: change.date!,
+                    reason: "Customer re-promised the amount still owed (inbox)",
+                    evidence: source,
+                    revisionType: newPromisedCents !== promise.promisedAmountCents ? "AMOUNT_REVISION" : "DATE_REVISION",
+                  },
+                  tx,
+                );
+                if (revised === null) throw new StaleExpectMoney();
+                expectMoneyPromiseId = promise.id;
+              } else {
+                expectMoneyPromiseId = await createPromise(
+                  {
+                    storeId,
+                    counterpartyId: orderRow.customer.id,
+                    counterpartyName: orderRow.customer.name,
+                    counterpartyType: "CUSTOMER",
+                    obligationId: orderRow.id,
+                    obligationType: "ORDER",
+                    promisedAmountCents: change.amountCents!,
+                    promisedDate: change.date!,
+                    sourceEvidence: source,
+                    sourceType: "INBOX",
+                  },
+                  tx,
+                );
+              }
+              expectMoneyCustomerId = orderRow.customer.id;
               break;
+            }
             case "ADD_GOAL":
               await tx.goal.create({ data: { id: `${storeId}_goal_inbox_${id()}`, storeId, title: change.label ?? "From the inbox", amountCents: change.amountCents ?? 0, wantedOn: change.date, source: "ASSISTANT" } });
               break;
@@ -284,7 +392,7 @@ export async function keepChange(storeId: StoreId, changeId: string): Promise<De
               action: "KEPT",
               actor: "OWNER",
               before: before ?? undefined,
-              after: { kind: change.kind, amountCents: change.amountCents, date: change.date, source, ...(created ? { orderId: created.orderId, orderNumber: created.number } : {}) },
+              after: { kind: change.kind, amountCents: change.amountCents, date: change.date, source, ...(created ? { orderId: created.orderId, orderNumber: created.number } : {}), ...(expectMoneyPromiseId ? { promiseId: expectMoneyPromiseId } : {}) },
             },
           });
         });
@@ -296,6 +404,7 @@ export async function keepChange(storeId: StoreId, changeId: string): Promise<De
     }
   } catch (error) {
     if (error instanceof AlreadyDecided) return { ok: false, message: "Already decided." };
+    if (error instanceof StaleExpectMoney) return { ok: false, message: "That promise changed after the message was read, so nothing was changed. Forward it again." };
     throw error;
   }
 
@@ -305,56 +414,60 @@ export async function keepChange(storeId: StoreId, changeId: string): Promise<De
     return { ok: true, message: `Order #${created.number} saved. ${check.summary}` };
   }
 
-  // A kept promise is authoritative for the forecast: create it in addition to the PlanChange audit trail.
-  if (change.kind === "EXPECT_MONEY" && change.orderId && change.amountCents !== null && change.date) {
-    const order = await db.order.findFirst({ where: { id: change.orderId, storeId }, include: { customer: { select: { id: true, name: true } } } });
-    if (order) {
-      await createPromise({
-        storeId,
-        counterpartyId: order.customer.id,
-        counterpartyName: order.customer.name,
-        counterpartyType: "CUSTOMER",
-        obligationId: order.id,
-        obligationType: "ORDER",
-        promisedAmountCents: change.amountCents,
-        promisedDate: change.date,
-        sourceEvidence: source,
-        sourceType: "INBOX",
-      });
-      void (async () => { const { triggerMonitor } = await import("@/lib/monitor/trigger"); await triggerMonitor(storeId, `promise:${change.orderId}`); })();
-      void indexKeptMessage(storeId, order.customer.id, row.message);
-    }
+  // The promise create/revision already landed inside Keep's transaction above; only the
+  // best-effort follow-ups (monitor wake-up and search indexing) run now, after the commit.
+  if (change.kind === "EXPECT_MONEY" && expectMoneyCustomerId && change.orderId) {
+    void (async () => { const { triggerMonitor } = await import("@/lib/monitor/trigger"); await triggerMonitor(storeId, `promise:${change.orderId}`); })();
+    void indexKeptMessage(storeId, expectMoneyCustomerId, row.message);
   }
 
   // A kept moved payment is the supplier agreeing to the new day (their reply was forwarded and the owner kept
   // the move), so the ask that was waiting on them is accepted. Best-effort: Keep has already happened.
   if (change.kind === "UPDATE_PAYMENT" && change.payeeId && change.date && change.fromDate && change.date !== change.fromDate) {
-    await markSupplierAskAccepted(storeId, change.payeeId, change.date);
+    await markSupplierAskAccepted(storeId, change.payeeId, change.date, change.dueId);
   }
 
   return { ok: true, message: check.summary };
 }
 
 /**
- * Marks the latest WAITING recovery action for this supplier ACCEPTED, with the new day as the response.
- * Refusals are marked at read time instead (app/api/inbox/route.ts noteSupplierRefusal, and the
- * WhatsApp receive path): an explicit refusal parse closes the ask and replans, no Keep needed.
- * Acceptance is signalled only by a kept moved payment, so it is marked here.
- * Never fails Keep.
+ * Which WAITING supplier ask a kept moved payment accepts: the one for the exact bill that moved (the kept
+ * change's dueId), falling back to the only waiting ask when there is exactly one for this supplier; several
+ * waiting with no due match accepts none, so an acceptance is never attached to a guessed bill. Mirrors
+ * pickWaitingSupplierAction in lib/recovery/supplier.ts; kept local because that module imports this module's
+ * barrel (resolveDay), so a static import here would cycle. Pure: tested without a database.
  */
-async function markSupplierAskAccepted(storeId: StoreId, payeeId: string, movedTo: IsoDate): Promise<void> {
+export function pickSupplierAskToAccept(
+  waiting: readonly { id: string; dueId: string | null }[],
+  dueId: string | null,
+): { id: string; dueId: string | null } | null {
+  if (dueId) {
+    const exact = waiting.filter((a) => a.dueId === dueId);
+    if (exact.length === 1) return exact[0]!;
+  }
+  return waiting.length === 1 ? waiting[0]! : null;
+}
+
+/**
+ * Marks the WAITING recovery action for the bill this kept change moved ACCEPTED, with the new day as the
+ * response (see pickSupplierAskToAccept for the matching rule). Refusals are marked at read time instead
+ * (app/api/inbox/route.ts noteSupplierRefusal, and the WhatsApp receive path): an explicit refusal parse
+ * closes the ask and replans, no Keep needed. Acceptance is signalled only by a kept moved payment, so it is
+ * marked here. Never fails Keep.
+ */
+async function markSupplierAskAccepted(storeId: StoreId, payeeId: string, movedTo: IsoDate, dueId: string | null): Promise<void> {
   try {
     const db = getDb();
     if (typeof db.recoveryAction?.findMany !== "function") return;
     const waiting = await db.recoveryAction.findMany({
       where: { storeId, payeeId, status: "WAITING" },
       orderBy: { createdAt: "desc" },
-      take: 1,
+      select: { id: true, dueId: true },
     });
-    const latest = waiting[0];
-    if (!latest) return;
+    const accepted = pickSupplierAskToAccept(waiting, dueId);
+    if (!accepted) return;
     const { setRecoveryActionStatus } = await import("@/lib/recovery/lifecycle");
-    await setRecoveryActionStatus(storeId, latest.id, "ACCEPTED", `Supplier agreed: payment moves to ${movedTo}.`);
+    await setRecoveryActionStatus(storeId, accepted.id, "ACCEPTED", `Supplier agreed: payment moves to ${movedTo}.`);
   } catch (error) {
     console.error("[inbox] couldn't mark the supplier ask accepted:", error instanceof Error ? error.message : error);
   }
@@ -465,7 +578,7 @@ export async function decideShortPayment(storeId: StoreId, changeId: string, dec
           });
           if (promise) {
             const allocation = await tx.settlementAllocation.aggregate({
-              where: { storeId, promiseId: promise.id },
+              where: { storeId, promiseId: promise.id, Settlement: { verified: true } },
               _sum: { amountCents: true },
             });
             const settledCents = allocation._sum.amountCents ?? 0;
@@ -555,7 +668,7 @@ export async function listCountedPromises(storeId: StoreId, today: IsoDate): Pro
     : new Set<string>();
   const rows = eligible.flatMap((p) => {
     if (p.obligationType === "ORDER" && p.obligationId && !unpaid.has(p.obligationId)) return [];
-    return [{ sender: p.counterpartyName, amountCents: p.promisedAmountCents, date: p.promisedDate, orderId: p.obligationId ?? p.id }];
+    return [{ promiseId: p.id, sender: p.counterpartyName, amountCents: p.promisedAmountCents, date: p.promisedDate, orderId: p.obligationId ?? p.id }];
   });
   const deduped = deduplicatePromises(rows);
   return deduped.map((r) => ({ sender: (r as { sender: string }).sender, amountCents: r.amountCents, date: r.date }));

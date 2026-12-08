@@ -97,6 +97,41 @@ describe("promiseImpact", () => {
     );
   });
 
+  it("attributes only the named instalment when an order has two counted promises", () => {
+    const r = rowsWithPayee() as unknown as Record<string, unknown>;
+    r.promises = [
+      { promiseId: "prm_1", orderId: "ord_1", date: "2026-11-10", amountCents: 20_000 },
+      { promiseId: "prm_2", orderId: "ord_1", date: "2026-11-10", amountCents: 28_000 },
+    ];
+    const input = inputFromRows(r as unknown as StoreRows, STORE, TODAY);
+    const result = promiseImpact(input, { promiseId: "prm_2", orderId: "ord_1", date: "2026-11-10", amountCents: 28_000 });
+    expect(result.differenceAttributable).toBe(28_000);
+    // Before still counts the sibling instalment (₹20,000): only prm_2 was removed.
+    expect(result.after.days.find((d) => d.date === "2026-11-10")!.expectedInCents).toBe(
+      result.before.days.find((d) => d.date === "2026-11-10")!.expectedInCents + 28_000,
+    );
+  });
+
+  it("affectedGoals names a real goal whose wanted day this promise funds; empty without goal data", () => {
+    const r = rowsWithPayee() as unknown as Record<string, unknown>;
+    r.dues = [{ id: "rent_1112", payeeId: "rent", dueOn: "2026-11-12", amountCents: 200_000, status: "SCHEDULED" }];
+    r.promises = [{ promiseId: "prm_1", orderId: "ord_1", date: "2026-11-12", amountCents: 15_000 }];
+    const base = inputFromRows(r as unknown as StoreRows, STORE, TODAY);
+    const promise = { promiseId: "prm_1", orderId: "ord_1", promisedDate: "2026-11-12", remainingCents: 15_000 };
+
+    expect(promiseImpact(base, promise).affectedGoals).toEqual([]);
+
+    const input = {
+      ...base,
+      goals: [
+        { id: "goal_funded", amountCents: 10_000, savedCents: 0, wantedOn: "2026-11-12" as const },
+        { id: "goal_too_big", amountCents: 999_000, savedCents: 0, wantedOn: "2026-11-12" as const },
+        { id: "goal_no_day", amountCents: 10_000, savedCents: 0, wantedOn: null },
+      ],
+    };
+    expect(promiseImpact(input, promise).affectedGoals).toEqual(["goal_funded"]);
+  });
+
   it("affectedObligations lists dues on affected day", () => {
     const input = inputFromRows(rowsWithPayee(), STORE, TODAY);
     const promise = { date: "2026-11-12", amountCents: 10_000 };

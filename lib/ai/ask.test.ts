@@ -28,6 +28,8 @@ function data(
 }
 
 const SHUBH_PROMISE: IncomingPromise = {
+  id: "promise_shubh",
+  promiseId: "promise_shubh",
   orderId: "order_shubh",
   counterpartyName: "Shubh Vivah Caterers",
   amountCents: 48_000_00,
@@ -132,7 +134,7 @@ describe("reading a question", () => {
       toolsUsed: ["whatIfPromise"],
       answer: "If Shubh Vivah Caterers pays ₹48,000 on Sun 20 Dec, no day is short in the next 30 days.",
     });
-    expect(test.adjustments()).toEqual([{ kind: "MOVE_PROMISE", orderId: "order_shubh", toOn: "2026-12-20" }]);
+    expect(test.adjustments()).toEqual([{ kind: "MOVE_PROMISE", orderId: "order_shubh", promiseId: "promise_shubh", toOn: "2026-12-20" }]);
   });
 
   it("uses the named incoming promise and date for a what-if", async () => {
@@ -140,7 +142,7 @@ describe("reading a question", () => {
     const a = await answerWith("What if Shubh Vivah pays on the 15th?", test.data, null);
     expect(a.answer).toBe("If Shubh Vivah Caterers pays ₹48,000 on Tue 15 Dec, no day is short in the next 30 days.");
     expect(a.facts).toContainEqual({ label: "Payment from Shubh Vivah Caterers, moved to Tue 15 Dec", cents: 48_000_00, date: "2026-12-15" });
-    expect(test.adjustments()).toEqual([{ kind: "MOVE_PROMISE", orderId: "order_shubh", toOn: "2026-12-15" }]);
+    expect(test.adjustments()).toEqual([{ kind: "MOVE_PROMISE", orderId: "order_shubh", promiseId: "promise_shubh", toOn: "2026-12-15" }]);
   });
 
   it("asks which payment when a customer has multiple incoming promises", async () => {
@@ -173,7 +175,7 @@ describe("with the AI", () => {
     );
     const a = await answerWith("What if Shubh Vivah pays on the 15th?", test.data, m);
     expect(a).toMatchObject({ source: "ai", toolsUsed: ["whatIfPromise"] });
-    expect(test.adjustments()).toEqual([{ kind: "MOVE_PROMISE", orderId: "order_shubh", toOn: "2026-12-15" }]);
+    expect(test.adjustments()).toEqual([{ kind: "MOVE_PROMISE", orderId: "order_shubh", promiseId: "promise_shubh", toOn: "2026-12-15" }]);
   });
 
   it("replaces an answer with a number no tool gave", async () => {
