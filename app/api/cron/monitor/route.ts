@@ -83,9 +83,11 @@ export async function GET(request: Request) {
     }
   }
 
-  // Idle demo copies pile up without bound; tidy them here so the cron never fails because of it.
+  // Idle demo copies pile up without bound; tidy them here so the cron never fails because of it. Two idle days, not
+  // seven: each copy is about 0.8 MB, and every first visit (a judge in a private window, a link preview) makes one.
+  // A visitor whose copy was tidied away gets a fresh one on their next visit.
   try {
-    await cleanupIdleStores();
+    await cleanupIdleStores(2);
   } catch {
     // best-effort housekeeping; the sweep above already reported
   }
