@@ -2,7 +2,7 @@ import type { ActionType, StoreId } from "@/types";
 import { getDb } from "./db";
 
 /**
- * The idempotency key for a new proposal (AGENTS.md section 4): `<demo run id>:<action type>:<target id>:<sequence>`,
+ * The idempotency key for a new proposal: `<demo run id>:<action type>:<target id>:<sequence>`,
  * where the sequence is 1 + how many times this action type has already been carried out on this target.
  * Server only. Lives in lib/shared so lib/forecast, lib/recovery and lib/guard can all use it without importing each other.
  */

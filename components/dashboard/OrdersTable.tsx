@@ -11,7 +11,7 @@ import { useLaptop } from "./useLaptop";
 
 /**
  * Orders on the dashboard. Laptop: the AG Grid table (AgOrdersGrid), downloaded only when the screen is wide enough.
- * Phone: a plain list of the same orders, so AG Grid never reaches a phone (AGENTS.md section 8).
+ * Phone: a plain list of the same orders, so AG Grid never reaches a phone.
  */
 
 const AgOrdersGrid = dynamic(() => import("./AgOrdersGrid").then((m) => m.AgOrdersGrid), {

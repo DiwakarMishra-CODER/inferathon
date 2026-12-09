@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
  * The landing page's line icons, drawn to match the mockups: 24px grid, 2px round strokes, currentColor.
  * Decorative by default (aria-hidden). Pass `title` only when an icon is the sole label of something.
  * Section-specific icons can be added in a section's own file with <SvgIcon>.
- * No sparkle and no lightning-bolt icons (AGENTS.md section 7).
+ * No sparkle and no lightning-bolt icons.
  */
 export function SvgIcon({
   children,

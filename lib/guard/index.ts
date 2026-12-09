@@ -1,6 +1,6 @@
 /**
  * lib/guard: the Margin Guard, receipts, the approval inbox and the executor.
- * Plain TypeScript, no AI (AGENTS.md section 4). Nothing happens to money without passing through here.
+ * Plain TypeScript, no AI. Nothing happens to money without passing through here.
  *
  *   rules.ts     the 9 rules and the decision (pure)
  *   flow.ts      submit / approve / reject: the order of events (no database)

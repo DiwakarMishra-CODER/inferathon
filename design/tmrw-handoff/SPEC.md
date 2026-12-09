@@ -1,7 +1,7 @@
 # tmrw web app: build spec (laptop, v1)
 
 > **Note (Infer-a-thon):** this handoff was written for the PayPal-era app. The art, layout and motion still apply;
-> the shop is now Chashni Sweets, money is in rupees, and payments are simulated UPI (see AGENTS.md and DEMO.md).
+> the shop is now Chashni Sweets, money is in rupees, and payments are simulated UPI (see DEMO.md).
 
 Hand this folder to Claude Code. Read this file first, then `prototype/prototype.dc.html` for exact values.
 

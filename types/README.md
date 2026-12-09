@@ -2,7 +2,7 @@
 
 
 **What goes here:** the data shapes that cross module boundaries. Modules talk to each other only through these
-types (AGENTS.md section 9). One file: `index.ts`.
+types. One file: `index.ts`.
 
 **Must export:** `Cents`, `IsoDate`, `StoreId`, `ForecastDay`, `Forecast`, `Due`, `Shortfall`, `FixOption`,
 `AffordabilityCheck`, `ActionProposal` (one shape per `ActionType`), `GuardDecision` with `RuleResult[]` (all 9 rules),

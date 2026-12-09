@@ -39,3 +39,9 @@ next-env.d.ts
 # The inbox agent's hidden test set: kept out until it has been scored once (evals/inbox/README.md)
 evals/inbox/hidden.json
 evals/inbox/hidden-files/
+
+# AI coding-agent instructions and settings: kept on each laptop, not in the public repo
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.claude/

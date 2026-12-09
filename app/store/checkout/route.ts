@@ -6,7 +6,7 @@ import { getStoreSettings, recordAttempt, startStoreCheckout } from "@/lib/store
 
 /**
  * "Pay by UPI": the customer creates their own order (the store routes are among the few allowed to use the UPI
- * gateway, AGENTS.md section 6). A new order, a UPI payment request carrying the visitor's storeId, then the pay page.
+ * gateway). A new order, a UPI payment request carrying the visitor's storeId, then the pay page.
  */
 export async function POST(request: NextRequest) {
   const back = (reason: string) => NextResponse.redirect(new URL(`/store?${reason}=1`, request.url), 303);

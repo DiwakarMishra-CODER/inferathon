@@ -4,7 +4,7 @@ import { getEnv } from "@/lib/shared/env";
 import { shopUpiIdFor } from "@/lib/shared/upi-id";
 
 /**
- * The simulated UPI gateway: the ONE place money "moves" (AGENTS.md section 6). It stands in for a payment
+ * The simulated UPI gateway: the ONE place money "moves". It stands in for a payment
  * provider: payment links for customers, payments to suppliers, refunds. Nothing here reaches a bank or a real UPI
  * app, and every result is labelled simulated on screen.
  *

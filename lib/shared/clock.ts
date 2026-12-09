@@ -5,7 +5,7 @@ import { getDb, isDatabaseConfigured } from "./db";
 
 /**
  * The demo clock. Business logic gets "today" and "now" only from here, never from
- * `new Date()` (AGENTS.md section 9). `DEMO_TODAY` fixes the date so the demo story
+ * `new Date()`. `DEMO_TODAY` fixes the date so the demo story
  * replays identically; the time of day is the real one.
  */
 

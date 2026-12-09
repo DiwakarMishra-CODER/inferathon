@@ -7,7 +7,7 @@ import { formatRupees } from "@/lib/shared/money";
  *
  * Bolo is read-only: it answers questions from the shop's own numbers. An execute-this instruction ("bhej do",
  * "send a reminder", "transfer kar do") is refused here by code, with no model call, because speaking never
- * moves money and never sends a message (AGENTS.md section 3: money actions go through the Margin Guard's
+ * moves money and never sends a message (money actions go through the Margin Guard's
  * confirm screen in the app). A question about money a customer owes is answered from code-built facts, sums
  * included. A name the shop doesn't know becomes a clarification, never a guess. Everything else is passed
  * unchanged to the delegate, which is the existing Ask engine.

@@ -2,7 +2,7 @@
  * Shared data shapes between modules. Modules talk to each other only through these types.
  * Shared types used across modules.
  *
- * Conventions (AGENTS.md section 9):
+ * Conventions:
  * - Money is always integer cents (`Cents`). Never floats.
  * - Business dates are `IsoDate` strings ('YYYY-MM-DD') in the store's time zone.
  * - Timestamps (`IsoDateTime`) are ISO 8601 strings with an offset, used for audit trails only.
@@ -310,7 +310,7 @@ interface ProposalBase {
   /** The money the action moves or asks for (Guard rule 8). */
   amountCents: Cents;
   proposedBy: Proposer;
-  /** `<demo run id>:<action type>:<target id>:<sequence>` (AGENTS.md section 4). */
+  /** `<demo run id>:<action type>:<target id>:<sequence>`. */
   idempotencyKey: string;
   sequence: number;
   /** AI-drafted text, e.g. the reminder message. */
@@ -338,7 +338,7 @@ export type RuleId =
   | "TOTAL_SPENDING";
 
 export interface RuleResult {
-  /** 1 to 9, as numbered in AGENTS.md section 4. */
+  /** 1 to 9, as numbered in lib/guard/rules.ts. */
   number: number;
   id: RuleId;
   name: string;

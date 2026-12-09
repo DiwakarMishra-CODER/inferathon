@@ -108,7 +108,7 @@ function mentionsDay(text: string, date: IsoDate): boolean {
 /**
  * Why a supplier extension text cannot be shown, or null when it is fine. Checks the voice and number rules
  * (`problemWith`), that the requested date is after the due date, that the amount and both dates are mentioned
- * correctly (dates need their month - see mentionsDay; amounts are sentence rupees per AGENTS.md section 7),
+ * correctly (dates need their month - see mentionsDay; amounts are sentence rupees per the voice rules),
  * that the supplier is greeted by name, that the text actually asks permission, and that it makes no promise,
  * fee, guarantee or threat the shop did not ask for and does not claim the supplier already agreed.
  */

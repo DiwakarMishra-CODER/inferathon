@@ -3,7 +3,7 @@ import { formatDay } from "@/lib/shared/dates";
 import { formatCents } from "@/lib/shared/money";
 
 /**
- * The Margin Guard's 9 rules (AGENTS.md section 4). Pure: (proposal, context) -> PASS | FAIL | N/A with a plain reason.
+ * The Margin Guard's 9 rules. Pure: (proposal, context) -> PASS | FAIL | N/A with a plain reason.
  * The context loader (context.ts) gathers the facts first. Anything it couldn't check arrives as "unknown", and the
  * rule FAILS: the Guard fails closed.
  */

@@ -8,7 +8,7 @@ import { formatRupees, formatShortfall } from "@/lib/shared/money";
 /**
  * The landing page's story, built on the server from the real forecast engine and the real Margin Guard rules, with no
  * database: the SIMULATED Chashni Sweets preview (`previewDemoForecast`, `previewDemoMonth`). Every number and
- * sentence here comes from code templates (AGENTS.md section 5: AI never calculates money), so the page replays
+ * sentence here comes from code templates (AI never calculates money), so the page replays
  * identically for every visitor.
  */
 

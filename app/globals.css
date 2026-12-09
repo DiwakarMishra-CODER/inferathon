@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * tmrw design tokens (AGENTS.md section 7).
+ * tmrw design tokens.
  * Tailwind's default palette is cleared, so only these colours exist: a class like `bg-blue-500`
  * produces nothing. Meaning colours are fills and marks, never small text on white.
  */

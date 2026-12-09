@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 
-/** Wide enough for the AG Grid tables and the AG Chart (AGENTS.md section 8: heavy libraries stay off the phone). */
+/** Wide enough for the AG Grid tables and the AG Chart (heavy libraries stay off the phone). */
 const LAPTOP = "(min-width: 768px)";
 
 function subscribe(onChange: () => void) {

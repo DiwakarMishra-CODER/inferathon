@@ -16,7 +16,7 @@ import type { OrderRow, OrderStatusWord } from "./rows";
 
 const STATUSES: OrderStatusWord[] = ["Paid", "Part paid", "Waiting", "Abandoned", "Failed", "Refunded"];
 
-/** Colour is never the only signal: every mark sits beside its word (AGENTS.md section 7). */
+/** Colour is never the only signal: every mark sits beside its word. */
 const STATUS_MARK: Record<OrderStatusWord, string> = {
   Paid: "bg-green",
   "Part paid": "bg-amber",

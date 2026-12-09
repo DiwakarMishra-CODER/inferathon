@@ -1,5 +1,5 @@
 /**
- * The ONE file with AI provider setup (AGENTS.md section 5).
+ * The ONE file with AI provider setup.
  * No other file imports a provider package (ESLint enforces it).
  *
  * First choice: a chat model on Superlinked SIE (default deepseek-ai/DeepSeek-V4.1-Flash-1017), through SIE's

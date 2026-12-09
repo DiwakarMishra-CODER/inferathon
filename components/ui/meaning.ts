@@ -1,7 +1,7 @@
 import type { DayState, Decision } from "@/types";
 
 /**
- * The only mapping from meaning to colour (AGENTS.md section 7). Full class names so Tailwind sees them.
+ * The only mapping from meaning to colour. Full class names so Tailwind sees them.
  * Every colour always travels with a word: colour is never the only signal.
  */
 

@@ -1,7 +1,7 @@
 import type { Cents } from "@/types";
 
 /**
- * Code checks every piece of AI text before it is shown (AGENTS.md section 5): the voice rules, and no number that
+ * Code checks every piece of AI text before it is shown: the voice rules, and no number that
  * wasn't in what the AI was given. A text that fails is replaced by its plain template. Pure.
  */
 

@@ -26,7 +26,7 @@ export function CardTitle({ children, className = "" }: { children: React.ReactN
   );
 }
 
-/** A label that says something is simulated, not real (AGENTS.md section 3). */
+/** A label that says something is simulated, not real. */
 export function SimulatedTag({ className = "" }: { className?: string }) {
   return (
     <span

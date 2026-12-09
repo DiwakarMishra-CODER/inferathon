@@ -2,7 +2,7 @@ import type { ActionProposal, Decision, GuardDecision, InboxItem, IsoDate, IsoDa
 import { checkedIds, judge, recheckBlockingRules, type GuardContext } from "./rules";
 
 /**
- * Propose, decide, execute (AGENTS.md section 3). This file is the order of events; it knows nothing about the
+ * Propose, decide, execute. This file is the order of events; it knows nothing about the
  * database or UPI, so the whole flow is unit-tested with an in-memory store (flow.test.ts).
  *
  *   submit:  rules -> receipt saved -> on APPROVE the executor runs -> EXECUTED or EXECUTION_FAILED is added

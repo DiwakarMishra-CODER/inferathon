@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * The only place the app reads process.env (AGENTS.md section 9).
+ * The only place the app reads process.env.
  * Every key is optional at parse time so the app still renders without a database
  * or AI key; code that needs a key calls `requireEnv`.
  */

@@ -1,7 +1,7 @@
 import type { Cents } from "@/types";
 
 /**
- * Money is integer cents everywhere (AGENTS.md section 9). For rupees a cent is one paisa, 1/100 of a rupee:
+ * Money is integer cents everywhere. For rupees a cent is one paisa, 1/100 of a rupee:
  * ₹72.50 is 7250. Format only for display, here, with Indian digit grouping (₹1,50,000).
  * - Sentences and tiles: whole rupees, with shortfalls rounded up so a gap is never understated.
  * - Receipts and tables: exact, with paise.

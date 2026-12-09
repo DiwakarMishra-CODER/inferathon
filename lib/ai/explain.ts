@@ -7,7 +7,7 @@ import { allowedFrom, problemWith } from "./checks";
 import { aiText, memo } from "./run";
 
 /**
- * One plain line under a code-built sentence (AGENTS.md section 5): the headline and the found payments stay exactly
+ * One plain line under a code-built sentence: the headline and the found payments stay exactly
  * as code writes them; this only explains. Each has a template, used whenever AI is off, slow, or fails the checks.
  */
 

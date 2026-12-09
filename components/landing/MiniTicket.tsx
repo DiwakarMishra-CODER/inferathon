@@ -4,7 +4,7 @@ import { formatRupees, formatShortfall } from "@/lib/shared/money";
 
 /**
  * A compact day ticket for the landing page: the day, a ticket stub coloured by how the day looks with its closing
- * balance, and the word. Text on red is 19px+ bold (AGENTS.md section 7 contrast); colour always has a word.
+ * balance, and the word. Text on red is 19px+ bold (for contrast); colour always has a word.
  */
 export function MiniTicket({
   label,

@@ -10,7 +10,7 @@ import { formatCents } from "@/lib/shared/money";
 import { ExecutionError, type ExecutionResult } from "./flow";
 
 /**
- * The executor: the ONLY code that carries out actions (AGENTS.md section 4). It runs after APPROVE, or after the
+ * The executor: the ONLY code that carries out actions. It runs after APPROVE, or after the
  * owner approves an ESCALATE and the BLOCK rules pass again. Money goes through the simulated UPI gateway (lib/upi),
  * with ids made from the action's idempotency key, so a retry never pays twice. Everything is simulated and says so.
  *

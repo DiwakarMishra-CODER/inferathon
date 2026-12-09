@@ -4,7 +4,7 @@ import s from "./shared.module.css";
 
 /**
  * The pill above every section heading ("The Problem", "Trusted and reliable"). The mockups' sparkle is replaced by
- * the tmrw tick mark or a line icon (AGENTS.md section 7: no sparkle icons).
+ * the tmrw tick mark or a line icon (no sparkle icons).
  */
 export function Badge({
   children,
@@ -76,7 +76,7 @@ export function VisuallyHidden({ children }: { children: ReactNode }) {
   return <span className={s.srOnly}>{children}</span>;
 }
 
-/** A small "Illustration" / "Simulated" label: anything not live says so (AGENTS.md section 3.6). */
+/** A small "Illustration" / "Simulated" label: anything not live says so. */
 export function Label({ children = "Illustration", className, tone = "light" }: { children?: ReactNode; className?: string; tone?: "light" | "dark" }) {
   return <span className={`${s.label} ${tone === "dark" ? s.labelDark : ""} ${className ?? ""}`}>{children}</span>;
 }

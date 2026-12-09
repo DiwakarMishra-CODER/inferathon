@@ -58,7 +58,7 @@ export function dayOfMonth(date: IsoDate): number {
   return toUtc(date).getUTCDate();
 }
 
-/** "Thu 12 Nov" (AGENTS.md section 7). */
+/** "Thu 12 Nov". */
 export function formatDay(date: IsoDate): string {
   const d = toUtc(date);
   return `${WEEKDAYS_SHORT[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS_SHORT[d.getUTCMonth()]}`;

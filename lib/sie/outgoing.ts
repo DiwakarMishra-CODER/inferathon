@@ -7,7 +7,7 @@ import { isSieConfigured, liveSie, SieStopped, SieUnsure, type GuardVerdict, typ
  * banned words) still run first; this catches what rules can't list: a threat, an insult, someone else's phone number.
  *
  * Fails closed: if the guard can't answer, the message doesn't go out. On a copy without SIE (local, CI) there is no
- * guard to ask, so the message doesn't go out either: no SIE means no send (AGENTS.md section 3.9).
+ * guard to ask, so the message doesn't go out either: no SIE means no send.
  */
 
 export const OUTGOING_GUARD_MODEL = "Qwen/Qwen3Guard-Gen-4B";

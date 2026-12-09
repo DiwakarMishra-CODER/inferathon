@@ -5,7 +5,7 @@ import { formatRupees } from "@/lib/shared/money";
 /**
  * What tmrw says back on WhatsApp, and only ever to the phone that was linked with a code from the owner's /inbox:
  * the owner, or whoever they chose. Built by code from the agent's checked result, so a reply can't state an amount
- * or a day the agent didn't work out. Plain sentences, no exclamation marks, no emoji (AGENTS.md section 7).
+ * or a day the agent didn't work out. Plain sentences, no exclamation marks, no emoji.
  */
 
 function sentence(text: string): string {

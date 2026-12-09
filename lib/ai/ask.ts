@@ -8,7 +8,7 @@ import { allowedFrom, problemWith } from "./checks";
 import { shieldFor } from "./shield";
 
 /**
- * Ask chat (AGENTS.md section 5). The model may only answer through four read-only tools, each returning numbers
+ * Ask chat. The model may only answer through four read-only tools, each returning numbers
  * calculated by lib/forecast. Code then checks the answer: every number in it must appear in a tool result, and the
  * voice rules must hold. Otherwise, or when AI is off or fails, a plain answer is built from the same tools by code.
  * The facts listed under every answer are always code-built.

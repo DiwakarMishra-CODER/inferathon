@@ -1,8 +1,8 @@
 # lib/ai/
 
 
-**What goes here:** everything that calls a language model. AI never calculates money and never moves money
-(AGENTS.md sections 3 and 5): it can't import `lib/upi`. Every function falls back to calculated numbers or a template when the model is off,
+**What goes here:** everything that calls a language model. AI never calculates money and never moves money:
+it can't import `lib/upi`. Every function falls back to calculated numbers or a template when the model is off,
 slow, wrong or failing, so AI failure is never app failure.
 
 | File | What it does |
@@ -16,7 +16,7 @@ slow, wrong or failing, so AI failure is never app failure.
 | `limit.ts` | Per-visitor limit: 8 AI answers in 10 minutes, 40 a day. Over it, answers come from code with a note. |
 | `run.ts` | The model calls, with a 20-second limit and one retry. AI texts are remembered for a day by the facts they were written from: every visitor's copy has the same facts at the same story step, so after the first visitor the rest cost no requests. A fallback is never remembered. |
 
-Labels follow AGENTS.md: "Written for you from your forecast, and checked", never "AI-powered".
+Labels say what the feature does: "Written for you from your forecast, and checked", never "AI-powered".
 
 Tests: `pool.test.ts` (keys taking turns, budgets, resting, failover), `ask.test.ts` (sample questions against the demo forecast, in English and Hinglish; AI answers kept only when
 their numbers come from the tools), `checks.test.ts`, `reminder.test.ts`, `explain.test.ts`, `limit.test.ts`. They use

@@ -4,7 +4,7 @@ import { formatRupees, formatShortfall } from "@/lib/shared/money";
 
 /**
  * The one sentence that opens the home screen, read like a weather forecast.
- * Built from code templates only (AGENTS.md section 5), so the demo replays word for word.
+ * Built from code templates only, so the demo replays word for word.
  *
  *   "Clear until Wednesday. On Thu 10 Dec you'll be ₹7,000 short: the milk bill and rent land the same day."
  */

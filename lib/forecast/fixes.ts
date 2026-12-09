@@ -4,7 +4,7 @@ import { formatCents, formatRupees } from "@/lib/shared/money";
 import { FORECAST_DAYS, runForecast, withAdjustments, type Adjustment, type ForecastInput } from "./engine";
 
 /**
- * Fix the gap: up to three ways to cover the first short day (AGENTS.md section 2, feature 6). Pure: inputs in,
+ * Fix the gap: up to three ways to cover the first short day. Pure: inputs in,
  * options out, each one checked by running the forecast with it.
  *
  *   1. Set aside ₹X a day: keep ₹X a day of the owner's transfers to savings in the shop account from today until

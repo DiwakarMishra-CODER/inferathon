@@ -2,7 +2,7 @@ import { STORY } from "../content";
 
 /**
  * What the Margin Guard illustration on the trust section shows. Every rule name, outcome and reason follows the real
- * Guard (AGENTS.md section 4, lib/guard): a payment move is checked by rules 5, 6 and 8 (always waits for the owner);
+ * Guard (lib/guard): a payment move is checked by rules 5, 6 and 8 (always waits for the owner);
  * a reminder by rules 1-5 and 8 (an order over ₹10,000 waits for the owner). Illustration only: nothing here calls
  * the Guard, sends a message or moves money.
  */
