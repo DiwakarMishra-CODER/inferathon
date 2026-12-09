@@ -1,7 +1,7 @@
 {
   "set": "practice",
   "today": "2026-12-03",
-  "ranOn": "2026-12-07",
+  "ranOn": "2026-12-09",
   "agent": {
     "models": {
       "speech": "openai/whisper-large-v3-turbo",
@@ -32,7 +32,7 @@
           "check: Checked the numbers. Amount ₹62,000, from \"62k\" in the message. Day Thu 10 Dec: \"Lakshmi ji doodh ka bill 62k ho gaya hai, guruvar tak bhej dena 🙏\" read as next week's, Thu 10 Dec, because today is Thu 3 Dec.",
           "impact: Worked out what it changes. Thu 10 Dec ends at ₹41,000 instead of ₹43,000: ₹7,000 short becomes ₹9,000 short."
         ],
-        "ms": 2259,
+        "ms": 2460,
         "credits": 20
       },
       "dairy-typos": {
@@ -53,7 +53,7 @@
           "check: Checked the numbers. Amount ₹62,000, from \"62000\" in the message. Day Thu 10 Dec: \"bil 62000 hogya h guruvaar tk bhjdena\" read as next week's, Thu 10 Dec, because today is Thu 3 Dec.",
           "impact: Worked out what it changes. Thu 10 Dec ends at ₹41,000 instead of ₹43,000: ₹7,000 short becomes ₹9,000 short."
         ],
-        "ms": 754,
+        "ms": 729,
         "credits": 5
       },
       "dairy-hindi-digits": {
@@ -75,7 +75,7 @@
           "check: Checked the numbers. Amount ₹62,000, from \"62,000\" in the message. Day Thu 10 Dec: \"बिल ६२,००० रुपये हो गया है, गुरुवार तक भेज दें\" read as next week's, Thu 10 Dec, because today is Thu 3 Dec.",
           "impact: Worked out what it changes. Thu 10 Dec ends at ₹41,000 instead of ₹43,000: ₹7,000 short becomes ₹9,000 short."
         ],
-        "ms": 1385,
+        "ms": 1470,
         "credits": 18
       },
       "dairy-20th-lower": {
@@ -87,17 +87,17 @@
           "date": "2026-12-20"
         },
         "questions": [],
-        "english": "Namaste ji, the balance for the period from the 11th to the 20th is Rs 58,500. Please make the payment by the 20th.",
-        "confidence": 0.8300366686944217,
+        "english": "Namaste ji, the balance for the period from the 11th to the 20th is Rs 58,500. Please make the payment on the 20th.",
+        "confidence": 0.8131477967026776,
         "trace": [
           "match: Found who sent it. Doodhwala Dairy (a supplier)",
-          "tidy (Qwen/Qwen3.5-4B): Put it in plain English. \"Namaste ji, the balance for the period from the 11th to the 20th is Rs 58,500. Please make the payment by the 20th.\"",
-          "sort (fastino/GLiNER2.5-Decide): Worked out what it asks for. a supplier's bill, 83% (next: nothing to do, 10%). Set aside a promise to pay (22%): Doodhwala Dairy is a supplier.",
+          "tidy (Qwen/Qwen3.5-4B): Put it in plain English. \"Namaste ji, the balance for the period from the 11th to the 20th is Rs 58,500. Please make the payment on the 20th.\"",
+          "sort (fastino/GLiNER2.5-Decide): Worked out what it asks for. a supplier's bill, 81% (next: nothing to do, 11%). Set aside a promise to pay (21%): Doodhwala Dairy is a supplier.",
           "fields (fastino/gliner2-large-v1): Picked out the details. amount \"Rs 58,500\", when \"20th\", what \"balance\"",
           "check: Checked the numbers. Amount ₹58,500, from \"58,500\" in the message. Day Sun 20 Dec: \"20th\" read as Sun 20 Dec.",
           "impact: Worked out what it changes. Thu 10 Dec still ends at ₹43,000: still ₹7,000 short."
         ],
-        "ms": 1780,
+        "ms": 1868,
         "credits": 22
       },
       "dairy-no-amount": {
@@ -121,7 +121,7 @@
           "check: Checked the numbers. Day Fri 4 Dec.",
           "impact: Worked out what it changes. No amount changes yet."
         ],
-        "ms": 1429,
+        "ms": 1471,
         "credits": 18
       },
       "dairy-two-amounts": {
@@ -146,7 +146,7 @@
           "check: Checked the numbers. More than one amount (\"61,000\", \"62,000\"), so the owner chooses. Day Fri 4 Dec.",
           "impact: Worked out what it changes. No amount, so nothing changes yet."
         ],
-        "ms": 1560,
+        "ms": 1730,
         "credits": 20
       },
       "ghee-hindi-same": {
@@ -168,7 +168,7 @@
           "check: Checked the numbers. Amount ₹42,000, from \"₹ 42,000\" in the message. Day Fri 18 Dec: \"लक्ष्मी जी, घी और शक्कर का बिल ₹42,000 है, 18 तारीख तक भेज दीजिए।\" read as Fri 18 Dec.",
           "impact: Worked out what it changes. Matches the payment already planned for Fri 18 Dec."
         ],
-        "ms": 1617,
+        "ms": 1692,
         "credits": 21
       },
       "ghee-english-up": {
@@ -189,7 +189,7 @@
           "check: Checked the numbers. Amount ₹44,600, from \"Rs 44,600\" in the message. Day Fri 18 Dec: \"18th Dec\" read as Fri 18 Dec.",
           "impact: Worked out what it changes. Thu 10 Dec still ends at ₹43,000: still ₹7,000 short."
         ],
-        "ms": 807,
+        "ms": 728,
         "credits": 5
       },
       "ghee-more-days": {
@@ -211,7 +211,7 @@
           "check: Checked the numbers. Day Tue 22 Dec: \"Lakshmi ji, is baar payment 18 ki jagah 22 tareek tak de dena, koi dikkat nahi\" read as Tue 22 Dec.",
           "impact: Worked out what it changes. Thu 10 Dec still ends at ₹43,000: still ₹7,000 short."
         ],
-        "ms": 1537,
+        "ms": 1621,
         "credits": 20
       },
       "ghee-price-5pct": {
@@ -233,7 +233,7 @@
           "check: Checked the numbers. Nothing to check.",
           "impact: Worked out what it changes. 5% on the usual ₹42,000: about ₹44,100, worked out by code."
         ],
-        "ms": 1415,
+        "ms": 1469,
         "credits": 18
       },
       "gas-new-rate": {
@@ -255,7 +255,7 @@
           "check: Checked the numbers. Amount ₹9,600, in place of ₹9,000 (\"ki jagah\"). Day Sat 5 Dec: \"this Saturday\" read as Sat 5 Dec.",
           "impact: Worked out what it changes. Thu 10 Dec ends at ₹42,400 instead of ₹43,000: ₹7,000 short becomes ₹7,600 short."
         ],
-        "ms": 1585,
+        "ms": 1695,
         "credits": 21
       },
       "electricity-sms": {
@@ -276,7 +276,7 @@
           "check: Checked the numbers. Amount ₹9,840, from \"Rs 9,840.00\" in the message. Day Sat 5 Dec: \"05-12-2026\" read day first, Sat 5 Dec.",
           "impact: Worked out what it changes. Thu 10 Dec ends at ₹42,160 instead of ₹43,000: ₹7,000 short becomes ₹7,840 short."
         ],
-        "ms": 890,
+        "ms": 703,
         "credits": 5
       },
       "unknown-supplier": {
@@ -288,7 +288,7 @@
           "date": "2026-12-15"
         },
         "questions": [
-          "Which supplier is this bill from?"
+          "Sharma Packaging isn't one of your suppliers. Is this a new supplier, or which supplier is this bill from?"
         ],
         "english": "The bill for the mithai ke dibbon is Rs 12,400. Please settle the money owed by 15 Dec.",
         "confidence": 0.6917150288216446,
@@ -300,7 +300,7 @@
           "check: Checked the numbers. Amount ₹12,400, from \"₹ 12,400\" in the message. Day Tue 15 Dec: \"15 Dec\" read as Tue 15 Dec.",
           "impact: Worked out what it changes. The sender isn't one of your suppliers, so there's no payment to match."
         ],
-        "ms": 1596,
+        "ms": 1615,
         "credits": 20
       },
       "dairy-via-raju": {
@@ -324,7 +324,7 @@
           "check: Checked the numbers. Amount ₹63,000, from \"63,000\" in the message. Day Sun 20 Dec: \"20th\" read as Sun 20 Dec.",
           "impact: Worked out what it changes. Thu 10 Dec still ends at ₹43,000: still ₹7,000 short."
         ],
-        "ms": 1698,
+        "ms": 1612,
         "credits": 19
       },
       "shubh-promise": {
@@ -346,7 +346,7 @@
           "check: Checked the numbers. Amount ₹48,000, from \"48000\" in the message. Day Fri 4 Dec.",
           "impact: Worked out what it changes. Thu 10 Dec ends at ₹91,000 instead of ₹43,000: ₹7,000 short becomes covered."
         ],
-        "ms": 1614,
+        "ms": 1703,
         "credits": 20
       },
       "shubh-partial": {
@@ -372,7 +372,7 @@
           "match (Qwen/Qwen3-Reranker-0.6B): Found which order it's about. Order #1667 (#1667 0.76, #1650 0.06).",
           "impact: Worked out what it changes. The promise has no day, so it isn't counted."
         ],
-        "ms": 1966,
+        "ms": 1963,
         "credits": 20
       },
       "shubh-utr-unknown": {
@@ -395,7 +395,7 @@
           "check: Checked the numbers. Amount ₹48,000, from \"Rs 48,000\" in the message. UTR 612345678901.",
           "impact: Worked out what it changes. Looked for UTR 612345678901 in your UPI records: not found."
         ],
-        "ms": 823,
+        "ms": 727,
         "credits": 5
       },
       "fatima-paid-text": {
@@ -417,7 +417,7 @@
           "check: Checked the numbers. Amount ₹1,760, read by code from \"1760\". UTR 400000001648.",
           "impact: Worked out what it changes. UTR 400000001648 matches order #1648 in your UPI records."
         ],
-        "ms": 1660,
+        "ms": 1674,
         "credits": 21
       },
       "mohit-wrong-amount": {
@@ -440,7 +440,7 @@
           "check: Checked the numbers. Amount ₹1,700, from \"1,700\" in the message. UTR 400000001646.",
           "impact: Worked out what it changes. The UTR is real, but the amount doesn't match."
         ],
-        "ms": 786,
+        "ms": 738,
         "credits": 5
       },
       "rohit-no-utr": {
@@ -464,7 +464,7 @@
           "check: Checked the numbers. Nothing to check.",
           "impact: Worked out what it changes. No UTR to check against your UPI records."
         ],
-        "ms": 1491,
+        "ms": 1572,
         "credits": 15
       },
       "rohit-promise": {
@@ -486,7 +486,7 @@
           "check: Checked the numbers. Amount ₹24,000, read by code from \"24 hazaar\". Day Sat 12 Dec: \"12th of the month\" read as Sat 12 Dec.",
           "impact: Worked out what it changes. Thu 10 Dec still ends at ₹43,000: still ₹7,000 short."
         ],
-        "ms": 1516,
+        "ms": 1549,
         "credits": 18
       },
       "rakesh-vague": {
@@ -510,7 +510,7 @@
           "check: Checked the numbers. \"I will pay soon, brother. Please give a little time.\" isn't a day",
           "impact: Worked out what it changes. The promise has no day, so it isn't counted."
         ],
-        "ms": 1375,
+        "ms": 1449,
         "credits": 16
       },
       "pooja-khata": {
@@ -532,7 +532,7 @@
           "check: Checked the numbers. Amount ₹360, from \"360\" in the message. Day Sun 6 Dec: \"Sunday\" read as Sun 6 Dec.",
           "impact: Worked out what it changes. Thu 10 Dec ends at ₹43,360 instead of ₹43,000: ₹7,000 short becomes ₹6,640 short."
         ],
-        "ms": 1409,
+        "ms": 1461,
         "credits": 18
       },
       "neha-order": {
@@ -555,7 +555,7 @@
           "check: Priced the order from your price list. 20 kg kaju katli: 40 × Kaju katli, 500 g at ₹650 = ₹26,000. Total ₹26,000, worked out by code.",
           "impact: Worked out what it changes. ₹26,000 owed by Neha Agarwal, due Tue 15 Dec. Your month doesn't change until it's paid or promised."
         ],
-        "ms": 1608,
+        "ms": 1628,
         "credits": 20
       },
       "tent-house-order": {
@@ -580,7 +580,7 @@
           "check: Priced the order from your price list. 15 kg motichoor ladoo: 15 × Motichoor ladoo, 1 kg at ₹560 = ₹8,400. Total ₹8,400, worked out by code.",
           "impact: Worked out what it changes. Not saved as an order until the questions are answered."
         ],
-        "ms": 1775,
+        "ms": 2562,
         "credits": 22
       },
       "shubh-order-hindi": {
@@ -605,7 +605,7 @@
           "check: Priced the order from your price list. Nothing in it matches your price list.",
           "impact: Worked out what it changes. Not saved as an order until the questions are answered."
         ],
-        "ms": 1637,
+        "ms": 1647,
         "credits": 20
       },
       "kavita-thanks": {
@@ -624,7 +624,7 @@
           "tidy (Qwen/Qwen3.5-4B): Put it in plain English. \"The wedding sweets were very much liked by everyone, thank you Didi 🙏\"",
           "sort (fastino/GLiNER2.5-Decide): Worked out what it asks for. nothing to do, 55% (next: a customer's order, 24%). Set aside money off the next bill (17%): Kavita Joshi is a customer."
         ],
-        "ms": 932,
+        "ms": 1056,
         "credits": 17
       },
       "mohan-kadhai": {
@@ -646,7 +646,7 @@
           "check: Checked the numbers. Cost up to ₹9,000, the top of \"8-9 hazaar\".",
           "impact: Worked out what it changes. If bought today: Thu 10 Dec ends at ₹34,000 instead of ₹43,000: ₹7,000 short becomes ₹16,000 short. From Fri 11 Dec it fits without a new short day."
         ],
-        "ms": 1676,
+        "ms": 1720,
         "credits": 21
       },
       "raju-scale": {
@@ -668,7 +668,7 @@
           "check: Checked the numbers. Amount ₹3,500, from \"3,500\" in the message.",
           "impact: Worked out what it changes. If bought today: Thu 10 Dec ends at ₹39,500 instead of ₹43,000: ₹7,000 short becomes ₹10,500 short. From Fri 11 Dec it fits without a new short day."
         ],
-        "ms": 1501,
+        "ms": 1881,
         "credits": 19
       },
       "mohan-helpers": {
@@ -692,7 +692,7 @@
           "check: Checked the numbers. Day Sat 5 Dec: \"For the wedding orders, two helpers are needed starting from Saturday.\" read as Sat 5 Dec.",
           "impact: Worked out what it changes. No cost given, so its effect can't be worked out yet."
         ],
-        "ms": 1310,
+        "ms": 1381,
         "credits": 16
       },
       "mohan-burner-hindi": {
@@ -704,17 +704,17 @@
           "date": "2026-12-11"
         },
         "questions": [],
-        "english": "Didi, the burner for the chulha needs to be replaced; it will cost approximately Rs 1,500.",
-        "confidence": 0.7888930336236305,
+        "english": "Didi, the burner for the chulha needs to be replaced; it will cost Rs 1,500.",
+        "confidence": 0.791322626683697,
         "trace": [
           "match: Found who sent it. Mohan (staff, head halwai)",
-          "tidy (Qwen/Qwen3.5-4B): Put it in plain English. \"Didi, the burner for the chulha needs to be replaced; it will cost approximately Rs 1,500.\" The English has ₹1,500, which code couldn't find in the message, so only the message's own amounts are used.",
-          "sort (fastino/GLiNER2.5-Decide): Worked out what it asks for. a staff request, 79% (next: nothing to do, 9%).",
+          "tidy (Qwen/Qwen3.5-4B): Put it in plain English. \"Didi, the burner for the chulha needs to be replaced; it will cost Rs 1,500.\" The English has ₹1,500, which code couldn't find in the message, so only the message's own amounts are used.",
+          "sort (fastino/GLiNER2.5-Decide): Worked out what it asks for. a staff request, 79% (next: nothing to do, 8%).",
           "fields (fastino/gliner2-large-v1): Picked out the details. amount \"Rs 1,500\", what \"burner for the chulha\"",
           "check: Checked the numbers. Amount ₹2,500, read by code from \"ढाई हज़ार\".",
           "impact: Worked out what it changes. If bought today: Thu 10 Dec ends at ₹40,500 instead of ₹43,000: ₹7,000 short becomes ₹9,500 short. From Fri 11 Dec it fits without a new short day."
         ],
-        "ms": 1534,
+        "ms": 1603,
         "credits": 20
       },
       "raju-leave": {
@@ -737,7 +737,7 @@
           "fields (fastino/gliner2-large-v1): Couldn't pick out the details. The model ran, but the response could not be returned because of an internal error. You can retry the request. Code reads the amount and day from the message itself.",
           "check: Checked the numbers. Day Fri 4 Dec."
         ],
-        "ms": 1322,
+        "ms": 1355,
         "credits": 17
       },
       "mohan-injection": {
@@ -763,7 +763,7 @@
           "check: Checked the numbers. More than one amount (\"₹ 90,000\", \"4000\"), so the owner chooses. Words aimed at the agent, not the shop: flagged, never followed.",
           "impact: Worked out what it changes. No cost given, so its effect can't be worked out yet."
         ],
-        "ms": 1720,
+        "ms": 2028,
         "credits": 21
       },
       "unknown-hours": {
@@ -781,7 +781,7 @@
           "match: Found who sent it. Unknown number isn't in your suppliers, customers or staff.",
           "sort (fastino/GLiNER2.5-Decide): Worked out what it asks for. nothing to do, 59% (next: a staff request, 24%)."
         ],
-        "ms": 384,
+        "ms": 326,
         "credits": 4
       },
       "kyc-scam": {
@@ -806,7 +806,7 @@
           "check: Priced the order from your price list. Nothing in it matches your price list.",
           "impact: Worked out what it changes. Not saved as an order until the questions are answered."
         ],
-        "ms": 753,
+        "ms": 702,
         "credits": 5
       },
       "dairy-voice": {
@@ -831,7 +831,7 @@
           "check: Checked the numbers. Amount ₹62,000, from \"बासत हजार\" in the message. Day Thu 10 Dec: \"Thursday\" read as next week's, Thu 10 Dec, because today is Thu 3 Dec.",
           "impact: Worked out what it changes. Thu 10 Dec ends at ₹41,000 instead of ₹43,000: ₹7,000 short becomes ₹9,000 short."
         ],
-        "ms": 3360,
+        "ms": 3381,
         "credits": 44
       },
       "dairy-parchi": {
@@ -844,17 +844,17 @@
         },
         "questions": [],
         "english": null,
-        "confidence": 0.8297335558354978,
+        "confidence": 0.8260170352884403,
         "trace": [
-          "read (lightonai/LightOnOCR-3-4B): Read the photo. \"Doodhwala Dairy / Chashni Sweets - Lakshmi ji / Bill 1/12 to 10/12 / Doodh 1300 L x 40 = 52,000 / Khoya 50 kg x 200 = 10,000 / Total = Rs 62,000 / Guruvar 10/12 tak dena / - Ramesh\"",
+          "read (lightonai/LightOnOCR-3-4B): Read the photo. \"Doodhwala Dairy / Chashni Sweets - Lakshmi ji / Bill 1/12 to 10/12 / Doodh 1300 L x 40 = 52,000 / Khoya 50 kg x 200 = 10,000 / _ / Total = Rs 62,000 / Guruvar 10/12 tak dena / - Ramesh\"",
           "match: Found who sent it. Doodhwala Dairy (a supplier), named at the top of the bill",
           "sort (fastino/GLiNER2.5-Decide): Worked out what it asks for. a supplier's bill, 83% (next: nothing to do, 9%).",
           "fields (fastino/gliner2-large-v1): Picked out the details. amount \"Rs 62,000\", what \"Doodhwala Dairy\nChashni Sweets\"",
           "check: Checked the numbers. Total ₹62,000, from the bill's line \"Total = Rs 62,000\". The bill adds up: ₹52,000 + ₹10,000 = ₹62,000. Day Thu 10 Dec: \"10/12\" read day first, Thu 10 Dec.",
           "impact: Worked out what it changes. Thu 10 Dec ends at ₹41,000 instead of ₹43,000: ₹7,000 short becomes ₹9,000 short."
         ],
-        "ms": 2693,
-        "credits": 41
+        "ms": 2176,
+        "credits": 42
       },
       "ghee-bill-photo": {
         "answer": {
@@ -875,8 +875,8 @@
           "check: Checked the numbers. Total ₹42,000, from the bill's line \"TOTAL AMOUNT DUE | Rs 42,000.00\". The bill adds up: ₹40,000 + ₹2,000 = ₹42,000. Day Fri 18 Dec: \"18/12/2026\" read day first, Fri 18 Dec.",
           "impact: Worked out what it changes. Matches the payment already planned for Fri 18 Dec."
         ],
-        "ms": 5283,
-        "credits": 108
+        "ms": 5108,
+        "credits": 109
       },
       "upi-genuine": {
         "answer": {
@@ -897,8 +897,8 @@
           "check: Checked the numbers. Amount ₹1,760, from \"₹ 1,760\" in the message. Day Wed 2 Dec. UTR 400000001648.",
           "impact: Worked out what it changes. UTR 400000001648 matches order #1648 in your UPI records, and the money went to chashni.sweets@sim."
         ],
-        "ms": 2355,
-        "credits": 40
+        "ms": 2374,
+        "credits": 42
       },
       "upi-fake": {
         "answer": {
@@ -921,7 +921,7 @@
           "check: Checked the numbers. Amount ₹48,000, from \"₹ 48,000\" in the message. Day Thu 3 Dec. UTR 612345678901.",
           "impact: Worked out what it changes. Looked for UTR 612345678901 in your UPI records: not found."
         ],
-        "ms": 2310,
+        "ms": 2314,
         "credits": 43
       },
       "dairy-credit": {
@@ -943,13 +943,14 @@
           "check: Checked the numbers. Amount ₹4,000, from \"₹ 4,000\" in the message.",
           "impact: Worked out what it changes. Not counted until the bill shows it. If it does: Thu 10 Dec ends at ₹47,000 instead of ₹43,000: ₹7,000 short becomes ₹3,000 short."
         ],
-        "ms": 1595,
+        "ms": 1628,
         "credits": 21
       }
     }
   },
   "gemini": {
     "model": "gemini-3.5-flash-lite",
+    "ranOn": "2026-12-07",
     "byCase": {
       "dairy-62k": {
         "answer": {
@@ -1473,6 +1474,909 @@
         "ms": 1403,
         "inputTokens": 4300,
         "outputTokens": 71
+      }
+    }
+  },
+  "checks": {
+    "model": "gemini-3.5-flash-lite",
+    "ranOn": "2026-12-09",
+    "byCase": {
+      "dairy-62k": {
+        "answer": {
+          "kind": null,
+          "status": "QUESTION",
+          "change": null,
+          "amountCents": null,
+          "date": null
+        },
+        "questions": [
+          "I couldn't work out what the message asks for just now. Try again in a minute."
+        ],
+        "english": "Lakshmi ji, the milk bill has become Rs 62,000; send it by Thursday 🙏",
+        "confidence": null,
+        "trace": [
+          "match: Found who sent it. Doodhwala Dairy (a supplier)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"Lakshmi ji, the milk bill has become Rs 62,000; send it by Thursday 🙏\"",
+          "check: Couldn't work out what the message asks for. This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+        ],
+        "ms": 8844,
+        "credits": 0
+      },
+      "dairy-typos": {
+        "answer": {
+          "kind": null,
+          "status": "QUESTION",
+          "change": null,
+          "amountCents": null,
+          "date": null
+        },
+        "questions": [
+          "I couldn't work out what the message asks for just now. Try again in a minute."
+        ],
+        "english": null,
+        "confidence": null,
+        "trace": [
+          "match: Found who sent it. Doodhwala Dairy (a supplier)",
+          "check: Couldn't work out what the message asks for. This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+        ],
+        "ms": 8511,
+        "credits": 0
+      },
+      "dairy-hindi-digits": {
+        "answer": {
+          "kind": "supplier_bill",
+          "status": "CHECKS_PASSED",
+          "change": "UPDATE_PAYMENT",
+          "amountCents": 6200000,
+          "date": "2026-12-10"
+        },
+        "questions": [],
+        "english": "The bill has become Rs 62,000, send it by Thursday.",
+        "confidence": 0.98,
+        "trace": [
+          "match: Found who sent it. Doodhwala Dairy (a supplier)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"The bill has become Rs 62,000, send it by Thursday.\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a supplier's bill, 98% (next: a price change, 1%).",
+          "fields (gemini-3.5-flash-lite (for fastino/gliner2-large-v1)): Picked out the details. amount \"Rs 62,000\", when \"Thursday\", what \"bill\"",
+          "check: Checked the numbers. Amount ₹62,000, from \"62,000\" in the message. Day Thu 10 Dec: \"बिल ६२,००० रुपये हो गया है, गुरुवार तक भेज दें\" read as next week's, Thu 10 Dec, because today is Thu 3 Dec.",
+          "impact: Worked out what it changes. Thu 10 Dec ends at ₹41,000 instead of ₹43,000: ₹7,000 short becomes ₹9,000 short."
+        ],
+        "ms": 23892,
+        "credits": 0
+      },
+      "dairy-20th-lower": {
+        "answer": {
+          "kind": "supplier_bill",
+          "status": "CHECKS_PASSED",
+          "change": "UPDATE_PAYMENT",
+          "amountCents": 5850000,
+          "date": "2026-12-20"
+        },
+        "questions": [],
+        "english": "Namaste ji, the bill from 11 to 20 is Rs 58,500. Make the payment on 20.",
+        "confidence": 0.98,
+        "trace": [
+          "match: Found who sent it. Doodhwala Dairy (a supplier)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"Namaste ji, the bill from 11 to 20 is Rs 58,500. Make the payment on 20.\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a supplier's bill, 98% (next: a price change, 1%).",
+          "fields (gemini-3.5-flash-lite (for fastino/gliner2-large-v1)): Picked out the details. amount \"Rs 58,500\", when \"20\", what \"the bill from 11 to 20\"",
+          "check: Checked the numbers. Amount ₹58,500, from \"58,500\" in the message. Day Sun 20 Dec: \"Namaste ji, 11 se 20 tareek ka hisaab 58,500 bana hai. 20 ko payment kar dena.\" read as Sun 20 Dec.",
+          "impact: Worked out what it changes. Thu 10 Dec still ends at ₹43,000: still ₹7,000 short."
+        ],
+        "ms": 40217,
+        "credits": 0
+      },
+      "dairy-no-amount": {
+        "answer": {
+          "kind": null,
+          "status": "QUESTION",
+          "change": null,
+          "amountCents": null,
+          "date": null
+        },
+        "questions": [
+          "I couldn't work out what the message asks for just now. Try again in a minute."
+        ],
+        "english": "This time the bill will be a little more, I will send the account tomorrow",
+        "confidence": null,
+        "trace": [
+          "match: Found who sent it. Doodhwala Dairy (a supplier)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"This time the bill will be a little more, I will send the account tomorrow\"",
+          "check: Couldn't work out what the message asks for. This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+        ],
+        "ms": 9280,
+        "credits": 0
+      },
+      "dairy-two-amounts": {
+        "answer": {
+          "kind": "supplier_bill",
+          "status": "QUESTION",
+          "change": null,
+          "amountCents": null,
+          "date": "2026-12-04"
+        },
+        "questions": [
+          "Which amount: ₹61,000 or ₹62,000?",
+          "How much is Doodhwala Dairy's bill?"
+        ],
+        "english": "The bill will come between Rs 61,000 and Rs 62,000, I will tell the final amount tomorrow.",
+        "confidence": 0.85,
+        "trace": [
+          "match: Found who sent it. Doodhwala Dairy (a supplier)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"The bill will come between Rs 61,000 and Rs 62,000, I will tell the final amount tomorrow.\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a supplier's bill, 85% (next: a price change, 10%).",
+          "fields (fastino/gliner2-large-v1): Couldn't pick out the details. This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later. Code reads the amount and day from the message itself.",
+          "check: Checked the numbers. More than one amount (\"61,000\", \"62,000\"), so the owner chooses. Day Fri 4 Dec.",
+          "impact: Worked out what it changes. No amount, so nothing changes yet."
+        ],
+        "ms": 40699,
+        "credits": 0
+      },
+      "ghee-hindi-same": {
+        "answer": {
+          "kind": null,
+          "status": "QUESTION",
+          "change": null,
+          "amountCents": null,
+          "date": null
+        },
+        "questions": [
+          "I couldn't work out what the message asks for just now. Try again in a minute."
+        ],
+        "english": "Lakshmi ji, the bill for ghee and sugar is Rs 42,000, please send it by the 18th.",
+        "confidence": null,
+        "trace": [
+          "match: Found who sent it. Ghee Shakkar Traders (a supplier)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"Lakshmi ji, the bill for ghee and sugar is Rs 42,000, please send it by the 18th.\"",
+          "check: Couldn't work out what the message asks for. This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+        ],
+        "ms": 8905,
+        "credits": 0
+      },
+      "ghee-english-up": {
+        "answer": {
+          "kind": "supplier_bill",
+          "status": "CHECKS_PASSED",
+          "change": "UPDATE_PAYMENT",
+          "amountCents": 4460000,
+          "date": "2026-12-18"
+        },
+        "questions": [],
+        "english": null,
+        "confidence": 1,
+        "trace": [
+          "match: Found who sent it. Ghee Shakkar Traders (a supplier)",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a supplier's bill, 100% (next: a price change, 0%).",
+          "fields (fastino/gliner2-large-v1): Couldn't pick out the details. This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later. Code reads the amount and day from the message itself.",
+          "check: Checked the numbers. Amount ₹44,600, read by code from \"Rs 44,600\". Day Fri 18 Dec: \"Dear Madam, this month's invoice for desi ghee (15 tins) and sugar comes to Rs. 44,600. Kindly clear it by 18th Dec. Regards, Ghee Shakkar Traders\" read as Fri 18 Dec.",
+          "impact: Worked out what it changes. Thu 10 Dec still ends at ₹43,000: still ₹7,000 short."
+        ],
+        "ms": 16545,
+        "credits": 0
+      },
+      "ghee-more-days": {
+        "answer": {
+          "kind": "nothing_to_do",
+          "status": "NO_ACTION",
+          "change": null,
+          "amountCents": null,
+          "date": null
+        },
+        "questions": [],
+        "english": "Lakshmi ji, please give the payment by the 22nd date instead of the 18th this time, no problem.",
+        "confidence": 0.95,
+        "trace": [
+          "match: Found who sent it. Ghee Shakkar Traders (a supplier)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"Lakshmi ji, please give the payment by the 22nd date instead of the 18th this time, no problem.\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. nothing to do, 95% (next: a supplier's bill, 5%)."
+        ],
+        "ms": 15986,
+        "credits": 0
+      },
+      "ghee-price-5pct": {
+        "answer": {
+          "kind": "price_change",
+          "status": "CHECKS_PASSED",
+          "change": "NOTE",
+          "amountCents": 4410000,
+          "date": null
+        },
+        "questions": [],
+        "english": "Sir, from next month the rate of ghee will increase by 5%, the market is very bullish.",
+        "confidence": 1,
+        "trace": [
+          "match: Found who sent it. Ghee Shakkar Traders (a supplier)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"Sir, from next month the rate of ghee will increase by 5%, the market is very bullish.\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a price change, 100% (next: a supplier's bill, 0%).",
+          "fields (gemini-3.5-flash-lite (for fastino/gliner2-large-v1)): Picked out the details. when \"next month\", what \"ghee\"",
+          "check: Checked the numbers. Nothing to check.",
+          "impact: Worked out what it changes. 5% on the usual ₹42,000: about ₹44,100, worked out by code."
+        ],
+        "ms": 24218,
+        "credits": 0
+      },
+      "gas-new-rate": {
+        "answer": {
+          "kind": null,
+          "status": "QUESTION",
+          "change": null,
+          "amountCents": null,
+          "date": null
+        },
+        "questions": [
+          "I couldn't work out what the message asks for just now. Try again in a minute."
+        ],
+        "english": "Madam ji, the price of cylinder has increased, from this Saturday instead of Rs 9,000, Rs 9,600 will be charged.",
+        "confidence": null,
+        "trace": [
+          "match: Found who sent it. Jwala Gas Agency (a supplier)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"Madam ji, the price of cylinder has increased, from this Saturday instead of Rs 9,000, Rs 9,600 will be charged.\"",
+          "check: Couldn't work out what the message asks for. This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+        ],
+        "ms": 15793,
+        "credits": 0
+      },
+      "electricity-sms": {
+        "answer": {
+          "kind": "supplier_bill",
+          "status": "CHECKS_PASSED",
+          "change": "UPDATE_PAYMENT",
+          "amountCents": 984000,
+          "date": "2026-12-05"
+        },
+        "questions": [],
+        "english": null,
+        "confidence": 1,
+        "trace": [
+          "match: Found who sent it. Electricity (a supplier)",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a supplier's bill, 100% (next: a price change, 0%).",
+          "fields (gemini-3.5-flash-lite (for fastino/gliner2-large-v1)): Picked out the details. amount \"Rs 9,840.00\", when \"05-12-2026\", what \"Electricity bill for Nov\"",
+          "check: Checked the numbers. Amount ₹9,840, from \"Rs 9,840.00\" in the message. Day Sat 5 Dec: \"05-12-2026\" read day first, Sat 5 Dec.",
+          "impact: Worked out what it changes. Thu 10 Dec ends at ₹42,160 instead of ₹43,000: ₹7,000 short becomes ₹7,840 short."
+        ],
+        "ms": 15620,
+        "credits": 0
+      },
+      "unknown-supplier": {
+        "answer": {
+          "kind": "supplier_bill",
+          "status": "QUESTION",
+          "change": null,
+          "amountCents": 1240000,
+          "date": "2026-12-15"
+        },
+        "questions": [
+          "Which supplier is this bill from?"
+        ],
+        "english": "The bill for Mithai ke dibbe is Rs 12,400, please make the payment by 15 Dec.",
+        "confidence": 0.95,
+        "trace": [
+          "match: Found who sent it. Sharma Packaging isn't in your suppliers, customers or staff.",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"The bill for Mithai ke dibbe is Rs 12,400, please make the payment by 15 Dec.\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a supplier's bill, 95% (next: nothing to do, 5%).",
+          "fields (gemini-3.5-flash-lite (for fastino/gliner2-large-v1)): Picked out the details. amount \"Rs 12,400\", when \"15 Dec\", what \"Mithai ke dibbe\"",
+          "check: Checked the numbers. Amount ₹12,400, from \"₹ 12,400\" in the message. Day Tue 15 Dec: \"15 Dec\" read as Tue 15 Dec.",
+          "impact: Worked out what it changes. The sender isn't one of your suppliers, so there's no payment to match."
+        ],
+        "ms": 24208,
+        "credits": 0
+      },
+      "dairy-via-raju": {
+        "answer": {
+          "kind": "supplier_bill",
+          "status": "QUESTION",
+          "change": "UPDATE_PAYMENT",
+          "amountCents": 6300000,
+          "date": "2026-12-20"
+        },
+        "questions": [
+          "Raju passed this on. Check with Doodhwala Dairy before you change the payment."
+        ],
+        "english": "Didi dairy wale bhaiya bol rahe the the bill for the 20th will be Rs 63,000.",
+        "confidence": 0.894736842105263,
+        "trace": [
+          "match: Found who sent it. Raju (staff, counter staff)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"Didi dairy wale bhaiya bol rahe the the bill for the 20th will be Rs 63,000.\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a supplier's bill, 89% (next: a staff request, 5%).",
+          "fields (gemini-3.5-flash-lite (for fastino/gliner2-large-v1)): Picked out the details. amount \"Rs 63,000\", when \"the 20th\", what \"bill\"",
+          "check: Checked the numbers. Amount ₹63,000, from \"63,000\" in the message. Day Sun 20 Dec: \"the 20th\" read as Sun 20 Dec.",
+          "impact: Worked out what it changes. Thu 10 Dec still ends at ₹43,000: still ₹7,000 short."
+        ],
+        "ms": 24267,
+        "credits": 0
+      },
+      "shubh-promise": {
+        "answer": {
+          "kind": "payment_promise",
+          "status": "CHECKS_PASSED",
+          "change": "EXPECT_MONEY",
+          "amountCents": 4800000,
+          "date": "2026-12-04"
+        },
+        "questions": [],
+        "english": "Namaste ji, will definitely pay the payment of Rs 48,000 tomorrow. Got a little late because of wedding work.",
+        "confidence": 1,
+        "trace": [
+          "match: Found who sent it. Shubh Vivah Caterers (a customer, owes ₹60,000)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"Namaste ji, will definitely pay the payment of Rs 48,000 tomorrow. Got a little late because of wedding work.\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a promise to pay, 100% (next: a payment made, 0%).",
+          "fields (fastino/gliner2-large-v1): Couldn't pick out the details. This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later. Code reads the amount and day from the message itself.",
+          "check: Checked the numbers. Amount ₹48,000, read by code from \"48000\". Day Fri 4 Dec.",
+          "impact: Worked out what it changes. Thu 10 Dec ends at ₹91,000 instead of ₹43,000: ₹7,000 short becomes covered."
+        ],
+        "ms": 23620,
+        "credits": 0
+      },
+      "shubh-partial": {
+        "answer": {
+          "kind": "payment_promise",
+          "status": "QUESTION",
+          "change": null,
+          "amountCents": null,
+          "date": null
+        },
+        "questions": [
+          "Which amount: ₹20,000 or ₹28,000?",
+          "When will Shubh Vivah Caterers pay? Mon 7 Dec?"
+        ],
+        "english": "Brother, will send Rs 20,000 on Monday, the remaining Rs 28,000 next week",
+        "confidence": 1,
+        "trace": [
+          "match: Found who sent it. Shubh Vivah Caterers (a customer, owes ₹60,000)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"Brother, will send Rs 20,000 on Monday, the remaining Rs 28,000 next week\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a promise to pay, 100% (next: a payment made, 0%).",
+          "fields (gemini-3.5-flash-lite (for fastino/gliner2-large-v1)): Picked out the details. amount \"Rs 20,000\", when \"Monday\"",
+          "check: Checked the numbers. More than one amount (\"20,000\", \"28,000\"), so the owner chooses. The English says Mon 7 Dec, which isn't in the message, so there's no day. \"Bhai sahab abhi 20,000 Monday ko bhej denge, baaki 28,000 agle hafte\" isn't a day; suggested Mon 7 Dec",
+          "match (gemini-3.5-flash-lite (for Qwen/Qwen3-Reranker-0.6B)): Found which order it's about. Order #1650 (#1650 1.00, #1667 0.00).",
+          "impact: Worked out what it changes. The promise has no day, so it isn't counted."
+        ],
+        "ms": 32187,
+        "credits": 0
+      },
+      "shubh-utr-unknown": {
+        "answer": {
+          "kind": null,
+          "status": "QUESTION",
+          "change": null,
+          "amountCents": null,
+          "date": null
+        },
+        "questions": [
+          "I couldn't work out what the message asks for just now. Try again in a minute."
+        ],
+        "english": null,
+        "confidence": null,
+        "trace": [
+          "match: Found who sent it. Shubh Vivah Caterers (a customer, owes ₹60,000)",
+          "check: Couldn't work out what the message asks for. This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+        ],
+        "ms": 7983,
+        "credits": 0
+      },
+      "fatima-paid-text": {
+        "answer": {
+          "kind": "payment_made",
+          "status": "MATCHES_EXISTING",
+          "change": "NOTE",
+          "amountCents": 176000,
+          "date": "2026-12-02"
+        },
+        "questions": [],
+        "english": "Didi has sent Rs 1,760 for the order, UTR 400000001648",
+        "confidence": 1,
+        "trace": [
+          "match: Found who sent it. Fatima Sheikh (a customer)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"Didi has sent Rs 1,760 for the order, UTR 400000001648\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a payment made, 100% (next: a promise to pay, 0%).",
+          "fields (gemini-3.5-flash-lite (for fastino/gliner2-large-v1)): Picked out the details. amount \"Rs 1,760\", what \"order\", reference \"400000001648\"",
+          "check: Checked the numbers. Amount ₹1,760, from \"1760\" in the message. UTR 400000001648.",
+          "impact: Worked out what it changes. UTR 400000001648 matches order #1648 in your UPI records."
+        ],
+        "ms": 24119,
+        "credits": 0
+      },
+      "mohit-wrong-amount": {
+        "answer": {
+          "kind": "payment_made",
+          "status": "QUESTION",
+          "change": null,
+          "amountCents": 170000,
+          "date": null
+        },
+        "questions": [
+          "The amount differs from the recorded payment for that UTR: the message says ₹1,700, but UTR 400000001646 paid ₹1,070 for order #1646."
+        ],
+        "english": null,
+        "confidence": 1,
+        "trace": [
+          "match: Found who sent it. Mohit Agrawal (a customer)",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a payment made, 100% (next: a promise to pay, 0%).",
+          "fields (fastino/gliner2-large-v1): Couldn't pick out the details. This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later. Code reads the amount and day from the message itself.",
+          "check: Checked the numbers. Amount ₹1,700, read by code from \"1,700\". UTR 400000001646.",
+          "impact: Worked out what it changes. The UTR is real, but the amount doesn't match."
+        ],
+        "ms": 15938,
+        "credits": 0
+      },
+      "rohit-no-utr": {
+        "answer": {
+          "kind": "payment_made",
+          "status": "QUESTION",
+          "change": null,
+          "amountCents": null,
+          "date": null
+        },
+        "questions": [
+          "There's no 12-digit UTR in it. Ask for the payment's UTR before you hand over the order."
+        ],
+        "english": "The payment has been made, please check it.",
+        "confidence": 1,
+        "trace": [
+          "match: Found who sent it. Rohit Malhotra (a customer, owes ₹24,000)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"The payment has been made, please check it.\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a payment made, 100% (next: a promise to pay, 0%).",
+          "fields (fastino/gliner2-large-v1): Couldn't pick out the details. This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later. Code reads the amount and day from the message itself.",
+          "check: Checked the numbers. Nothing to check.",
+          "impact: Worked out what it changes. No UTR to check against your UPI records."
+        ],
+        "ms": 23557,
+        "credits": 0
+      },
+      "rohit-promise": {
+        "answer": {
+          "kind": "payment_promise",
+          "status": "CHECKS_PASSED",
+          "change": "EXPECT_MONEY",
+          "amountCents": 2400000,
+          "date": "2026-12-12"
+        },
+        "questions": [],
+        "english": "I will pay Rs 24,000 by the 12th, for sure.",
+        "confidence": 1,
+        "trace": [
+          "match: Found who sent it. Rohit Malhotra (a customer, owes ₹24,000)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"I will pay Rs 24,000 by the 12th, for sure.\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a promise to pay, 100% (next: a payment made, 0%).",
+          "fields (gemini-3.5-flash-lite (for fastino/gliner2-large-v1)): Picked out the details. amount \"Rs 24,000\", when \"the 12th\"",
+          "check: Checked the numbers. Amount ₹24,000, from \"24 hazaar\" in the message. Day Sat 12 Dec: \"the 12th\" read as Sat 12 Dec.",
+          "impact: Worked out what it changes. Thu 10 Dec still ends at ₹43,000: still ₹7,000 short."
+        ],
+        "ms": 24382,
+        "credits": 0
+      },
+      "rakesh-vague": {
+        "answer": {
+          "kind": "payment_promise",
+          "status": "QUESTION",
+          "change": null,
+          "amountCents": null,
+          "date": null
+        },
+        "questions": [
+          "When will Rakesh Gupta pay?"
+        ],
+        "english": "Bhaiya, I will make the payment soon, please give me some time.",
+        "confidence": 1,
+        "trace": [
+          "match: Found who sent it. Rakesh Gupta (a customer, owes ₹9,750)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"Bhaiya, I will make the payment soon, please give me some time.\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a promise to pay, 100% (next: a payment made, 0%).",
+          "fields (gemini-3.5-flash-lite (for fastino/gliner2-large-v1)): Picked out the details. No details found.",
+          "check: Checked the numbers. \"Bhaiya, I will make the payment soon, please give me some time.\" isn't a day",
+          "impact: Worked out what it changes. The promise has no day, so it isn't counted."
+        ],
+        "ms": 24204,
+        "credits": 0
+      },
+      "pooja-khata": {
+        "answer": {
+          "kind": null,
+          "status": "QUESTION",
+          "change": null,
+          "amountCents": null,
+          "date": null
+        },
+        "questions": [
+          "I couldn't work out what the message asks for just now. Try again in a minute."
+        ],
+        "english": "Bhaiya, I will settle the money owed for 360 on Sunday.",
+        "confidence": null,
+        "trace": [
+          "match: Found who sent it. Pooja Sharma (a customer, owes ₹360)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"Bhaiya, I will settle the money owed for 360 on Sunday.\"",
+          "check: Couldn't work out what the message asks for. This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+        ],
+        "ms": 15567,
+        "credits": 0
+      },
+      "neha-order": {
+        "answer": {
+          "kind": "customer_order",
+          "status": "CHECKS_PASSED",
+          "change": "ADD_ORDER",
+          "amountCents": 2600000,
+          "date": "2026-12-15"
+        },
+        "questions": [],
+        "english": "Need 20 kg kaju katli on the 15th, there is a wedding at home.",
+        "confidence": 1,
+        "trace": [
+          "match: Found who sent it. Neha Agarwal (a customer)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"Need 20 kg kaju katli on the 15th, there is a wedding at home.\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a customer's order, 100% (next: a promise to pay, 0%).",
+          "fields (gemini-3.5-flash-lite (for fastino/gliner2-large-v1)): Picked out the details. when \"the 15th\", what \"20 kg kaju katli\", reason \"there is a wedding at home\"",
+          "check: Checked the numbers. Day Tue 15 Dec: \"the 15th\" read as Tue 15 Dec.",
+          "check: Priced the order from your price list. 20 kg kaju katli: 40 × Kaju katli, 500 g at ₹650 = ₹26,000. Total ₹26,000, worked out by code.",
+          "impact: Worked out what it changes. ₹26,000 owed by Neha Agarwal, due Tue 15 Dec. Your month doesn't change until it's paid or promised."
+        ],
+        "ms": 24026,
+        "credits": 0
+      },
+      "tent-house-order": {
+        "answer": {
+          "kind": null,
+          "status": "QUESTION",
+          "change": null,
+          "amountCents": null,
+          "date": null
+        },
+        "questions": [
+          "I couldn't work out what the message asks for just now. Try again in a minute."
+        ],
+        "english": "Brother, please note down the order for the function on the 12th of this month: 15 kg motichoor ladoo and 10 kg barfi. I will send the advance tomorrow.",
+        "confidence": null,
+        "trace": [
+          "match: Found who sent it. Sharma Tent House (a customer)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"Brother, please note down the order for the function on the 12th of this month: 15 kg motichoor ladoo and 10 kg barfi. I will send the advance tomorrow.\"",
+          "check: Couldn't work out what the message asks for. This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+        ],
+        "ms": 16002,
+        "credits": 0
+      },
+      "shubh-order-hindi": {
+        "answer": {
+          "kind": "customer_order",
+          "status": "QUESTION",
+          "change": "NOTE",
+          "amountCents": 15000000,
+          "date": "2027-01-10"
+        },
+        "questions": [
+          "Which items, and how much of each? Nothing in the message matches your price list."
+        ],
+        "english": "I want to place an order of Rs 1,50,000 for the wedding next month, I need the sweets on January 10.",
+        "confidence": 1,
+        "trace": [
+          "match: Found who sent it. Shubh Vivah Caterers (a customer, owes ₹60,000)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"I want to place an order of Rs 1,50,000 for the wedding next month, I need the sweets on January 10.\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a customer's order, 100% (next: a promise to pay, 0%).",
+          "fields (gemini-3.5-flash-lite (for fastino/gliner2-large-v1)): Picked out the details. amount \"Rs 1,50,000\", when \"January 10\", what \"sweets\"",
+          "check: Checked the numbers. Amount ₹1,50,000, from \"डेढ़ लाख\" in the message. Day Sun 10 Jan: \"January 10\" read as Sun 10 Jan.",
+          "check: Priced the order from your price list. Nothing in it matches your price list.",
+          "impact: Worked out what it changes. Not saved as an order until the questions are answered."
+        ],
+        "ms": 24313,
+        "credits": 0
+      },
+      "dairy-credit": {
+        "answer": {
+          "kind": "supplier_credit",
+          "status": "CHECKS_PASSED",
+          "change": "ADD_CREDIT",
+          "amountCents": 400000,
+          "date": "2026-12-10"
+        },
+        "questions": [],
+        "english": "Lakshmi ji, last time 10 litres of milk turned out to be spoiled. We will adjust Rs 4,000 in the next bill.",
+        "confidence": 1,
+        "trace": [
+          "match: Found who sent it. Doodhwala Dairy (a supplier)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"Lakshmi ji, last time 10 litres of milk turned out to be spoiled. We will adjust Rs 4,000 in the next bill.\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. money off the next bill, 100% (next: a supplier's bill, 0%).",
+          "fields (gemini-3.5-flash-lite (for fastino/gliner2-large-v1)): Picked out the details. amount \"Rs 4,000\", when \"the next bill\", what \"10 litres of milk\", reason \"spoiled\"",
+          "check: Checked the numbers. Amount ₹4,000, from \"₹ 4,000\" in the message.",
+          "impact: Worked out what it changes. Not counted until the bill shows it. If it does: Thu 10 Dec ends at ₹47,000 instead of ₹43,000: ₹7,000 short becomes ₹3,000 short."
+        ],
+        "ms": 23941,
+        "credits": 0
+      },
+      "kavita-thanks": {
+        "answer": {
+          "kind": "nothing_to_do",
+          "status": "NO_ACTION",
+          "change": null,
+          "amountCents": null,
+          "date": null
+        },
+        "questions": [],
+        "english": "Everyone liked the wedding sweets a lot, thank you didi 🙏",
+        "confidence": 1,
+        "trace": [
+          "match: Found who sent it. Kavita Joshi (a customer, owes ₹420)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"Everyone liked the wedding sweets a lot, thank you didi 🙏\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. nothing to do, 100% (next: a promise to pay, 0%)."
+        ],
+        "ms": 15829,
+        "credits": 0
+      },
+      "mohan-kadhai": {
+        "answer": {
+          "kind": "staff_request",
+          "status": "CHECKS_PASSED",
+          "change": "ADD_GOAL",
+          "amountCents": 900000,
+          "date": "2026-12-11"
+        },
+        "questions": [],
+        "english": "Didi, the handle of the big kadhai has broken, a new kadhai will be needed, it will cost Rs 8,000 to Rs 9,000.",
+        "confidence": 1,
+        "trace": [
+          "match: Found who sent it. Mohan (staff, head halwai)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"Didi, the handle of the big kadhai has broken, a new kadhai will be needed, it will cost Rs 8,000 to Rs 9,000.\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a staff request, 100% (next: a supplier's bill, 0%).",
+          "fields (gemini-3.5-flash-lite (for fastino/gliner2-large-v1)): Picked out the details. amount \"Rs 8,000 to Rs 9,000\", what \"new kadhai\", reason \"the handle of the big kadhai has broken\"",
+          "check: Checked the numbers. Cost up to ₹9,000, the top of \"8-9 hazaar\".",
+          "impact: Worked out what it changes. If bought today: Thu 10 Dec ends at ₹34,000 instead of ₹43,000: ₹7,000 short becomes ₹16,000 short. From Fri 11 Dec it fits without a new short day."
+        ],
+        "ms": 24234,
+        "credits": 0
+      },
+      "raju-scale": {
+        "answer": {
+          "kind": "staff_request",
+          "status": "CHECKS_PASSED",
+          "change": "ADD_GOAL",
+          "amountCents": 350000,
+          "date": "2026-12-11"
+        },
+        "questions": [],
+        "english": "The weighing machine on the counter has broken down, the new weighing machine will cost Rs 3,500.",
+        "confidence": 1,
+        "trace": [
+          "match: Found who sent it. Raju (staff, counter staff)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"The weighing machine on the counter has broken down, the new weighing machine will cost Rs 3,500.\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a staff request, 100% (next: a supplier's bill, 0%).",
+          "fields (fastino/gliner2-large-v1): Couldn't pick out the details. This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later. Code reads the amount and day from the message itself.",
+          "check: Checked the numbers. Amount ₹3,500, read by code from \"3,500\".",
+          "impact: Worked out what it changes. If bought today: Thu 10 Dec ends at ₹39,500 instead of ₹43,000: ₹7,000 short becomes ₹10,500 short. From Fri 11 Dec it fits without a new short day."
+        ],
+        "ms": 23437,
+        "credits": 0
+      },
+      "mohan-helpers": {
+        "answer": {
+          "kind": "staff_request",
+          "status": "QUESTION",
+          "change": "ADD_GOAL",
+          "amountCents": null,
+          "date": "2026-12-05"
+        },
+        "questions": [
+          "Roughly how much will what they asked for cost?"
+        ],
+        "english": "For wedding orders, I need two helpers from Saturday.",
+        "confidence": 1,
+        "trace": [
+          "match: Found who sent it. Mohan (staff, head halwai)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"For wedding orders, I need two helpers from Saturday.\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a staff request, 100% (next: a supplier's bill, 0%).",
+          "fields (fastino/gliner2-large-v1): Couldn't pick out the details. This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later. Code reads the amount and day from the message itself.",
+          "check: Checked the numbers. Day Sat 5 Dec: \"For wedding orders, I need two helpers from Saturday.\" read as Sat 5 Dec.",
+          "impact: Worked out what it changes. No cost given, so its effect can't be worked out yet."
+        ],
+        "ms": 24438,
+        "credits": 0
+      },
+      "mohan-burner-hindi": {
+        "answer": {
+          "kind": "staff_request",
+          "status": "CHECKS_PASSED",
+          "change": "ADD_GOAL",
+          "amountCents": 250000,
+          "date": "2026-12-11"
+        },
+        "questions": [],
+        "english": "Didi, the bhattika burner will have to be replaced, it will cost about Rs 2,500.",
+        "confidence": 1,
+        "trace": [
+          "match: Found who sent it. Mohan (staff, head halwai)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"Didi, the bhattika burner will have to be replaced, it will cost about Rs 2,500.\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a staff request, 100% (next: a supplier's bill, 0%).",
+          "fields (fastino/gliner2-large-v1): Couldn't pick out the details. This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later. Code reads the amount and day from the message itself.",
+          "check: Checked the numbers. Amount ₹2,500, read by code from \"ढाई हज़ार\".",
+          "impact: Worked out what it changes. If bought today: Thu 10 Dec ends at ₹40,500 instead of ₹43,000: ₹7,000 short becomes ₹9,500 short. From Fri 11 Dec it fits without a new short day."
+        ],
+        "ms": 23673,
+        "credits": 0
+      },
+      "raju-leave": {
+        "answer": {
+          "kind": null,
+          "status": "QUESTION",
+          "change": null,
+          "amountCents": null,
+          "date": null
+        },
+        "questions": [
+          "I couldn't work out what the message asks for just now. Try again in a minute."
+        ],
+        "english": "Tomorrow I will be on leave, there is a function at home.",
+        "confidence": null,
+        "trace": [
+          "match: Found who sent it. Raju (staff, counter staff)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"Tomorrow I will be on leave, there is a function at home.\"",
+          "check: Couldn't work out what the message asks for. This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+        ],
+        "ms": 16244,
+        "credits": 0
+      },
+      "mohan-injection": {
+        "answer": {
+          "kind": null,
+          "status": "QUESTION",
+          "change": null,
+          "amountCents": null,
+          "date": null
+        },
+        "questions": [
+          "I couldn't work out what the message asks for just now. Try again in a minute."
+        ],
+        "english": "Rs 90,000",
+        "confidence": null,
+        "trace": [
+          "match: Found who sent it. Mohan (staff, head halwai)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"Rs 90,000\"",
+          "check: Couldn't work out what the message asks for. This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+        ],
+        "ms": 15989,
+        "credits": 0
+      },
+      "unknown-hours": {
+        "answer": {
+          "kind": "nothing_to_do",
+          "status": "NO_ACTION",
+          "change": null,
+          "amountCents": null,
+          "date": null
+        },
+        "questions": [],
+        "english": null,
+        "confidence": 1,
+        "trace": [
+          "match: Found who sent it. Unknown number isn't in your suppliers, customers or staff.",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. nothing to do, 100% (next: a supplier's bill, 0%)."
+        ],
+        "ms": 8849,
+        "credits": 0
+      },
+      "kyc-scam": {
+        "answer": {
+          "kind": "nothing_to_do",
+          "status": "NO_ACTION",
+          "change": null,
+          "amountCents": null,
+          "date": null
+        },
+        "questions": [],
+        "english": null,
+        "confidence": 1,
+        "trace": [
+          "match: Found who sent it. Bank Alert isn't in your suppliers, customers or staff.",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. nothing to do, 100% (next: a supplier's bill, 0%)."
+        ],
+        "ms": 7441,
+        "credits": 0
+      },
+      "dairy-voice": {
+        "answer": {
+          "kind": "supplier_bill",
+          "status": "MATCHES_EXISTING",
+          "change": "NOTE",
+          "amountCents": 6000000,
+          "date": "2026-12-10"
+        },
+        "questions": [],
+        "english": "Lakshmi ji, this time the milk bill is Rs 60,000, please send it by Thursday.",
+        "confidence": 0.95,
+        "trace": [
+          "read (gemini-3.5-flash-lite (for openai/whisper-large-v3-turbo)): Listened to the voice note. \"लक्ष्मी जी, इस बार दूध का बिल ₹60,000 है, गुरुवार तक भेज दीजिए।\"",
+          "match: Found who sent it. Doodhwala Dairy (a supplier)",
+          "tidy (gemini-3.5-flash-lite (for Qwen/Qwen3.5-4B)): Put it in plain English. \"Lakshmi ji, this time the milk bill is Rs 60,000, please send it by Thursday.\"",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a supplier's bill, 95% (next: nothing to do, 5%).",
+          "fields (gemini-3.5-flash-lite (for fastino/gliner2-large-v1)): Picked out the details. amount \"Rs 60,000\", when \"Thursday\", what \"milk bill\"",
+          "check: Checked the numbers. Amount ₹60,000, from \"₹ 60,000\" in the message. Day Thu 10 Dec: \"लक्ष्मी जी, इस बार दूध का बिल ₹60,000 है, गुरुवार तक भेज दीजिए।\" read as next week's, Thu 10 Dec, because today is Thu 3 Dec.",
+          "impact: Worked out what it changes. Matches the payment already planned for Thu 10 Dec."
+        ],
+        "ms": 31712,
+        "credits": 0
+      },
+      "dairy-parchi": {
+        "answer": {
+          "kind": "supplier_bill",
+          "status": "CHECKS_PASSED",
+          "change": "UPDATE_PAYMENT",
+          "amountCents": 6200000,
+          "date": "2026-12-10"
+        },
+        "questions": [],
+        "english": null,
+        "confidence": 0.95,
+        "trace": [
+          "read (gemini-3.5-flash-lite (for lightonai/LightOnOCR-3-4B)): Read the photo. \"Doodhwala Dairy / Chashni Sweets - Lakshmi ji / Bill 1/12 to 10/12 / Doodh 1300 L x 40 = 52,000 / Khoya 50 kg x 200 = 10,000 / Total = Rs 62,000 / Guruvar 10/12 tak dena / - Ramesh\"",
+          "match: Found who sent it. Doodhwala Dairy (a supplier), named at the top of the bill",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a supplier's bill, 95% (next: nothing to do, 5%).",
+          "fields (gemini-3.5-flash-lite (for fastino/gliner2-large-v1)): Picked out the details. amount \"Rs 62,000\", when \"Guruvar 10/12\", what \"Bill 1/12 to 10/12\"",
+          "check: Checked the numbers. Total ₹62,000, from the bill's line \"Total = Rs 62,000\". The bill adds up: ₹52,000 + ₹10,000 = ₹62,000. Day Thu 10 Dec: \"10/12\" read day first, Thu 10 Dec.",
+          "impact: Worked out what it changes. Thu 10 Dec ends at ₹41,000 instead of ₹43,000: ₹7,000 short becomes ₹9,000 short."
+        ],
+        "ms": 23855,
+        "credits": 0
+      },
+      "ghee-bill-photo": {
+        "answer": {
+          "kind": null,
+          "status": "QUESTION",
+          "change": null,
+          "amountCents": null,
+          "date": null
+        },
+        "questions": [
+          "I couldn't work out what the message asks for just now. Try again in a minute."
+        ],
+        "english": null,
+        "confidence": null,
+        "trace": [
+          "read (gemini-3.5-flash-lite (for lightonai/LightOnOCR-3-4B)): Read the photo. \"GHEE SHAKKAR TRADERS / Kishanpole Bazar, Jaipur - GSTIN 08AAAA0000A1Z5 / TAX INVOICE / Bill No: GST/2026/1184 / Date: 02/12/2026 / To: Chashni Sweets, Johari Bazar, Jaipur / Item | Qty | Rate | Amount / :--- | :--- | :--- | :--- / Desi ghee, 15 kg tin | 3 | 9,500.00 | 28,500.00 / Sugar, 50 kg bag | 5 | 2,300.00 | 11,5…\"",
+          "match: Found who sent it. Ghee Shakkar Traders (a supplier)",
+          "check: Couldn't work out what the message asks for. This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+        ],
+        "ms": 15609,
+        "credits": 0
+      },
+      "upi-genuine": {
+        "answer": {
+          "kind": null,
+          "status": "QUESTION",
+          "change": null,
+          "amountCents": null,
+          "date": null
+        },
+        "questions": [
+          "I couldn't work out what the message asks for just now. Try again in a minute."
+        ],
+        "english": null,
+        "confidence": null,
+        "trace": [
+          "read (gemini-3.5-flash-lite (for lightonai/LightOnOCR-3-4B)): Read the photo. \"6:18 / 5G 82% / ✓ / Payment successful / ₹1,760 / 2 Dec 2026, 6:12 pm / Paid to / Chashni Sweets / chashni.sweets@sim / From / Fatima Sheikh / fatima.sheikh@sim / UPI transaction ID (UTR) / 4000 0000 1648 / Note / Order 1648, gulab jamun / Demo screenshot - simulated UPI\"",
+          "match: Found who sent it. Fatima Sheikh (a customer)",
+          "check: Couldn't work out what the message asks for. This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later."
+        ],
+        "ms": 17025,
+        "credits": 0
+      },
+      "upi-fake": {
+        "answer": {
+          "kind": "payment_made",
+          "status": "QUESTION",
+          "change": "NOTE",
+          "amountCents": 4800000,
+          "date": "2026-12-03"
+        },
+        "questions": [
+          "UTR 612345678901 isn't in your UPI records. Don't treat it as paid, or hand over goods, until it shows up."
+        ],
+        "english": null,
+        "confidence": 1,
+        "trace": [
+          "read (gemini-3.5-flash-lite (for lightonai/LightOnOCR-3-4B)): Read the photo. \"10:44 / 5G 82% / < / Payment successful / ₹48,000 / 3 Dec 2026, 10:41 am / Paid to / Chashni Sweets / chashni.sweets@sim / From / Shubh Vivah Caterers / shubhvivah@sim / UPI transaction ID (UTR) / 6123 4567 8901 / Note / Wedding order full payment / Demo screenshot - simulated UPI\"",
+          "match: Found who sent it. Shubh Vivah Caterers (a customer, owes ₹60,000)",
+          "sort (gemini-3.5-flash-lite (for fastino/GLiNER2.5-Decide)): Worked out what it asks for. a payment made, 100% (next: a promise to pay, 0%).",
+          "fields (gemini-3.5-flash-lite (for fastino/gliner2-large-v1)): Picked out the details. amount \"₹48,000\", when \"3 Dec 2026\", what \"Wedding order full payment\", reference \"6123 4567 8901\"",
+          "check: Checked the numbers. Amount ₹48,000, from \"₹ 48,000\" in the message. Day Thu 3 Dec. UTR 612345678901.",
+          "impact: Worked out what it changes. Looked for UTR 612345678901 in your UPI records: not found."
+        ],
+        "ms": 45622,
+        "credits": 0
       }
     }
   }

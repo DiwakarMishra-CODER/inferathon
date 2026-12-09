@@ -1,10 +1,10 @@
 /**
- * The accuracy test: runs our inbox agent (live SIE) and plain Gemini on a test set and scores both against its
- * answers. See evals/inbox/README.md.
+ * The accuracy test: runs our inbox agent (live SIE), plain Gemini, and our agent's pipeline with Gemini standing in
+ * for the SIE models ("checks") on a test set, and scores each against its answers. See evals/inbox/README.md.
  *
- *   npm run accuracy                          the practice set, both readers
- *   npm run accuracy -- --set hidden          another set (evals/inbox/hidden.json)
- *   npm run accuracy -- --only agent          one reader; the other's saved answers are kept
+ *   npm run accuracy                          the practice set, all three readers
+ *   npm run accuracy -- --set <name>          another set (evals/inbox/<name>.json)
+ *   npm run accuracy -- --only agent          one reader (agent, gemini or checks); the others' saved answers are kept
  *   npm run accuracy -- --cases a,b           only these messages; the rest are kept from the last run
  *   npm run accuracy -- --rescore             no models: score the saved answers again (after fixing an answer)
  *
@@ -16,6 +16,7 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { parse as parseDotenv } from "dotenv";
 import type { InboxInput } from "@/lib/inbox";
+import type { SieApi } from "@/lib/sie";
 import type { BaselineMessage } from "./baseline";
 import type { AgentRecord, GeminiRecord, RunResults } from "./report";
 import { testSetSchema, type TestCase, type TestSet } from "./score";
@@ -73,7 +74,7 @@ async function main(): Promise<void> {
   const { values } = parseArgs({
     options: { set: { type: "string", default: "practice" }, only: { type: "string" }, cases: { type: "string" }, rescore: { type: "boolean", default: false } },
   });
-  if (values.only && values.only !== "agent" && values.only !== "gemini") throw new Error('--only takes "agent" or "gemini".');
+  if (values.only && !["agent", "gemini", "checks"].includes(values.only)) throw new Error('--only takes "agent", "gemini" or "checks".');
   loadKeys();
   const set = loadSet(values.set);
   process.env.DEMO_TODAY = set.today;
@@ -88,6 +89,7 @@ async function main(): Promise<void> {
   const { realNow } = await import("@/lib/shared/clock");
   const { answerFromAgent } = await import("./score");
   const { plainGeminiAnswer, shopRecords } = await import("./baseline");
+  const { geminiAsSie } = await import("./gemini-sie");
   const { buildReport, describeAnswer, scoreRun } = await import("./report");
 
   const ctx = demoInboxContext();
@@ -101,9 +103,10 @@ async function main(): Promise<void> {
   const results: RunResults = {
     set: set.name,
     today: set.today,
-    ranOn: values.rescore && previous.ranOn ? previous.ranOn : realNow().toISOString().slice(0, 10),
+    ranOn: (values.rescore || values.only === "checks") && previous.ranOn ? previous.ranOn : realNow().toISOString().slice(0, 10),
     agent: { models: { ...INBOX_MODELS }, byCase: kept(previous.agent?.byCase) as Record<string, AgentRecord> },
-    gemini: { model: previous.gemini?.model ?? null, byCase: kept(previous.gemini?.byCase) as Record<string, GeminiRecord> },
+    gemini: { model: previous.gemini?.model ?? null, ranOn: previous.gemini?.ranOn ?? previous.ranOn, byCase: kept(previous.gemini?.byCase) as Record<string, GeminiRecord> },
+    ...(previous.checks ? { checks: { model: previous.checks.model, ranOn: previous.checks.ranOn, byCase: kept(previous.checks.byCase) as Record<string, AgentRecord> } } : {}),
   };
   const save = () => {
     mkdirSync(resultsDir, { recursive: true });
@@ -117,15 +120,14 @@ async function main(): Promise<void> {
   for (const id of only ?? []) if (!ids.has(id)) throw new Error(`No message "${id}" in ${values.set}.json.`);
   const chosen = set.cases.filter((c) => !only || only.has(c.id));
 
-  if (!values.rescore && values.only !== "gemini") {
-    if (!isSieConfigured()) throw new Error("SIE_API_KEY isn't set in .env, so the agent can't run.");
-    const sie = liveSie();
+  /** Our agent's pipeline on every chosen message, with `sie` reading: live SIE, or Gemini standing in for it. */
+  const runPipeline = async (label: string, sie: SieApi, byCase: Record<string, AgentRecord>) => {
     for (const [i, c] of chosen.entries()) {
       const started = Date.now();
       try {
         const r = await readMessage(agentInput(c), sie, ctx);
         const answer = answerFromAgent(r);
-        results.agent.byCase[c.id] = {
+        byCase[c.id] = {
           answer,
           questions: r.questions,
           english: r.english,
@@ -134,23 +136,39 @@ async function main(): Promise<void> {
           ms: Date.now() - started,
           credits: r.totalCredits,
         };
-        console.log(`agent  ${i + 1}/${chosen.length} ${c.id}: ${describeAnswer(answer, null).replace(/^right: /, "")}`);
+        console.log(`${label} ${i + 1}/${chosen.length} ${c.id}: ${describeAnswer(answer, null).replace(/^right: /, "")}`);
       } catch (error) {
         if (error instanceof SieStopped) {
           save();
           throw new Error(`SIE stopped the run (${error.message}). Answers so far are saved.`);
         }
-        results.agent.byCase[c.id] = { answer: null, error: message(error), questions: [], english: null, confidence: null, trace: [], ms: Date.now() - started, credits: 0 };
-        console.log(`agent  ${i + 1}/${chosen.length} ${c.id}: error, ${message(error)}`);
+        byCase[c.id] = { answer: null, error: message(error), questions: [], english: null, confidence: null, trace: [], ms: Date.now() - started, credits: 0 };
+        console.log(`${label} ${i + 1}/${chosen.length} ${c.id}: error, ${message(error)}`);
       }
     }
     save();
+  };
+
+  if (!values.rescore && (!values.only || values.only === "agent")) {
+    if (!isSieConfigured()) throw new Error("SIE_API_KEY isn't set in .env, so the agent can't run.");
+    await runPipeline("agent ", liveSie(), results.agent.byCase);
   }
 
-  if (!values.rescore && values.only !== "agent") {
+  if (!values.rescore && (!values.only || values.only === "checks")) {
+    const model = getGeminiLanguageModel();
+    if (!model) throw new Error("AI_MODEL or GOOGLE_GENERATIVE_AI_API_KEY isn't set in .env, so Gemini can't stand in for SIE.");
+    const modelId = getGeminiModelId();
+    results.checks = { model: modelId, ranOn: realNow().toISOString().slice(0, 10), byCase: results.checks?.byCase ?? {} };
+    // Spaced like the plain Gemini run below, under the app's own Gemini budget per minute.
+    const gap = Math.ceil(60_000 / getEnv().AI_MAX_REQUESTS_PER_MINUTE) + 500;
+    await runPipeline("checks", geminiAsSie(model, modelId ?? "gemini", gap), results.checks.byCase);
+  }
+
+  if (!values.rescore && (!values.only || values.only === "gemini")) {
     const model = getGeminiLanguageModel();
     if (!model) throw new Error("AI_MODEL or GOOGLE_GENERATIVE_AI_API_KEY isn't set in .env, so plain Gemini can't run.");
     results.gemini.model = getGeminiModelId();
+    results.gemini.ranOn = results.ranOn;
     const seed = buildDemoSeed("st_preview", ctx.today, "run_preview");
     const names = new Map(seed.customers.map((c) => [c.id, c.name]));
     const since = addDays(ctx.today, -7);

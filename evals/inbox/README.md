@@ -1,15 +1,16 @@
 # evals/inbox/: how accurate is the inbox agent?
 
-A test set of forwarded messages, each with the right answer, and a script that runs **our agent** (SIE models plus
-code checks, `lib/inbox`) and **plain Gemini** (one ordinary prompt with the same shop records and the same answer
-rules) on every message, then scores both the same way. The latest results are in `results/<set>.md`.
+A test set of forwarded messages, each with the right answer, and a script that runs three readers on every message
+and scores them the same way: **our agent** (SIE models plus code checks, `lib/inbox`), **Gemini in our agent** (the
+same `lib/inbox` code and checks, with Gemini doing each SIE model's job: `gemini-sie.ts`), and **plain Gemini** (one
+ordinary prompt with the same shop records and the same answer rules). The latest results are in `results/<set>.md`.
 
 ## Run it
 
 ```
-npm run accuracy                          # the practice set, both readers
-npm run accuracy -- --set hidden          # another set: evals/inbox/hidden.json
-npm run accuracy -- --only agent          # one reader; the other's saved answers are kept
+npm run accuracy                          # the practice set, all three readers
+npm run accuracy -- --set <name>          # another set: evals/inbox/<name>.json
+npm run accuracy -- --only agent          # one reader (agent, checks or gemini); the others' saved answers are kept
 npm run accuracy -- --cases dairy-62k,upi-fake    # only these messages; the rest are kept from the last run
 npm run accuracy -- --rescore             # no models: score the saved answers again (after fixing an answer)
 ```
@@ -41,20 +42,22 @@ reaching the month, an unpaid order treated as paid, a bill dropped as nothing t
 
 - `practice.json`: 41 messages written by the team (27 Hinglish, 5 Hindi, 9 English; 36 texts, 4 photos, 1 voice
   note). The agent was tuned on these, so they show what it can do.
-- `hidden.json`: 20 messages written by someone who didn't build the agent, scored once, so the result says how it
-  does on messages it has never seen. Kept out of the repo until it has been scored (`.gitignore`: `hidden.json` and
-  `hidden-files/`), then committed as it was with `git add -f`.
 
-## Results so far (practice set, 41 messages, 7 Dec 2026, final code)
+## Results so far (practice set, 41 messages, final code)
 
-| | Our agent (SIE + code checks) | Plain Gemini (`gemini-3.5-flash-lite`) |
-|---|---|---|
-| Fully right | **37 of 41 (90%)** | 28 of 41 (68%) |
-| Went ahead and was wrong | **0** | 5 |
-| Asked when it didn't need to | 2 | 1 |
-| No answer (an error) | 0 | 2 |
-| Time per message (median) | 1.6 s | 1.5 s |
-| Cost of all 41 | 869 SIE credits ($0.0087) | 1,73,336 tokens |
+Our agent re-run on 9 Dec 2026 (same answers as on 7 Dec); Gemini in our agent run on 9 Dec; plain Gemini on 7 Dec.
+
+| | Our agent (SIE + code checks) | Gemini in our agent (same code checks) | Plain Gemini (`gemini-3.5-flash-lite`) |
+|---|---|---|---|
+| Fully right | **37 of 41 (90%)** | 27 of 41 (66%) | 28 of 41 (68%) |
+| Went ahead and was wrong | **0** | 2 | 5 |
+| Asked when it didn't need to | 2 | 8 | 1 |
+| No answer (an error) | 0 | 0 | 2 |
+| Time per message (median) | 1.7 s | spaced out for Gemini's free limits | 1.5 s |
+| Cost of all 41 | 873 SIE credits ($0.0087) | Gemini's free tier | 1,73,336 tokens |
+
+The code checks alone make Gemini safer (2 wrong go-aheads instead of 5) but not more right; the SIE models are what
+take the agent from 27 to 37 and from 2 to 0. The agent's thresholds were tuned for the SIE models, which favours them.
 
 The agent's four misses all asked rather than changing anything: the Hindi voice note's "बासठ हज़ार", a day off,
 "hisaab kal bhejta hoon" sorted as a price change, and a wrong suggested day on an order it stopped to ask about.
@@ -87,11 +90,10 @@ first run caught in our agent, and what changed (all in code, each with a test i
 Gemini's prompt wasn't changed after the first run. Two scoring decisions were changed after it, both in Gemini's
 favour: Shubh Vivah's part payment accepts counting only the firm ₹20,000 (Gemini's answer) as well as asking, and
 proposing the amount and day the month already has is no longer counted as going ahead wrongly (Gemini did it once).
-The hidden set is what says whether the fixes hold on messages nobody tuned for.
 
-## Writing the hidden set (Person 2)
+## Writing another set
 
-Copy the shape of `practice.json`: `name` (`"hidden"`), `about`, `today` (`"2026-12-03"`), and `cases`. For each
+Copy the shape of `practice.json`: `name`, `about`, `today` (`"2026-12-03"`), and `cases`. For each
 message:
 
 ```json
@@ -110,7 +112,7 @@ message:
   (Mohan, Raju). Someone the shop doesn't know is fine too: say what should happen.
 - Write the way people really write: typos, Hinglish, Hindi, half-sentences, emoji, voice notes, photos. Don't write
   to suit the agent.
-- A photo or voice note: put the file in `evals/inbox/hidden-files/` and give
-  `"image": "evals/inbox/hidden-files/bill.jpg"` or `"audio": "evals/inbox/hidden-files/note.ogg"` instead of `text`. No real people, bills or accounts: UPI IDs end in `@sim`.
+- A photo or voice note: put the file in `public/samples/` and give
+  `"image": "public/samples/bill.jpg"` or `"audio": "public/samples/note.ogg"` instead of `text`. No real people, bills or accounts: UPI IDs end in `@sim`.
 - Work the answer out from the shop's records, not from what you think the agent will say. If two answers are both
   fine (asking or doing nothing, for a scam), give both as a list.
