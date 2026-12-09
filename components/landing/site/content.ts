@@ -1,7 +1,7 @@
 /**
  * Every link and story number the landing page shows, in one place, so nothing drifts between sections.
  * Numbers are the SIMULATED Chashni Sweets sample shop (DEMO.md). Accuracy numbers are the measured practice-set result
- * in evals/inbox/results/practice.md (41 messages the agent was tuned on; the hidden set is not scored yet).
+ * in evals/inbox/results/practice.md (41 messages the agent was tuned on).
  */
 export const LINKS = {
   /** The working demo: the guided walk through the sample shop (app/(owner)/demo). */

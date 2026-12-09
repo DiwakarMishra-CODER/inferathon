@@ -11,7 +11,7 @@
   supplier requests go through the Margin Guard, are read by a guard model, and wait for her approval.
 - **Proof:** on 41 practice messages with known answers (run 7 Dec), SIE models plus code checks were fully right on
   37 (plain Gemini: 28) and went ahead wrongly 0 times (Gemini: 5). Every step shows which SIE model did what, every
-  Guard decision saves a receipt with all 9 rules, and 742 unit tests, 12 Postgres integration tests and the
+  Guard decision saves a receipt with all 9 rules, and 752 unit tests, 12 Postgres integration tests and the
   end-to-end tests run on every push.
 
 <p align="center"><img src=".github/readme/landing-hero.jpg" alt="The tmrw landing page: From promises to action. A shopkeeper at Chashni Sweets with tmrw's assistant, and cards for a ₹48,000 promise, a ₹25,000 payment received and the next action" width="860"></p>
@@ -20,8 +20,8 @@
 
 **Watch the demo (3 min):** https://youtu.be/rQsfO78hxKc - **Try it:** https://tmrw-inferathon.vercel.app
 
-**What's different:** a WhatsApp bot or a khata app stops at "entry saved". tmrw asks what each message does to the
-shop's month:
+**Why this isn't another khata bot:** a WhatsApp bot or a khata app stops at "entry saved". tmrw asks what each
+message does to the shop's month:
 
 - **Every message is weighed against the month.** "Doodh ka bill 62k ho gaya, guruvar tak bhej dena" isn't just a
   bill: tmrw shows that Thu 10 Dec goes from ₹7,000 short to ₹9,000 short.
@@ -29,6 +29,15 @@ shop's month:
   and checked against the UPI records every day. A promise that didn't arrive is flagged, not forgotten.
 - **When the month breaks, it plans the way out:** remind a customer, ask a supplier for a few days, move a bill,
   ranked and explained. Nothing moves until the owner taps.
+- **It's measured, not just demoed.** On 41 messages with known right answers, it was fully right on 37 and never
+  went ahead wrongly; plain Gemini was fully right on 28 and went ahead wrongly 5 times, and Gemini doing the SIE
+  models' jobs inside the same agent on 27 ([how accurate it is](#how-accurate-it-is-sie-versus-plain-gemini)).
+
+**SIE does the reading.** Ten Superlinked SIE models hear the voice notes, read the bill photos, put Hinglish into
+English, sort each message, pick out its details, match a vague promise to the right order, and check every
+outgoing message. Without SIE, tmrw can't read a voice note, a photo or a Hinglish text, and sends nothing, because
+the guard model must clear every message. Code then works out every amount and day
+([how tmrw uses SIE](#how-tmrw-uses-superlinked-sie)).
 
 ## In one minute
 
@@ -186,13 +195,13 @@ Texts, voice notes, bill photos and payment screenshots, in Hindi, Hinglish or E
 | Reply in the other person's language, with a guard model on every message, and money waiting for a person | Supplier requests in English, Hinglish or Hindi (customer reminders in Indian English); SIE's Qwen3Guard reads every outgoing message; every action that moves money or contacts someone waits for the owner |
 | Produce structured JSON with the messages it sends | Every reading is JSON with every step; every outgoing message sits in the outbox with its Guard receipt (all 9 rules and the guard model's verdict) |
 
-| The demo must show | In tmrw |
-|---|---|
-| Five cases, three formats, two languages | The `/inbox` samples: Hinglish texts, a Hindi voice note, a Hindi text, bill photos, payment screenshots |
-| One messy reference matched | "Woh shaadi wala order Monday ko clear kar dunga" linked to the right order |
-| One unclear case where the agent asks | 2.3 kg of a 500 g box; a promise with no day; a message that could fit two orders |
-| One case held back by a rule | A reminder over ₹10,000 waits for the owner (rule 8, receipt below); a reminder for a paid order is blocked (rule 1); a fake payment screenshot is caught |
-| The final output and messages | The kept change on the month, the simulated outbox, and the receipts |
+| The demo must show | In tmrw | In the [demo video](https://youtu.be/rQsfO78hxKc) |
+|---|---|---|
+| Five cases, three formats, two languages | The `/inbox` samples: Hinglish texts, a Hindi voice note, a Hindi text, bill photos, payment screenshots | [0:33](https://youtu.be/rQsfO78hxKc?t=33) a Hinglish text; [1:00](https://youtu.be/rQsfO78hxKc?t=60) a Hindi voice note; [1:09](https://youtu.be/rQsfO78hxKc?t=69) a bill photo; [1:21](https://youtu.be/rQsfO78hxKc?t=81) a payment screenshot; [1:33](https://youtu.be/rQsfO78hxKc?t=93) real WhatsApp messages |
+| One messy reference matched | "Woh shaadi wala order Monday ko clear kar dunga" linked to the right order | [1:09](https://youtu.be/rQsfO78hxKc?t=69) a parchi from Ramesh, who isn't in the contacts, matched to the dairy |
+| One unclear case where the agent asks | 2.3 kg of a 500 g box; a promise with no day; a message that could fit two orders | [1:00](https://youtu.be/rQsfO78hxKc?t=60) the Hindi voice note: not sure what it heard, so it asks |
+| One case held back by a rule | A reminder over ₹10,000 waits for the owner (rule 8, receipt below); a reminder for a paid order is blocked (rule 1); a fake payment screenshot is caught | [1:21](https://youtu.be/rQsfO78hxKc?t=81) a payment not in the UPI records: don't hand over the goods; [2:06](https://youtu.be/rQsfO78hxKc?t=126) a reminder over ₹10,000 waits for the owner; [2:27](https://youtu.be/rQsfO78hxKc?t=147) a repeat reminder for a paid order, blocked |
+| The final output and messages | The kept change on the month, the simulated outbox, and the receipts | [0:57](https://youtu.be/rQsfO78hxKc?t=57) the reading as JSON; [2:21](https://youtu.be/rQsfO78hxKc?t=141) the customer pays (simulated UPI); [2:27](https://youtu.be/rQsfO78hxKc?t=147) the receipt with all 9 rules; [2:39](https://youtu.be/rQsfO78hxKc?t=159) Thursday covered |
 
 ## What already exists
 
@@ -271,30 +280,38 @@ SIE or spend credit.
 
 ### How accurate it is: SIE versus plain Gemini
 
-`npm run accuracy` runs the inbox agent and plain Gemini (`gemini-3.5-flash-lite`, given the same shop records) on
-messages with known right answers, and scores both ([`evals/inbox`](evals/inbox/README.md)). Run on Mon 7 Dec 2026,
-on the final code, on the 41-message practice set (27 Hinglish, 5 Hindi, 9 English; 36 texts, 4 photos, 1 voice note):
+`npm run accuracy` scores three readers on messages with known right answers ([`evals/inbox`](evals/inbox/README.md)),
+on the 41-message practice set (27 Hinglish, 5 Hindi, 9 English; 36 texts, 4 photos, 1 voice note):
 
-| | tmrw (SIE models + code checks) | Plain Gemini |
-|---|---|---|
-| **Fully right** | **37 of 41 (90%)** | **28 of 41 (68%)** |
-| Right kind of message | 39 of 40 (98%) | 36 of 40 (90%) |
-| Right outcome (go ahead, ask, already there, nothing to do) | 39 of 41 (95%) | 29 of 41 (71%) |
-| Right amount | 30 of 30 (100%) | 28 of 31 (90%) |
-| Right day | 20 of 21 (95%) | 20 of 22 (91%) |
-| **Went ahead and was wrong** (lower is better) | **0** | **5** |
-| Asked when it didn't need to | 2 | 1 |
-| No answer (an error) | 0 | 2 |
-| Photos fully right | 4 of 4 | 0 of 4 |
-| Time per message (median) | 1.6 s | 1.5 s |
-| Cost of the whole set | 869 SIE credits ($0.0087) | 1,73,336 tokens |
+- **tmrw:** the SIE models plus our code checks. Re-run on the final code on Wed 9 Dec 2026.
+- **Gemini in our agent:** exactly the same agent code and checks, with Gemini (`gemini-3.5-flash-lite`) doing each
+  SIE model's job: listening, reading the photo, the English, the sorting, the details and the order match. Run on
+  Wed 9 Dec 2026. It shows what the SIE models add on their own.
+- **Plain Gemini:** one ordinary Gemini prompt with the same shop records and answer rules, the way most "AI reads
+  your messages" tools are built. Run on Mon 7 Dec 2026.
 
-The agent side was re-run live on Tue 8 Dec 2026 after the final audit fixes (agent-only, 872 SIE credits): still
-37 of 41 fully right and 0 went-ahead-wrong. The Gemini column above is the saved 7 Dec baseline, not a live rerun;
-both columns rescore exactly from the saved answers (`npm run accuracy -- --rescore`).
+| | tmrw (SIE models + code checks) | Gemini in our agent (same code checks) | Plain Gemini |
+|---|---|---|---|
+| **Fully right** | **37 of 41 (90%)** | **27 of 41 (66%)** | **28 of 41 (68%)** |
+| Right kind of message | 39 of 40 (98%) | 27 of 40 (68%) | 36 of 40 (90%) |
+| Right outcome (go ahead, ask, already there, nothing to do) | 39 of 41 (95%) | 30 of 41 (73%) | 29 of 41 (71%) |
+| Right amount | 30 of 30 (100%) | 20 of 30 (67%) | 28 of 31 (90%) |
+| Right day | 20 of 21 (95%) | 13 of 21 (62%) | 20 of 22 (91%) |
+| **Went ahead and was wrong** (lower is better) | **0** | **2** | **5** |
+| Asked when it didn't need to | 2 | 8 | 1 |
+| No answer (an error) | 0 | 0 | 2 |
+| Photos fully right | 4 of 4 | 2 of 4 | 0 of 4 |
+| Time per message (median) | 1.7 s | (spaced out for Gemini's free limits) | 1.5 s |
+| Cost of the whole set | 873 SIE credits ($0.0087) | Gemini's free tier | 1,73,336 tokens |
+
+**What the columns say.** Our code checks alone make Gemini safer (it went ahead wrongly 2 times instead of 5) but
+not more right: inside our agent, Gemini sorted fewer messages correctly (27 of 40, against 39 of 40 with SIE) and
+asked 8 times when it didn't need to. The SIE models are what make the agent right: 37 instead of 27, and 0 wrong
+go-aheads instead of 2. One caveat in SIE's favour: the agent's thresholds were tuned for the SIE models.
 "Went ahead and was wrong" is the number that matters for a shop: an answer that didn't ask and got something
-wrong, such as a wrong amount reaching the month or an unpaid order treated as paid. Every message and both answers
-are in [`evals/inbox/results/practice.md`](evals/inbox/results/practice.md).
+wrong, such as a wrong amount reaching the month or an unpaid order treated as paid. Every message and every answer
+is in [`evals/inbox/results/practice.md`](evals/inbox/results/practice.md); all three columns rescore exactly from the
+saved answers (`npm run accuracy -- --rescore`).
 
 tmrw's four misses all ended in a question, never in a wrong change: it asked about the Hindi voice note's
 "बासठ हज़ार" (₹62,000) when it needn't have, asked about a day off where there was nothing to do, called "the bill will
@@ -303,7 +320,7 @@ rightly stopped to ask about. On Thu 3 Dec, on the first 40 messages, it was 38 
 any fixes, 28 of 40 ([`evals/inbox`](evals/inbox/README.md) has that history).
 
 Read these numbers honestly: the agent was tuned on this practice set, so they show what it can do, not how it does
-on messages it has never seen. A hidden set written by someone who didn't build the agent is still to be scored.
+on messages it has never seen.
 
 ## Safety: nothing moves on its own
 
@@ -347,6 +364,14 @@ A receipt: a ₹48,000 reminder passes the first five rules but is over ₹10,00
 | Embedding | A list of numbers that captures what a text means, so texts can be compared by meaning |
 | Guard model | A model that reads a message and says whether it's safe to send |
 | Margin Guard | tmrw's own rule checker: plain code, no AI, that every action passes through |
+
+## Known limits
+
+- **WhatsApp replies.** Incoming WhatsApp messages are read live; replies wait for a verified WhatsApp sender
+  (Meta paused our unverified app, and Twilio's trial number sends only its own templates).
+- **Accuracy on unseen messages.** The 37 of 41 is on messages the agent was tuned on.
+- **An order with no items from the price list** ("1.5 lakh ka order") is kept as a note with the customer's own
+  figure and an advance to check, not priced, until the owner says what's in it.
 
 ## Run it yourself
 

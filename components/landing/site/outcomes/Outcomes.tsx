@@ -78,7 +78,7 @@ export function Outcomes() {
         </div>
 
         <p className={o.note} data-reveal="fade" style={d(700)}>
-          The agent was tuned on these {practiceSize} messages. A hidden test set is next.{" "}
+          The agent was tuned on these {practiceSize} messages, so they show what it can do.{" "}
           <a href={LINKS.accuracy} target="_blank" rel="noopener noreferrer" className={o.noteLink}>
             See the results
             <span className={s.srOnly}> (opens in a new tab)</span>
