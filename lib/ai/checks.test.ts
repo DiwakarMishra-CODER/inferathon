@@ -17,5 +17,7 @@ describe("checking AI text", () => {
     expect(problemWith("All good on Thu 10 Dec 🎉", allowed)).toBe("emoji");
     expect(problemWith("Unlock your cash on Thu 10 Dec.", allowed)).toContain("unlock");
     expect(problemWith("  ", allowed)).toBe("empty");
+    expect(problemWith("Namaste Doodhwala ji ji, Thu 10 Dec is ₹7,000 short.", allowed)).toContain("ji ji");
+    expect(problemWith("Namaste Lakshmi ji, ji haan, Thu 10 Dec.", allowed)).toBeNull();
   });
 });

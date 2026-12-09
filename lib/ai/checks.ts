@@ -45,6 +45,9 @@ export function problemWith(text: string, allowed: Allowed): string | null {
   // A field name from the input leaking into the prose ("the paymentsTotal of ₹95,000").
   const field = text.match(/\b[a-z]+(?:[A-Z][a-z0-9]*)+\b|\b[a-z]+_[a-z0-9_]+\b/);
   if (field) return `a code name: ${field[0]}`;
+  // "Namaste Doodhwala ji ji": an honorific said twice.
+  const doubled = text.match(/\b(ji|sir|sahab|saheb|bhai|bhaiya)\s+\1\b/i) ?? text.match(/(जी)\s+\1/);
+  if (doubled) return `a doubled word: ${doubled[0]}`;
   const centForms = new Set([...allowed.cents].flatMap(rupeeForms));
   for (const raw of text.match(NUMBER) ?? []) {
     const token = normal(raw);

@@ -6,7 +6,7 @@ import { formatRupees, formatShortfall } from "@/lib/shared/money";
 import type { InboxContext, OpenOrder } from "./context";
 import { askForDay, dayNamedIn, resolveDay } from "./dates";
 import { billAddsUp, billTotal, dueLine, normalizeUtr, plainLines, upiIdsIn, utrIn, withoutItemRows } from "./documents";
-import { amountOf, amountsIn, normalizeDigits, replacedAmount, type FoundAmount } from "./numbers";
+import { advanceSplit, amountOf, amountsIn, normalizeDigits, perUnitPrice, replacedAmount, saysAdvance, type FoundAmount } from "./numbers";
 import { orderTotal, pricedLines, quantitiesInMessage, readOrder } from "./order";
 import { describeSender, findNamedContact, matchContact } from "./people";
 import { creditOnBill } from "./credits";
@@ -132,6 +132,8 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
   let runnerUp: InboxResult["runnerUp"] = null;
   let fields: InboxResult["fields"] = {};
   let amount: FoundAmount | null = null;
+  /** An advance the message says was paid on the order, kept apart from the order's amount. */
+  let advancePaid: FoundAmount | null = null;
   let date: IsoDate | null = null;
   let proposal: InboxProposal | null = null;
   let impact: InboxImpact | null = null;
@@ -188,6 +190,12 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
   }
   original = original.slice(0, THRESHOLDS.maxTextChars);
   if (original.replace(/\s/g, "").length < THRESHOLDS.minTextChars) {
+    if (source === "TEXT" && original.trim() !== "") {
+      // "ok ji", "👍": a reply, not news. Nothing changes and nothing needs asking.
+      kind = "nothing_to_do";
+      byCode("check", "Too short to change anything", Date.now(), `"${original.trim()}" says nothing for the month.`);
+      return finish("NO_ACTION");
+    }
     questions.push(source === "TEXT" ? "The message is empty." : "I couldn't read this. Can you type what it says?");
     return finish("QUESTION");
   }
@@ -287,7 +295,7 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
   started = Date.now();
   const notes: string[] = [];
   // "a new one", "it": the field model sometimes returns a stand-in word, not the item.
-  if (fields.what && /^(?:(?:a|an|the)\s+)?(?:new\s+)?(?:one|it|this|that|them|these)$/i.test(fields.what.trim())) delete fields.what;
+  if (fields.what && /^(?:(?:a|an|the)\s+)?(?:new\s+)?(?:one|it|this|that|them|these|order|orders)$/i.test(fields.what.trim())) delete fields.what;
   const spanAmount = fields.amount ? amountOf(fields.amount) : null;
   const distinct = [...new Map(originalAmounts.map((a) => [a.cents, a])).values()];
   // A bill: its own total line, never an item line; and its lines must add up.
@@ -296,6 +304,8 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
   const replaced = distinct.length === 2 ? replacedAmount(original) : null;
   // "8-9 hazaar": one range, whose top is the most it may cost.
   const oneRange = distinct.length > 1 && new Set(distinct.map((a) => a.text)).size === 1;
+  // "1.5 lakh ka order, advance 25k bhej diya": an order's amount and the advance paid on it, each in its own clause.
+  const split = kind === "customer_order" && distinct.length === 2 ? advanceSplit(original, distinct) : null;
   if (total) {
     amount = { cents: total.cents, text: total.line, approximate: false };
     notes.push(`Total ${formatRupees(total.cents)}, from the bill's line "${clip(total.line, 80)}".`);
@@ -308,6 +318,10 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
   } else if (replaced) {
     amount = replaced.to;
     notes.push(`Amount ${formatRupees(replaced.to.cents)}, in place of ${formatRupees(replaced.from.cents)} ("${replaced.words}").`);
+  } else if (split) {
+    amount = split.order;
+    advancePaid = split.advance;
+    notes.push(`An order of ${formatRupees(split.order.cents)} ("${split.order.text}") and an advance of ${formatRupees(split.advance.cents)} ("${split.advance.text}").`);
   } else if (oneRange && kind === "staff_request") {
     amount = distinct.reduce((a, b) => (b.cents > a.cents ? b : a));
     notes.push(`Cost up to ${formatRupees(amount.cents)}, the top of "${distinct[0]!.text}".`);
@@ -323,6 +337,11 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
     notes.push(`"${fields.amount}" isn't an amount code can read.`);
   }
   if (amount?.approximate) questions.push(`I heard "${amount.text}". Is it ${formatRupees(amount.cents)}?`);
+  // "1100 ka ek": the price of one. Code doesn't guess how many; the owner says the total.
+  if (amount && kind !== "customer_order" && perUnitPrice(original, amount)) {
+    questions.push(`${formatRupees(amount.cents)} is the price of one ("${clip(amount.text, 30)}"). How many, and what's the total?`);
+    notes.push(`${formatRupees(amount.cents)} is a price for one, not the total.`);
+  }
 
   // A bill's "due by" line comes before any other day on it (the bill's own date isn't when to pay).
   const billDue = kind === "supplier_bill" ? dueLine(original) : null;
@@ -461,7 +480,11 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
       // Staff pass on a supplier's bill: find the supplier the message names, and ask the owner to check with them.
       const supplier = from.kind === "SUPPLIER" ? from : from.kind === "STAFF" ? findNamedContact(`${original}\n${english ?? ""}`, ctx.contacts, "SUPPLIER") : null;
       if (!supplier) {
-        questions.push("Which supplier is this bill from?");
+        questions.push(
+          from.kind === "UNKNOWN" && input.sender.trim()
+            ? `${from.name} isn't one of your suppliers. Is this a new supplier, or which supplier is this bill from?`
+            : "Which supplier is this bill from?",
+        );
         say("The sender isn't one of your suppliers, so there's no payment to match.", false);
         break;
       }
@@ -506,6 +529,12 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
           trace.push({ step: "match", title: "Found earlier messages about it", model: MODELS.evidence, ms: Date.now() - looking, credits: null, detail: useful.length > 0 ? useful.map((h) => `"${clip(h.text, 80)}"`).join("; ") : "No earlier messages from them saved yet.", ok: true });
           if (useful.length > 0) earlier = ` Earlier: ${useful.map((h) => `"${clip(h.text, 80)}"`).join("; ")}.`;
         }
+      }
+      if (from.kind === "UNKNOWN") {
+        // Nothing matches: say so plainly, and ask who they are before which order.
+        questions.push(input.sender.trim() ? `${from.name} isn't one of your contacts. Who is ${from.name}, and which order is this payment for?` : "Who sent this, and which order is this payment for?");
+        say(`${from.name} isn't in your customers, so there's no order to link the promise to.`, false);
+        break;
       }
       if (from.kind !== "CUSTOMER" || !order) {
         questions.push("Which order is this payment for?");
@@ -719,8 +748,14 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
     }
 
     case "customer_order": {
-      const what = fields.what ?? "an order";
-      const advance = amount ? ` They mention ${formatRupees(amount.cents)}: if that's an advance, check it's in your UPI records before you start.` : "";
+      const what = fields.what ?? null;
+      const advance = advancePaid
+        ? ` They say they've sent ${formatRupees(advancePaid.cents)} as an advance: check it's in your UPI records before you start.`
+        : amount && saysAdvance(original, amount)
+          ? ` They say they're sending ${formatRupees(amount.cents)} as an advance: check it's in your UPI records before you start.`
+          : amount
+            ? ` They mention ${formatRupees(amount.cents)}: if that's an advance, check it's in your UPI records before you start.`
+            : "";
       // Code prices the order from the shop's own price list: the message first; the English only when the message
       // itself names nothing on the list, and then only with quantities the message itself says.
       const pricing = Date.now();
@@ -742,7 +777,7 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
         ...(customerKnown || newCustomer ? [] : ["Who is this order from?"]),
         ...reading.problems,
         ...unsaid.map((l) => `The English says "${l.words}", which isn't in the message. How much does ${from.name} want?`),
-        ...(date ? [] : [`When does ${from.name} need ${what}?`]),
+        ...(date ? [] : [`When does ${from.name} need ${what ?? "the order"}?`]),
       ];
       byCode(
         "check",
@@ -754,7 +789,9 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
       questions.push(...asks);
       if (asks.length > 0 || reading.lines.length === 0 || !date) {
         const sofar = reading.lines.length > 0 ? ` So far: ${pricedLines(reading.lines)}` : "";
-        proposal = { kind: "NOTE", title: `New order from ${from.name}: ${what}${date ? ` for ${formatDay(date)}` : ""}`, detail: `Read from the message.${sofar}${creditNote}${advance}`, amountCents: amount?.cents ?? null, date, payeeId: null, dueId: null, orderId: null };
+        const stated = advancePaid && amount ? `${formatRupees(amount.cents)} by their figure` : null;
+        const about = what ?? stated;
+        proposal = { kind: "NOTE", title: `New order from ${from.name}${about ? `: ${about}` : ""}${date ? ` for ${formatDay(date)}` : ""}`, detail: `Read from the message.${sofar}${creditNote}${advance}`, amountCents: amount?.cents ?? null, date, payeeId: null, dueId: null, orderId: null };
         say("Not saved as an order until the questions are answered.", false);
         break;
       }

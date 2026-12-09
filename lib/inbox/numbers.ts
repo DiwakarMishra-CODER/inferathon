@@ -238,3 +238,43 @@ export function amountOf(span: string): FoundAmount | null {
   if (all.length === 0) return null;
   return all.reduce((a, b) => (b.cents > a.cents ? b : a));
 }
+
+const ADVANCE = /\b(?:advance|adv|token|booking|bayana|bayaana)\b|एडवांस|अग्रिम|बयाना/i;
+
+/** The clause of `text` an amount sits in, or null when it isn't in exactly one. */
+function clauseOfText(text: string, a: FoundAmount): string | null {
+  const found = text.split(/,(?!\d)|;|\n|\.(?!\d)|\b(?:aur|and|but|par)\b|और/i).filter((c) => c.includes(a.text));
+  return found.length === 1 ? found[0]! : null;
+}
+
+/** "1000 advance bhej rahi hoon": the amount's own clause calls it an advance. */
+export function saysAdvance(text: string, amount: FoundAmount): boolean {
+  const clause = clauseOfText(text, amount);
+  return clause !== null && ADVANCE.test(clause);
+}
+
+const PER_UNIT = /\b(?:ka|ki|ke)\s+ek\b|\bek\s+ka\b|\beach\b|\bper\s+(?:piece|pc|pcs|unit|cylinder|kg|kilo|packet|box|litre|liter)\b|\b(?:har\s+ek|prati)\b|प्रति|एक\s+का|का\s+एक/i;
+
+/** "2 naye chahiye, 1100 ka ek": the amount is the price of one, not the total. */
+export function perUnitPrice(text: string, amount: FoundAmount): boolean {
+  const clause = clauseOfText(text, amount);
+  return clause !== null && PER_UNIT.test(clause);
+}
+
+/**
+ * "1.5 lakh ka order, advance 25k bhej diya": two amounts, one said to be an advance. Each must sit in its own
+ * clause (split at commas between words, full stops, "aur", "and"), and exactly one clause names an advance; then that
+ * amount is the advance and the other is the order. Anything less clear stays a "Which amount?" question.
+ */
+export function advanceSplit(text: string, amounts: FoundAmount[]): { order: FoundAmount; advance: FoundAmount } | null {
+  if (amounts.length !== 2) return null;
+  const clauseOf = (a: FoundAmount) => clauseOfText(text, a);
+  const [first, second] = amounts as [FoundAmount, FoundAmount];
+  const c1 = clauseOf(first);
+  const c2 = clauseOf(second);
+  if (!c1 || !c2 || c1 === c2) return null;
+  const a1 = ADVANCE.test(c1);
+  const a2 = ADVANCE.test(c2);
+  if (a1 === a2) return null;
+  return a1 ? { order: second, advance: first } : { order: first, advance: second };
+}

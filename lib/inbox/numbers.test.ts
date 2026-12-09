@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountOf, amountsIn, replacedAmount } from "./numbers";
+import { advanceSplit, amountOf, amountsIn, perUnitPrice, replacedAmount, saysAdvance } from "./numbers";
 
 const cents = (text: string) => amountsIn(text).map((a) => a.cents);
 
@@ -61,5 +61,35 @@ describe("amounts the way they arrive on an Indian shop's phone", () => {
     expect(replacedAmount("is Saturday se 9000 ki jagah 9,600 lagega")).toMatchObject({ from: { cents: 9_000_00 }, to: { cents: 9_600_00 }, words: "ki jagah" });
     expect(replacedAmount("it will be Rs 9,600 instead of Rs 9,000")).toMatchObject({ from: { cents: 9_000_00 }, to: { cents: 9_600_00 } });
     expect(replacedAmount("Bill 61,000 ya 62,000 ke beech aayega")).toBeNull();
+  });
+});
+
+describe("an order and its advance in one message", () => {
+  const split = (text: string) => {
+    const r = advanceSplit(text, amountsIn(text));
+    return r ? { order: r.order.cents, advance: r.advance.cents } : null;
+  };
+  it("keeps the advance apart from the order when each has its own clause", () => {
+    expect(split("1.5 lakh ka order, advance 25k bhej diya")).toEqual({ order: 1_50_000_00, advance: 25_000_00 });
+    expect(split("25k advance bheja hai aur total order 1.2 lakh ka hai")).toEqual({ order: 1_20_000_00, advance: 25_000_00 });
+  });
+  it("stays unsure when nothing, or everything, says advance", () => {
+    expect(split("1.5 lakh ka order, 25k bhej diya")).toBeNull();
+    expect(split("advance 25k ya 30k, order 1.5 lakh")).toBeNull();
+  });
+});
+
+describe("what an amount is said to be", () => {
+  const first = (text: string) => amountsIn(text)[0]!;
+  it("an advance, when its own clause says so", () => {
+    const text = "2 kg kaju katli chahiye 12 tarikh ko, 1000 advance bhej rahi hoon";
+    expect(saysAdvance(text, first(text))).toBe(true);
+    const plain = "2 kg kaju katli chahiye, 1000 bhej rahi hoon";
+    expect(saysAdvance(plain, first(plain))).toBe(false);
+  });
+  it("the price of one, not the total", () => {
+    for (const text of ["2 naye chahiye, 1100 ka ek", "two cylinders at 1100 each", "2 चाहिए, एक का 1100"]) expect(perUnitPrice(text, first(text))).toBe(true);
+    const total = "2 naye cylinder chahiye, 2200 lagenge";
+    expect(perUnitPrice(total, first(total))).toBe(false);
   });
 });

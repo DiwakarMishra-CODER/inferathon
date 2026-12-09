@@ -153,6 +153,13 @@ describe("the hero: the dairy's bill went up", () => {
 });
 
 describe("customers", () => {
+  it("a promise from someone who isn't a contact says so, and asks who they are", async () => {
+    const { sie } = stand({ english: "I will pay by tomorrow.", kinds: spread(["payment_promise", 0.8], ["payment_made", 0.1]), fields: { when: "tomorrow" } }); // STAND-IN
+    const r = await readMessage({ sender: "Ramesh", text: "kal tak paisa de dunga" }, sie, ctx);
+    expect(r.status).toBe("QUESTION");
+    expect(r.questions).toContain("Ramesh isn't one of your contacts. Who is Ramesh, and which order is this payment for?");
+  });
+
   it("a promise to pay tomorrow covers the short day, counted as promised", async () => {
     const { sie } = stand({
       english: "Namaste ji, we will definitely make the payment of 48,000 tomorrow. We got a bit late due to wedding work. - Shubh Vivah Caterers", // RECORDED
@@ -351,6 +358,26 @@ describe("staff, suppliers and greetings", () => {
     expect(r.status).toBe("NO_ACTION");
     expect(calls).toEqual(["decide"]);
   });
+
+  it("a short reply like 'ok ji' is nothing to do, not an empty message, and calls no model", async () => {
+    const { sie, calls } = stand({});
+    const r = await readMessage({ sender: "Doodhwala Dairy", text: "ok ji" }, sie, ctx);
+    expect(r).toMatchObject({ status: "NO_ACTION", kind: "nothing_to_do", questions: [] });
+    expect(calls).toEqual([]);
+  });
+
+  it("a price for one is asked about, never taken as the total", async () => {
+    const { sie } = stand({ kinds: spread(["staff_request", 0.7], ["customer_order", 0.1]), fields: { what: "gas cylinder", amount: "1100" } }); // STAND-IN
+    const r = await readMessage({ sender: "Mohan", text: "gas cylinder khatam ho gaya, 2 naye chahiye, 1100 ka ek" }, sie, ctx);
+    expect(r.status).toBe("QUESTION");
+    expect(r.questions).toContain(`₹1,100 is the price of one ("1100"). How many, and what's the total?`);
+  });
+
+  it("a bill from someone who isn't a supplier says so", async () => {
+    const { sie } = stand({ kinds: spread(["supplier_bill", 0.8], ["customer_order", 0.05]), fields: { amount: "Rs 8,500", when: "Friday" } }); // STAND-IN
+    const r = await readMessage({ sender: "Sunil", text: "Hi, Sunil from Sharma Packaging. Your box order bill is Rs 8,500, due Friday." }, sie, ctx);
+    expect(r.questions).toContain("Sunil isn't one of your suppliers. Is this a new supplier, or which supplier is this bill from?");
+  });
 });
 
 describe("a supplier's money off the next bill (B6)", () => {
@@ -518,6 +545,18 @@ describe("a WhatsApp order becomes a real order (B1)", () => {
     const noDay = await readMessage({ sender: "Neha Agarwal", text: "2 kg kaju katli chahiye" }, stand({ ...order, english: "I need 2 kg kaju katli.", fields: { what: "kaju katli" } }).sie, ctx);
     expect(noDay).toMatchObject({ status: "QUESTION", proposal: { kind: "NOTE" } });
     expect(noDay.questions).toContain("When does Neha Agarwal need kaju katli?");
+  });
+
+  it("an order and the advance paid on it: no 'Which amount?', and the advance is to be checked in the UPI records", async () => {
+    const r = await readMessage(
+      { sender: "Rohit Malhotra", text: "1.5 lakh ka order, advance 25k bhej diya" },
+      stand({ english: "An order of 1.5 lakh, I have sent an advance of 25k.", kinds: spread(["customer_order", 0.7], ["payment_made", 0.2]), fields: { what: "order" } }).sie, // STAND-IN
+      ctx,
+    );
+    expect(r.questions.some((q) => q.startsWith("Which amount"))).toBe(false);
+    expect(r.questions).toContain("When does Rohit Malhotra need the order?");
+    expect(r.proposal).toMatchObject({ kind: "NOTE", title: "New order from Rohit Malhotra: ₹1,50,000 by their figure", amountCents: 1_50_000_00 });
+    expect(r.proposal!.detail).toContain("They say they've sent ₹25,000 as an advance: check it's in your UPI records");
   });
 });
 
