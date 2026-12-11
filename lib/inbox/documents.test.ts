@@ -26,6 +26,8 @@ describe("what OCR gives back, read by code (recorded SIE replies)", () => {
   it("finds the line that says when to pay", () => {
     expect(dueLine(ghee)).toBe("Payment due by: 18/12/2026 (30 days credit)");
     expect(dueLine(parchi)).toBe("Guruvar 10/12 tak dena");
+    expect(plainLines("Doodh: $1300 \\, \\text{L} \\times 40 = 52,000$")).toBe("Doodh: 1300 L x 40 = 52,000");
+    expect(dueLine("Bill: 1/12 to 10/12\nTOTAL = 62,000\nGurwar 10/12 take dena")).toBe("Gurwar 10/12 take dena");
   });
 
   it("reads a screenshot's spaced UTR and its UPI IDs", () => {

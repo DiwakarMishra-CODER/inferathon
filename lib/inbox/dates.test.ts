@@ -16,6 +16,7 @@ describe("days the way people write them", () => {
   it("reads weekdays; today's own weekday means next week's", () => {
     expect([day("Saturday"), day("shanivar"), day("शनिवार")]).toEqual(["2026-12-05", "2026-12-05", "2026-12-05"]);
     expect([day("by Thursday"), day("guruvar tak"), day("गुरुवार")]).toEqual(["2026-12-10", "2026-12-10", "2026-12-10"]);
+    expect(day("Gurwar 10/12 take dena")).toBe("2026-12-10");
     expect(resolveDay("guruvar tak", TODAY).note).toBe('"guruvar tak" read as next week\'s, Thu 10 Dec, because today is Thu 3 Dec');
   });
 

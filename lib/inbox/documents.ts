@@ -24,6 +24,11 @@ export function plainLines(ocr: string): string {
     .split("\n")
     .map((line) =>
       line
+        // OCR writes handwritten sums as LaTeX: "$1300 \, \text{L} \times 40 = 52,000$" is "1300 L x 40 = 52,000".
+        .replace(/\\text\{([^}]*)\}/g, "$1")
+        .replace(/\\times/g, "x")
+        .replace(/\\[,;:! ]/g, " ")
+        .replace(/\$/g, "")
         .replace(/^\s*#{1,6}\s*/, "")
         .replace(/\*\*|__|`/g, "")
         .replace(/^\s*[-*]{3,}\s*$/, "")
@@ -42,7 +47,8 @@ const TOTAL_STRONG = /\b(?:grand total|total amount due|amount due|net payable|t
 const TOTAL_PLAIN = /\btotal\b|कुल/i;
 const SUBTOTAL = /\bsub\s*-?\s*total\b/i;
 const TAX = /\b(?:gst|cgst|sgst|igst|tax|vat|cess)\b/i;
-const DUE = /\b(?:due|pay by|payable by|last date|tak dena|tak bhej|tak de|tak dedo)\b|तक\s*(?:दे|भेज)/i;
+// "take dena": how OCR often reads a handwritten "tak dena".
+const DUE = /\b(?:due|pay by|payable by|last date|tak dena|take dena|tak bhej|tak de|tak dedo)\b|तक\s*(?:दे|भेज)/i;
 
 const lastAmount = (line: string): Cents | null => amountsIn(line).at(-1)?.cents ?? null;
 

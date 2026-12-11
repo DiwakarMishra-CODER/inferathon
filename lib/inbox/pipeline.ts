@@ -212,7 +212,7 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
   if (from.kind === "UNKNOWN" && source === "PHOTO") {
     // A bill names its supplier at the top: try its first lines, one at a time.
     for (const line of original.split("\n").slice(0, 4)) {
-      const named = matchContact(line, ctx.contacts);
+      const named = matchContact(line, ctx.contacts, true);
       if (named.kind !== "UNKNOWN") {
         from = named;
         foundOnPhoto = true;
@@ -293,7 +293,9 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
     fromSie("fields", "Picked out the details", r.info, shown || "No details found.");
   } catch (error) {
     if (!(error instanceof SieUnsure)) throw error;
-    trace.push({ step: "fields", title: "Couldn't pick out the details", model: MODELS.fields, ms: 0, credits: null, detail: `${error.message} Code reads the amount and day from the message itself.`, ok: false });
+    // SIE's own error text ("the response could not be returned because of an internal error") reads like a crash in
+    // the work panel, though nothing is lost: code reads every amount and day itself either way. Say that plainly.
+    trace.push({ step: "fields", title: "Couldn't pick out the details", model: MODELS.fields, ms: 0, credits: null, detail: "SIE's details model didn't answer this time. Code reads the amount and day from the message itself.", ok: false });
   }
 
   // 6. Amount, day and payment reference, read by code from the message itself.

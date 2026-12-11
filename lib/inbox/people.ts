@@ -33,7 +33,28 @@ function tokens(name: string): string[] {
 
 const full = (name: string) => tokens(name).join(" ");
 
-export function matchContact(sender: string, contacts: readonly Contact[]): InboxContact {
+/** One letter added, dropped or changed: an OCR slip on a long word ("OODHWALA" for "Doodhwala"). */
+function oneLetterApart(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  let j = 0;
+  let edits = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) { i++; j++; continue; }
+    if (++edits > 1) return false;
+    if (a.length > b.length) i++;
+    else if (b.length > a.length) j++;
+    else { i++; j++; }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1;
+}
+
+/**
+ * `ocr`: the name was read from a photo, where one letter of a long word can slip. Only words of 6 letters or more may
+ * be one letter off, and only when exactly one contact fits, so short names ("Kamla" and "Sarla") stay exact.
+ */
+export function matchContact(sender: string, contacts: readonly Contact[], ocr = false): InboxContact {
   const name = sender.trim();
   const unknown: InboxContact = { kind: "UNKNOWN", id: null, name: name || "Someone" };
   if (!name) return unknown;
@@ -48,7 +69,12 @@ export function matchContact(sender: string, contacts: readonly Contact[]): Inbo
     const own = new Set(tokens(c.name));
     return words.every((w) => own.has(w));
   });
-  return hits.length === 1 ? pick(hits[0]!) : unknown;
+  if (hits.length === 1 || !ocr) return hits.length === 1 ? pick(hits[0]!) : unknown;
+  const near = contacts.filter((c) => {
+    const own = tokens(c.name);
+    return words.every((w) => own.some((t) => t === w || (w.length >= 6 && t.length >= 6 && oneLetterApart(w, t))));
+  });
+  return near.length === 1 ? pick(near[0]!) : unknown;
 }
 
 /** "Dairy" is generic in a sender's name (another dairy may write), but in a message it means the shop's own dairy. */

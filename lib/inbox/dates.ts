@@ -35,7 +35,7 @@ const WEEKDAYS: string[][] = [
   ["monday", "mon", "somvar", "somwar", "somvaar", "सोमवार"],
   ["tuesday", "tue", "tues", "mangalvar", "mangalwar", "mangalvaar", "मंगलवार"],
   ["wednesday", "wed", "budhvar", "budhwar", "budhvaar", "बुधवार"],
-  ["thursday", "thu", "thurs", "guruvar", "guruwar", "guruvaar", "brihaspativar", "गुरुवार", "बृहस्पतिवार"],
+  ["thursday", "thu", "thurs", "guruvar", "guruwar", "guruvaar", "gurwar", "gurvar", "brihaspativar", "गुरुवार", "बृहस्पतिवार"],
   ["friday", "fri", "shukravar", "shukrawar", "shukravaar", "शुक्रवार"],
   ["saturday", "sat", "shanivar", "shaniwar", "shanivaar", "शनिवार"],
 ];

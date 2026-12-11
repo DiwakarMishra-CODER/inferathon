@@ -26,6 +26,15 @@ describe("who sent it", () => {
     expect(matchContact("Rohan Mehta", CONTACTS)).toEqual({ kind: "UNKNOWN", id: null, name: "Rohan Mehta" });
   });
 
+  it("forgives one OCR slip in a long name on a photo, and nowhere else", () => {
+    expect(matchContact("OODHWALA DAIRY", CONTACTS, true).id).toBe("p_milk");
+    expect(matchContact("OODHWALA DAIRY", CONTACTS).kind).toBe("UNKNOWN");
+    expect(matchContact("Doodhwalla Dairy", CONTACTS, true).id).toBe("p_milk");
+    // Short names stay exact, and two slips are too many.
+    expect(matchContact("Mohun", CONTACTS, true).kind).toBe("UNKNOWN");
+    expect(matchContact("Odhwala Dairy", CONTACTS, true).kind).toBe("UNKNOWN");
+  });
+
   it("never matches someone new to a contact who only shares a surname or first name", () => {
     expect(matchContact("Ritu Joshi", CONTACTS).kind).toBe("UNKNOWN");
     expect(matchContact("Kavita Gupta", CONTACTS).kind).toBe("UNKNOWN");
