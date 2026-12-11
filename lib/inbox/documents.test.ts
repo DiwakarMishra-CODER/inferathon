@@ -28,6 +28,9 @@ describe("what OCR gives back, read by code (recorded SIE replies)", () => {
     expect(dueLine(parchi)).toBe("Guruvar 10/12 tak dena");
     expect(plainLines("Doodh: $1300 \\, \\text{L} \\times 40 = 52,000$")).toBe("Doodh: 1300 L x 40 = 52,000");
     expect(dueLine("Bill: 1/12 to 10/12\nTOTAL = 62,000\nGurwar 10/12 take dena")).toBe("Gurwar 10/12 take dena");
+    // However OCR spells "tak", a weekday beside a date is the day to pay; the bill's period never is.
+    expect(dueLine("OODHWALA DAIRY\nBill: 1/12 to 10/12\nTOTAL = 62,000\nGurwar 10/12 tab dena")).toBe("Gurwar 10/12 tab dena");
+    expect(dueLine("Bill: 1/12 to 10/12\nTOTAL = 62,000")).toBeNull();
   });
 
   it("reads a screenshot's spaced UTR and its UPI IDs", () => {

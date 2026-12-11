@@ -120,6 +120,23 @@ describe("the hero: the dairy's bill went up", () => {
     expect(r.totalCredits).toBe(3);
   });
 
+  it("a real handwritten parchi, as the live OCR read it on 11 Dec, is the dairy's bill for Thu 10 Dec", async () => {
+    const ocr = "OODHWALA DAIRY\nTo: Chashni Sweets\nBill: 1/12 to 10/12\nDoodh: 1300 L x 40 = 52,000\nKoya: 50 kg x 200 = 10,000\nTOTAL = 62,000\nGurwar 10/12 tab dena\n- Ramesh"; // RECORDED
+    const { sie } = stand({ ocr, english: "The milk bill is Rs 62,000, pay by Thursday 10/12.", kinds: spread(["supplier_bill", 0.79], ["nothing_to_do", 0.1]) }); // STAND-IN except ocr
+    const r = await readMessage({ sender: "Ramesh", image: new Uint8Array([1, 2, 3]) }, sie, ctx);
+    expect(r.from).toMatchObject({ kind: "SUPPLIER", name: "Doodhwala Dairy" });
+    expect(r).toMatchObject({ status: "CHECKS_PASSED", date: "2026-12-10", amountCents: 62_000_00 });
+    expect(r.trace.find((t) => t.step === "check")!.detail).toContain("The bill adds up");
+  });
+
+  it("a day that reads as most of a year away is asked about, never put on the month", async () => {
+    const { sie } = stand({ english: "The milk bill is Rs 62,000, pay it on 1/12.", kinds: spread(["supplier_bill", 0.8], ["nothing_to_do", 0.05]), fields: { amount: "62000" } }); // STAND-IN
+    const r = await readMessage({ sender: "Doodhwala Dairy", text: "doodh ka bill 62000, 1/12 ko dena" }, sie, ctx);
+    expect(r.status).toBe("QUESTION");
+    expect(r.questions.some((q) => q.includes("most of a year away"))).toBe(true);
+    expect(r.date).not.toBe("2027-12-01");
+  });
+
   it("the same bill as a Hindi voice note: Whisper's slip becomes a question, not a guess", async () => {
     const { sie, calls } = stand({
       transcript: "लक्षमी जी, इस बार दूद का बिल बासत हजार रुपए है, गुरुवार तक घेज दीजे.", // RECORDED

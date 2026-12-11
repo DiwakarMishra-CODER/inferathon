@@ -99,8 +99,15 @@ export function withoutItemRows(text: string): string {
 }
 
 /** The line that says when to pay ("Payment due by: 18/12/2026", "Guruvar 10/12 tak dena"), or null. */
+// A weekday named next to a date on a bill is the day to pay ("Gurwar 10/12 tab dena"), however OCR spells "tak".
+const WEEKDAY_WORD = /\b(?:mon|tue|wed|thu|fri|sat|sun)(?:day)?\b|\b(?:som|mangal|budh|guru|gur|shukra|shani|ravi|it)(?:u|a)?(?:v|w)aa?r\b|सोमवार|मंगलवार|बुधवार|गुरुवार|शुक्रवार|शनिवार|रविवार/i;
+const DATE_NUMBERS = /\b\d{1,2}\s*[/.-]\s*\d{1,2}\b/;
+// "Bill: 1/12 to 10/12" is the period the bill covers, never the day to pay.
+const DATE_RANGE = /\d{1,2}\s*[/.-]\s*\d{1,2}\s*(?:to|se|till|until|-|–)\s*\d{1,2}\s*[/.-]\s*\d{1,2}/i;
+
 export function dueLine(text: string): string | null {
-  return text.split("\n").find((l) => DUE.test(l) && !TOTAL_STRONG.test(l) && !TOTAL_PLAIN.test(l)) ?? null;
+  const lines = text.split("\n").filter((l) => !TOTAL_STRONG.test(l) && !TOTAL_PLAIN.test(l) && !DATE_RANGE.test(l));
+  return lines.find((l) => DUE.test(l)) ?? lines.find((l) => WEEKDAY_WORD.test(l) && DATE_NUMBERS.test(l)) ?? null;
 }
 
 /** UPI IDs written in the text ("chashni.sweets@sim"), lower-case, in order. */

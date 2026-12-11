@@ -363,6 +363,12 @@ export async function readMessage(input: InboxInput, sie: SieApi, ctx: InboxCont
     day = own;
   }
   date = day.date;
+  // A day that lands most of a year away ("1/12" read on 3 Dec as next December) is a misread, not a plan: ask.
+  if (date && daysBetween(refDay, date) > 180) {
+    questions.push(`The day reads as ${formatDay(date)} ${date.slice(0, 4)}, most of a year away. Which day is it?`);
+    notes.push(`Day ${formatDay(date)} ${date.slice(0, 4)} is most of a year away, so it isn't used.`);
+    date = null;
+  }
   if (date) notes.push(`Day ${formatDay(date)}${day.note ? `: ${day.note}` : ""}.`);
   if (day.vague) notes.push(day.note ?? "The day is vague.");
   if (utr) notes.push(`UTR ${utr}.`);

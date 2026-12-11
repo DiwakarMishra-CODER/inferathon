@@ -11,7 +11,7 @@
   supplier requests go through the Margin Guard, are read by a guard model, and wait for her approval.
 - **Proof:** on 41 practice messages with known answers (run 7 Dec), SIE models plus code checks were fully right on
   37 (plain Gemini: 28) and went ahead wrongly 0 times (Gemini: 5). Every step shows which SIE model did what, every
-  Guard decision saves a receipt with all 9 rules, and 756 unit tests, 12 Postgres integration tests and the
+  Guard decision saves a receipt with all 9 rules, and 758 unit tests, 12 Postgres integration tests and the
   end-to-end tests run on every push.
 
 <p align="center"><img src=".github/readme/landing-hero.jpg" alt="The tmrw landing page: From promises to action. A shopkeeper at Chashni Sweets with tmrw's assistant, and cards for a ₹48,000 promise, a ₹25,000 payment received and the next action" width="860"></p>
