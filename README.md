@@ -11,7 +11,7 @@
   supplier requests go through the Margin Guard, are read by a guard model, and wait for her approval.
 - **Proof:** on 41 practice messages with known answers (run 7 Dec), SIE models plus code checks were fully right on
   37 (plain Gemini: 28) and went ahead wrongly 0 times (Gemini: 5). Every step shows which SIE model did what, every
-  Guard decision saves a receipt with all 9 rules, and 752 unit tests, 12 Postgres integration tests and the
+  Guard decision saves a receipt with all 9 rules, and 755 unit tests, 12 Postgres integration tests and the
   end-to-end tests run on every push.
 
 <p align="center"><img src=".github/readme/landing-hero.jpg" alt="The tmrw landing page: From promises to action. A shopkeeper at Chashni Sweets with tmrw's assistant, and cards for a ₹48,000 promise, a ₹25,000 payment received and the next action" width="860"></p>
@@ -97,8 +97,10 @@ Each visitor gets their own copy of the shop, so you can't break anyone else's. 
    daily check, and **Reset**.
 
 Real WhatsApp works too, through Twilio's WhatsApp trial number, for phones added to our Twilio trial (the
-`/inbox` panel shows the number and the steps), and is shown in the demo video. tmrw reads what arrives; it doesn't
-write back on the trial number, which sends only Twilio's own templates.
+`/inbox` panel shows the number and the steps), and is shown in the demo video. tmrw reads the text messages that
+arrive; it doesn't write back on the trial number, which sends only Twilio's own templates. Photos and voice notes sent
+to the trial number can't be fetched (Twilio refuses our account their files, error 20003), so forward those on
+`/inbox` instead.
 
 ## What tmrw does
 
@@ -370,6 +372,10 @@ A receipt: a ₹48,000 reminder passes the first five rules but is over ₹10,00
 - **WhatsApp replies.** Incoming WhatsApp messages are read live; replies wait for a verified WhatsApp sender
   (Meta paused our unverified app, and Twilio's trial number sends only its own templates).
 - **Accuracy on unseen messages.** The 37 of 41 is on messages the agent was tuned on.
+- **WhatsApp photos and voice notes.** On the Twilio trial number only text is read: Twilio won't hand our account the
+  files (error 20003). And SIE's Whisper can't decode WhatsApp's own voice-note file (`.ogg`/`.opus`) yet: forward a
+  voice note as m4a, mp3 or wav. A real Hindi voice note, recorded on a phone and uploaded as m4a, reads end to end
+  (11 Dec).
 - **An order with no items from the price list** ("1.5 lakh ka order") is kept as a note with the customer's own
   figure and an advance to check, not priced, until the owner says what's in it.
 

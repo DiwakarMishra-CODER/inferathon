@@ -134,6 +134,13 @@ function spanOf(value: unknown): string | null {
   return null;
 }
 
+/** Mostly Urdu (Arabic) script: Whisper took a Hindi voice note for Urdu. */
+export function inUrduScript(text: string): boolean {
+  const arabic = (text.match(/[؀-ۿ]/g) ?? []).length;
+  const devanagari = (text.match(/[ऀ-ॿ]/g) ?? []).length;
+  return arabic > 0 && arabic > devanagari;
+}
+
 export function liveSie(): SieApi {
   const env = getEnv();
   const client = new SIEClient(env.SIE_BASE_URL, { apiKey: env.SIE_API_KEY, timeoutMs: TIMEOUT_MS });
@@ -150,8 +157,15 @@ export function liveSie(): SieApi {
 
   return {
     async transcribe(model, audio) {
-      const { result, info } = await timed(model, () => client.extract(model, { audio: { data: audio.data, format: audio.format } }), credits);
-      return { text: textOf(result).trim(), info };
+      const item = { audio: { data: audio.data, format: audio.format } };
+      const { result, info } = await timed(model, () => client.extract(model, item), credits);
+      const text = textOf(result).trim();
+      if (!inUrduScript(text)) return { text, info };
+      // Spoken Hindi and Urdu sound alike, and Whisper sometimes writes a Hindi voice note in Urdu script, which
+      // code can't read amounts from (live, 11 Dec 2026). Asked again with the language set, it writes Devanagari.
+      const again = await timed(model, () => client.extract(model, item, { adapterOptions: { language: "hi" } }), credits);
+      const credit = info.credits === null && again.info.credits === null ? null : (info.credits ?? 0) + (again.info.credits ?? 0);
+      return { text: textOf(again.result).trim(), info: { model, ms: info.ms + again.info.ms, credits: credit } };
     },
 
     async readImage(model, image) {

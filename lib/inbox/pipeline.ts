@@ -87,9 +87,14 @@ function customerCreditNote(ctx: InboxContext, customerId: string, customerName:
   }
 
   if (outstanding.length > 0 || latePayments.length > 0) {
-    // Round half the order up to a whole rupee for the advance suggestion.
+    // Round half the order up to a whole rupee for the advance suggestion. An order not priced yet has no half to
+    // name, so the advice stays general rather than "Ask for ₹0".
     const advanceCents = Math.ceil(newOrderCents / 200) * 100;
-    notes.push(`Ask for ${formatRupees(advanceCents)} (half this order) in advance before you start.`);
+    notes.push(
+      advanceCents > 0
+        ? `Ask for ${formatRupees(advanceCents)} (half this order) in advance before you start.`
+        : "Ask for half the order in advance once it's priced.",
+    );
   }
 
   return notes.length ? ` Credit check: ${notes.join(" ")}` : "";

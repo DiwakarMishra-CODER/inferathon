@@ -526,6 +526,16 @@ describe("a WhatsApp order becomes a real order (B1)", () => {
     expect(r.proposal?.detail).toContain("Ask for ₹2,140 (half this order) in advance before you start.");
   });
 
+  it("never asks for a ₹0 advance on an order that isn't priced yet", async () => {
+    const r = await readMessage(
+      { sender: "Shubh Vivah Caterers", text: "Lakshmi ji, gift box chahiye somvar tak" },
+      stand({ english: "Lakshmi ji, we need gift boxes by Monday.", kinds: spread(["customer_order", 0.8], ["payment_promise", 0.05]), fields: { what: "gift box", when: "Monday" } }).sie, // STAND-IN
+      ctx,
+    );
+    expect(r.proposal?.detail).not.toContain("₹0");
+    expect(r.proposal?.detail).toContain("Ask for half the order in advance once it's priced.");
+  });
+
   it("says when a customer hasn't agreed to reminders, and adds a new customer with reminders off", async () => {
     const noConsent = ctx.contacts.find((c) => c.kind === "CUSTOMER" && !ctx.remindersAllowed.has(c.id))!;
     const quiet = await readMessage({ sender: noConsent.name, text }, stand(order).sie, ctx);

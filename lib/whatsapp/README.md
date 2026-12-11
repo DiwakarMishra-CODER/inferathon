@@ -95,4 +95,7 @@ Meta paused our unverified app on 7 Dec, so the live site now takes WhatsApp thr
    (`twilio.ts`).
 4. No reply goes back: Twilio's trial WhatsApp number sends only Twilio's own template messages (error 21654, and no
    TwiML in the answer). `sendTwilioText` is there for an upgraded account.
+5. Only text is read on the trial number. A photo or voice note arrives with a media URL, but Twilio refuses our
+   account its file (error 20003, "Message does not belong to account in request", live on 11 Dec), so the agent
+   says it couldn't download it. Forward those on `/inbox`.
 

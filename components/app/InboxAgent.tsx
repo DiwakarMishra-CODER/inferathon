@@ -324,7 +324,7 @@ export function InboxAgent({ ready, canKeep, changes, senders, samples, kindWord
           <div className="grid grid-cols-2 gap-3">
             <label className="block rounded-xl border border-dashed border-slate-300 p-3 text-xs text-slate-600 cursor-pointer hover:bg-slate-50">
               <span className="font-semibold text-slate-800 block">Voice note</span>
-              {audio ? audio.name : "wav, mp3, m4a or ogg"}
+              {audio ? audio.name : "wav, mp3 or m4a"}
               <input
                 type="file"
                 accept="audio/*"
