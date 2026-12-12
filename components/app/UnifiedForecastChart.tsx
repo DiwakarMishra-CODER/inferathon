@@ -146,6 +146,64 @@ export function UnifiedForecastChart({
           </div>
         </div>
       </div>
+
+      <DayPayments day={selectedDay} />
+    </div>
+  );
+}
+
+/** The selected day's payments, one per line: who, how much, and how much of it is ready. */
+function DayPayments({ day }: { day: ForecastDay }) {
+  if (day.dues.length === 0 && day.heldInCents === 0) {
+    return <p className="text-xs text-slate-500">No payments due on {formatDay(day.date)}.</p>;
+  }
+  return (
+    <div>
+      {day.dues.length > 0 && (
+        <>
+          <h4 className="text-xs font-semibold text-slate-700 mb-1.5">
+            Going out on {formatDay(day.date)} ({day.dues.length} {day.dues.length === 1 ? "payment" : "payments"})
+          </h4>
+          <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200/70">
+            {day.dues.map((due) => {
+              const paid = due.status === "PAID";
+              const fullyReady = paid || due.readyCents >= due.amountCents;
+              return (
+                <li key={due.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 px-3 py-2 text-sm">
+                  <span className="min-w-0">
+                    <span className="font-medium text-slate-900">{due.payeeName}</span>
+                    {due.autoDebit && <span className="ml-2 text-[11px] font-semibold text-slate-500">Auto-debit</span>}
+                    {due.status === "MOVED" && due.movedFromOn && (
+                      <span className="ml-2 text-[11px] font-semibold text-slate-500">
+                        Moved from {formatDay(due.movedFromOn)} - Simulated
+                      </span>
+                    )}
+                  </span>
+                  <span className="flex items-baseline gap-3">
+                    <span
+                      className={`text-[11px] font-semibold ${
+                        paid ? "text-slate-500" : fullyReady ? "text-emerald-700" : "text-rose-700"
+                      }`}
+                    >
+                      {paid
+                        ? "Paid"
+                        : fullyReady
+                          ? "Ready"
+                          : `${formatRupees(due.readyCents)} of ${formatRupees(due.amountCents)} ready`}
+                    </span>
+                    <span className="font-mono font-semibold text-slate-900">{formatRupees(due.amountCents)}</span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+      {day.heldInCents > 0 && (
+        <p className="text-xs text-slate-500 mt-2">
+          {formatRupees(day.heldInCents)} of orders on risk hold is not counted as money in.
+        </p>
+      )}
     </div>
   );
 }
